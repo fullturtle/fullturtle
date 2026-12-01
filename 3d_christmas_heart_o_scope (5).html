@@ -1,0 +1,1791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Heart-O-Scope">
+<title>3D Christmas Heart-O-Scope</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #04130a;
+    font-family: "Avenir Next Rounded", "Nunito", -apple-system, BlinkMacSystemFont, "Trebuchet MS", sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .screen {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+    background: radial-gradient(ellipse at 50% 48%, #1d6436 0%, #0d331d 58%, #04130a 100%);
+  }
+
+  .screen:active {
+    cursor: grabbing;
+  }
+
+  .screen:focus-visible {
+    outline: 4px solid #ffd54a;
+    outline-offset: -4px;
+  }
+
+  #canvas-container {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #canvas-container canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .scan {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 20%;
+    top: -20%;
+    background: linear-gradient(to bottom, transparent, rgba(165, 255, 145, 0.18), transparent);
+    animation: sweep 3.6s linear infinite;
+    pointer-events: none;
+  }
+
+  @keyframes sweep {
+    to { top: 100%; }
+  }
+
+  .lines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.14) 0px,
+      rgba(0, 0, 0, 0.14) 2px,
+      transparent 2px,
+      transparent 5px
+    );
+  }
+
+  .vig {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, transparent 54%, rgba(0, 0, 0, 0.62) 100%);
+  }
+
+  .flash {
+    position: absolute;
+    inset: 0;
+    background: #fff8e7;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .flash.go {
+    animation: flash 0.35s ease-out;
+  }
+
+  @keyframes flash {
+    from { opacity: 0.42; }
+    to { opacity: 0; }
+  }
+
+  .ring {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    margin: -11px 0 0 -11px;
+    border: 3px solid #d4ffca;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: ring 0.62s ease-out forwards;
+  }
+
+  @keyframes ring {
+    to {
+      transform: scale(9.5);
+      opacity: 0;
+    }
+  }
+
+  .top {
+    position: absolute;
+    left: max(16px, env(safe-area-inset-left));
+    right: max(16px, env(safe-area-inset-right));
+    top: max(16px, env(safe-area-inset-top));
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .bulbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 999px;
+    background: rgba(5, 24, 13, 0.56);
+    border: 1.5px solid rgba(155, 227, 122, 0.45);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .bulb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid #9be37a;
+    background: transparent;
+    transition: background 0.25s, border-color 0.25s, box-shadow 0.25s, transform 0.25s;
+  }
+
+  .bulb.on {
+    background: #ff4466;
+    border-color: #ff8099;
+    box-shadow: 0 0 11px #ff4466;
+    transform: scale(1.12);
+  }
+
+  .btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+
+  /* Apple HIG 44x44pt minimum touch targets for iPad */
+  button.ctrl {
+    pointer-events: auto;
+    touch-action: manipulation;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 15px;
+    font: inherit;
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: #e4ffd6;
+    background: rgba(5, 24, 13, 0.62);
+    border: 2px solid rgba(155, 227, 122, 0.8);
+    border-radius: 14px;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+    transition: background 0.15s, transform 0.12s, border-color 0.15s;
+  }
+
+  button.ctrl:hover {
+    background: rgba(20, 62, 34, 0.78);
+  }
+
+  button.ctrl:active {
+    background: rgba(155, 227, 122, 0.34);
+    transform: scale(0.96);
+  }
+
+  button.ctrl:focus-visible {
+    outline: 3px solid #ffd54a;
+    outline-offset: 2px;
+  }
+
+  button.ctrl[aria-pressed="true"] {
+    border-color: #bfff9c;
+    box-shadow: 0 0 12px rgba(140, 255, 90, 0.28), 0 4px 14px rgba(0, 0, 0, 0.3);
+  }
+
+  .bottom-hud {
+    position: absolute;
+    left: max(16px, env(safe-area-inset-left));
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(22px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .readout {
+    text-align: center;
+    font-weight: 800;
+    font-size: clamp(1.18rem, 2.6vw, 1.6rem);
+    color: #e6ffd8;
+    text-shadow: 0 0 12px rgba(140, 255, 90, 0.9), 0 2px 6px rgba(0, 0, 0, 0.75);
+    letter-spacing: 0.02em;
+  }
+
+  .hint {
+    text-align: center;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: rgba(208, 255, 194, 0.72);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  }
+
+  .shake {
+    animation: shake 0.42s ease-in-out;
+  }
+
+  @keyframes shake {
+    20% { transform: translateX(-7px); }
+    40% { transform: translateX(7px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+
+  @media (max-width: 600px) {
+    .top {
+      justify-content: center;
+    }
+    button.ctrl {
+      font-size: 0.84rem;
+      padding: 6px 11px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .scan {
+      animation: none;
+    }
+  }
+
+  .js-banner {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(88vw, 420px);
+    padding: 20px 22px;
+    border-radius: 18px;
+    background: rgba(4, 20, 11, 0.88);
+    border: 2px solid #9be37a;
+    color: #e6ffd8;
+    text-align: center;
+    line-height: 1.45;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    z-index: 30;
+  }
+
+  .js-banner strong {
+    display: block;
+    font-size: 1.1rem;
+    margin-bottom: 8px;
+    color: #fff2a6;
+  }
+</style>
+</head>
+<body>
+  <div class="screen" id="screen" role="button" tabindex="0" aria-label="3D X-ray Heart-O-Scope. Tap to make the heart grow, drag to rotate, pinch to zoom.">
+    <div id="canvas-container" aria-hidden="true"></div>
+    <div class="scan" aria-hidden="true"></div>
+    <div class="lines" aria-hidden="true"></div>
+    <div class="vig" aria-hidden="true"></div>
+
+    <div class="top">
+      <div class="bulbs" id="bulbs" aria-hidden="true"></div>
+      <div class="btns">
+        <button class="ctrl" id="retroBtn" type="button" aria-pressed="true">Retro: on</button>
+        <button class="ctrl" id="spinBtn" type="button" aria-pressed="true">Spin: on</button>
+        <button class="ctrl" id="soundBtn" type="button" aria-pressed="true">Sound: on</button>
+        <button class="ctrl" id="resetBtn" type="button">Reset</button>
+      </div>
+    </div>
+
+    <div class="flash" id="flash" aria-hidden="true"></div>
+
+    <div class="js-banner" id="jsBanner">
+      <strong>3D Preview Paused in iPad Quick Look</strong>
+      Apple's Files app disables JavaScript when previewing HTML files. Open this page in Safari (or an HTML browser app) to run the 3D Christmas Heart-O-Scope.
+    </div>
+
+    <div class="bottom-hud">
+      <div class="readout" id="readout">Two sizes too small</div>
+      <div class="hint">Tap to grow &bull; Drag to rotate &bull; Pinch or scroll to zoom</div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Hide the Quick Look / JS-disabled notice immediately once JavaScript runs
+  var jsBannerEl = document.getElementById("jsBanner");
+  if (jsBannerEl) {
+    jsBannerEl.style.display = "none";
+  }
+
+  // =========================================================================
+  // 1. STATE & CONSTANTS
+  // =========================================================================
+  var MAX = 6;
+  var labels = [
+    "Two sizes too small",
+    "A tiny twitch",
+    "One size bigger!",
+    "Still growing…",
+    "Two sizes bigger!",
+    "Almost there…",
+    "Three sizes bigger!"
+  ];
+
+  var lvl = 0;
+  var muted = false;
+  var retroEnabled = true;
+  var autoSpin = true;
+
+  // DOM references
+  var screenEl = document.getElementById("screen");
+  var containerEl = document.getElementById("canvas-container");
+  var readoutEl = document.getElementById("readout");
+  var flashEl = document.getElementById("flash");
+  var bulbsEl = document.getElementById("bulbs");
+  var retroBtn = document.getElementById("retroBtn");
+  var spinBtn = document.getElementById("spinBtn");
+  var soundBtn = document.getElementById("soundBtn");
+  var resetBtn = document.getElementById("resetBtn");
+
+  // Build progress bulbs
+  for (var b = 0; b <= MAX; b++) {
+    var bulbDiv = document.createElement("div");
+    bulbDiv.className = "bulb";
+    bulbsEl.appendChild(bulbDiv);
+  }
+  var bulbs = bulbsEl.children;
+
+  // =========================================================================
+  // 2. CHRISTMAS WEB AUDIO ENGINE (iPadOS Safari compatible)
+  // =========================================================================
+  var audioCtx = null;
+  var audioUnlocked = false;
+  var sleighNoiseBuffer = null;
+
+  // Festive C-major Christmas chime notes (climbing with heart level)
+  var CHIME_FREQS = [523.25, 587.33, 659.25, 783.99, 880.00, 987.77, 1046.50];
+
+  function unlockAudio() {
+    try {
+      var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      if (!audioUnlocked && audioCtx) {
+        // Play a tiny silent buffer to reliably unlock iPadOS Safari audio
+        var silentBuf = audioCtx.createBuffer(1, 1, 22050);
+        var src = audioCtx.createBufferSource();
+        src.buffer = silentBuf;
+        src.connect(audioCtx.destination);
+        src.start(0);
+        audioUnlocked = true;
+      }
+      if (!sleighNoiseBuffer && audioCtx) {
+        var length = Math.floor(audioCtx.sampleRate * 0.4);
+        sleighNoiseBuffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+        var data = sleighNoiseBuffer.getChannelData(0);
+        for (var i = 0; i < length; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+      }
+    } catch (e) {}
+  }
+
+  // Synthesize a warm Christmas celesta / glockenspiel chime note
+  function playChimeNote(freq, startOffset, volume, duration) {
+    if (muted || !audioCtx || audioCtx.state !== "running") return;
+    try {
+      var now = audioCtx.currentTime + (startOffset || 0);
+      var dur = duration || 0.75;
+      var vol = volume || 0.14;
+
+      var osc1 = audioCtx.createOscillator();
+      var osc2 = audioCtx.createOscillator();
+      var osc3 = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      var overtoneGain = audioCtx.createGain();
+
+      osc1.type = "sine";
+      osc2.type = "triangle";
+      osc3.type = "sine";
+
+      osc1.frequency.setValueAtTime(freq, now);
+      osc2.frequency.setValueAtTime(freq * 2.0, now);
+      osc3.frequency.setValueAtTime(freq * 3.01, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      overtoneGain.gain.setValueAtTime(0.0001, now);
+      overtoneGain.gain.linearRampToValueAtTime(vol * 0.28, now + 0.008);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.45);
+
+      osc1.connect(gain);
+      osc2.connect(overtoneGain);
+      osc3.connect(overtoneGain);
+      overtoneGain.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc3.start(now);
+      osc1.stop(now + dur + 0.05);
+      osc2.stop(now + dur + 0.05);
+      osc3.stop(now + dur + 0.05);
+    } catch (e) {}
+  }
+
+  // Synthesize shimmering sleigh bells (filtered noise + metallic jingle partials)
+  function playSleighBells(startOffset, volume) {
+    if (muted || !audioCtx || audioCtx.state !== "running") return;
+    try {
+      var now = audioCtx.currentTime + (startOffset || 0);
+      var vol = volume || 0.1;
+
+      if (sleighNoiseBuffer) {
+        var noise = audioCtx.createBufferSource();
+        noise.buffer = sleighNoiseBuffer;
+
+        var bp = audioCtx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(6800, now);
+        bp.Q.setValueAtTime(4.0, now);
+
+        var nGain = audioCtx.createGain();
+        nGain.gain.setValueAtTime(0.0001, now);
+        nGain.gain.linearRampToValueAtTime(vol * 0.55, now + 0.015);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+
+        noise.connect(bp);
+        bp.connect(nGain);
+        nGain.connect(audioCtx.destination);
+        noise.start(now);
+        noise.stop(now + 0.28);
+      }
+
+      // Metallic jingle bell partials
+      var bellFreqs = [3520, 4186, 5274, 6272];
+      for (var i = 0; i < bellFreqs.length; i++) {
+        var bo = audioCtx.createOscillator();
+        var bg = audioCtx.createGain();
+        var jitter = (Math.random() - 0.5) * 40;
+        var t0 = now + i * 0.014;
+        bo.type = "sine";
+        bo.frequency.setValueAtTime(bellFreqs[i] + jitter, t0);
+        bg.gain.setValueAtTime(0.0001, t0);
+        bg.gain.linearRampToValueAtTime(vol * 0.18, t0 + 0.008);
+        bg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+        bo.connect(bg);
+        bg.connect(audioCtx.destination);
+        bo.start(t0);
+        bo.stop(t0 + 0.25);
+      }
+    } catch (e) {}
+  }
+
+  // Festive tap sound: climbing celesta chime + sleigh bell shimmer
+  function playGrowChristmasSound(level) {
+    if (muted || !audioCtx || audioCtx.state !== "running") return;
+    var root = CHIME_FREQS[Math.min(level, CHIME_FREQS.length - 1)];
+    playChimeNote(root, 0, 0.15, 0.85);
+    playChimeNote(root * 1.25, 0.06, 0.09, 0.7);
+    playSleighBells(0.02, 0.07 + (level / MAX) * 0.05);
+
+    // Grand Christmas chord fanfare on reaching "Three sizes bigger!"
+    if (level >= MAX) {
+      playChimeNote(523.25, 0.10, 0.14, 1.4);  // C5
+      playChimeNote(659.25, 0.18, 0.14, 1.4);  // E5
+      playChimeNote(783.99, 0.26, 0.14, 1.4);  // G5
+      playChimeNote(1046.50, 0.34, 0.17, 1.7); // C6
+      playChimeNote(1318.51, 0.42, 0.13, 1.8); // E6
+      playSleighBells(0.16, 0.14);
+      playSleighBells(0.36, 0.12);
+    }
+  }
+
+  // Warm heartbeat thump ("lub" or "dub")
+  function playThump(when, vol, freq) {
+    if (muted || !audioCtx || audioCtx.state !== "running") return;
+    try {
+      var o1 = audioCtx.createOscillator();
+      var o2 = audioCtx.createOscillator();
+      var g = audioCtx.createGain();
+      var lp = audioCtx.createBiquadFilter();
+
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(360, when);
+
+      o1.type = "sine";
+      o2.type = "triangle";
+      o1.frequency.setValueAtTime(freq, when);
+      o1.frequency.exponentialRampToValueAtTime(freq * 0.55, when + 0.14);
+      o2.frequency.setValueAtTime(freq * 2.1, when);
+      o2.frequency.exponentialRampToValueAtTime(freq * 1.25, when + 0.12);
+
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.exponentialRampToValueAtTime(vol, when + 0.016);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 0.21);
+
+      o1.connect(g);
+      o2.connect(g);
+      g.connect(lp);
+      lp.connect(audioCtx.destination);
+
+      o1.start(when);
+      o2.start(when);
+      o1.stop(when + 0.23);
+      o2.stop(when + 0.23);
+    } catch (e) {}
+  }
+
+  // Triggered once per visual heartbeat cycle
+  function triggerHeartbeatAudio() {
+    if (muted || !audioCtx || audioCtx.state !== "running") return;
+    var t = lvl / MAX;
+    var period = 1.4 - t * 0.68;
+    var now = audioCtx.currentTime;
+    var vol = 0.055 * Math.pow(8.5, t);
+    var freq = 82 - t * 14;
+
+    playThump(now + 0.02, vol, freq);
+    playThump(now + period * 0.28, vol * 0.72, freq * 1.12);
+
+    // Layer subtle holiday sparkle & sleigh bell jingles as the heart grows
+    if (lvl >= 2) {
+      playSleighBells(period * 0.28, 0.018 + t * 0.038);
+    }
+    if (lvl >= 4) {
+      var sparkleNote = CHIME_FREQS[(lvl + Math.floor(Math.random() * 2)) % CHIME_FREQS.length] * 2;
+      playChimeNote(sparkleNote, 0.04, 0.025 + t * 0.02, 0.45);
+    }
+  }
+
+  // =========================================================================
+  // 3. THREE.JS 3D SCENE, DETAILED SKELETON, HEART & SANTA HAT
+  // =========================================================================
+  var scene, camera, renderer;
+  var rootGroup, skeletonGroup, heartPivot, heartGrowGroup, heartBeatGroup;
+  var sadGroup, happyGroup, hatGroup, marksGroup;
+  var heartMesh, heartMat, sadMat, auraSprite, heartLight;
+  var snowPoints, burstPoints;
+
+  // Burst particle state
+  var BURST_COUNT = 64;
+  var burstVelocities = [];
+  var burstLife = 0;
+
+  // Retro post-processing state (PS1 vertex snap + CRT Bayer dithering)
+  var RETRO_PIXEL_SCALE = 2.6;
+  var renderTarget = null;
+  var postScene = null;
+  var postCamera = null;
+  var postMat = null;
+  var retroUniforms = {
+    uRetroOn: { value: 1.0 },
+    uSnapRes: { value: null }
+  };
+
+  // Orbit, zoom & smooth animation state
+  var targetRotY = 0.08;
+  var targetRotX = 0.05;
+  var currentRotY = 0.08;
+  var currentRotX = 0.05;
+  var targetZoom = 11.2;
+  var currentZoom = 11.2;
+  var currentLevelZoom = 0;
+  var currentCamY = 0.2;
+
+  var currentScale = 0.46;
+  var scaleVelocity = 0;
+  var beatPhase = 0;
+  var lastTime = 0;
+
+  // Inject PS1-style clip-space vertex snapping into standard Three.js r128 materials
+  function applyRetroVertexSnap(mat) {
+    mat.customProgramCacheKey = function () {
+      return "retro-snap-v1";
+    };
+    mat.onBeforeCompile = function (shader) {
+      shader.uniforms.uRetroOn = retroUniforms.uRetroOn;
+      shader.uniforms.uSnapRes = retroUniforms.uSnapRes;
+      shader.vertexShader =
+        "uniform float uRetroOn;\nuniform vec2 uSnapRes;\n" +
+        shader.vertexShader.replace(
+          "#include <project_vertex>",
+          [
+            "vec4 mvPosition = vec4( transformed, 1.0 );",
+            "#ifdef USE_INSTANCING",
+            "  mvPosition = instanceMatrix * mvPosition;",
+            "#endif",
+            "mvPosition = modelViewMatrix * mvPosition;",
+            "gl_Position = projectionMatrix * mvPosition;",
+            "if (uRetroOn > 0.5 && gl_Position.w > 0.001) {",
+            "  vec2 ndc = gl_Position.xy / gl_Position.w;",
+            "  vec2 grid = uSnapRes * 0.5;",
+            "  ndc = floor(ndc * grid + 0.5) / grid;",
+            "  gl_Position.xy = ndc * gl_Position.w;",
+            "}"
+          ].join("\n")
+        );
+    };
+    return mat;
+  }
+
+  // Generate soft radial glow texture via offscreen canvas (no external images)
+  function createGlowTexture(innerColor, outerColor) {
+    var c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 128;
+    var g = c.getContext("2d");
+    var grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    grad.addColorStop(0, innerColor);
+    grad.addColorStop(0.45, outerColor);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    var tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  // Create sculpted 2D heart shape for 3D extrusion and dashed comparison rings
+  function createHeartShape() {
+    var s = new THREE.Shape();
+    s.moveTo(0, -1.05);
+    s.bezierCurveTo(-0.85, -0.52, -1.42, 0.16, -1.16, 0.82);
+    s.bezierCurveTo(-0.94, 1.32, -0.26, 1.32, 0.0, 0.72);
+    s.bezierCurveTo(0.26, 1.32, 0.94, 1.32, 1.16, 0.82);
+    s.bezierCurveTo(1.42, 0.16, 0.85, -0.52, 0, -1.05);
+    return s;
+  }
+
+  // Build detailed anatomical 3D X-ray skeleton with generous thoracic clearance
+  function buildDetailedSkeleton() {
+    var group = new THREE.Group();
+
+    var boneMat = applyRetroVertexSnap(new THREE.MeshPhongMaterial({
+      color: 0xd6ffd2,
+      emissive: 0x3b9944,
+      emissiveIntensity: 0.48,
+      shininess: 35,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false
+    }));
+
+    var sternumMat = applyRetroVertexSnap(new THREE.MeshPhongMaterial({
+      color: 0xd8ffd4,
+      emissive: 0x399444,
+      emissiveIntensity: 0.42,
+      shininess: 30,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false
+    }));
+
+    var cartilageMat = applyRetroVertexSnap(new THREE.MeshPhongMaterial({
+      color: 0x99ef9e,
+      emissive: 0x267336,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false
+    }));
+
+    var discMat = applyRetroVertexSnap(new THREE.MeshPhongMaterial({
+      color: 0x7bd488,
+      emissive: 0x1d5e2c,
+      emissiveIntensity: 0.3,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false
+    }));
+
+    // 1. Spine: 15 sculpted vertebrae positioned at the back (z = -2.35)
+    var spineZ = -2.35;
+    var vertBodyGeo = new THREE.CylinderGeometry(0.32, 0.34, 0.28, 12);
+    var discGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.09, 10);
+    var spinousGeo = new THREE.ConeGeometry(0.11, 0.46, 6);
+    var transGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.72, 6);
+
+    for (var v = 0; v < 15; v++) {
+      var vy = 3.2 - v * 0.46;
+      var vz = spineZ - Math.sin((v / 14) * Math.PI) * 0.28;
+      var vGroup = new THREE.Group();
+      vGroup.position.set(0, vy, vz);
+
+      var body = new THREE.Mesh(vertBodyGeo, boneMat);
+      body.scale.set(1.1, 1.0, 0.9);
+      vGroup.add(body);
+
+      var disc = new THREE.Mesh(discGeo, discMat);
+      disc.position.y = -0.21;
+      vGroup.add(disc);
+
+      // Dorsal spinous process pointing backward & slightly down
+      var spinous = new THREE.Mesh(spinousGeo, boneMat);
+      spinous.position.set(0, -0.06, -0.40);
+      spinous.rotation.x = -Math.PI * 0.62;
+      vGroup.add(spinous);
+
+      // Transverse side processes
+      var trans = new THREE.Mesh(transGeo, boneMat);
+      trans.rotation.z = Math.PI * 0.5;
+      trans.position.set(0, 0.02, -0.15);
+      vGroup.add(trans);
+
+      group.add(vGroup);
+    }
+
+    // 2. Sternum (breastbone) positioned well forward (z = +2.38) so heart never clips
+    var sternumZ = 2.38;
+    var sternumGroup = new THREE.Group();
+
+    // Manubrium (upper shield)
+    var manubriumGeo = new THREE.CylinderGeometry(0.42, 0.28, 0.75, 6);
+    var manubrium = new THREE.Mesh(manubriumGeo, sternumMat);
+    manubrium.scale.set(1.0, 1.0, 0.34);
+    manubrium.position.set(0, 2.02, sternumZ - 0.14);
+    manubrium.rotation.x = -0.14;
+    sternumGroup.add(manubrium);
+
+    // Gladiolus (segmented body of sternum)
+    for (var st = 0; st < 4; st++) {
+      var segGeo = new THREE.CylinderGeometry(0.24 - st * 0.015, 0.25 - st * 0.015, 0.46, 8);
+      var seg = new THREE.Mesh(segGeo, sternumMat);
+      seg.scale.set(1.0, 1.0, 0.3);
+      seg.position.set(0, 1.38 - st * 0.50, sternumZ);
+      sternumGroup.add(seg);
+    }
+
+    // Xiphoid process (pointed tip)
+    var xiphoidGeo = new THREE.ConeGeometry(0.14, 0.45, 6);
+    var xiphoid = new THREE.Mesh(xiphoidGeo, cartilageMat);
+    xiphoid.rotation.x = Math.PI;
+    xiphoid.scale.set(1.0, 1.0, 0.35);
+    xiphoid.position.set(0, -0.58, sternumZ - 0.05);
+    sternumGroup.add(xiphoid);
+
+    group.add(sternumGroup);
+
+    // 3. S-Curved Clavicles (collarbones) with joint knobs
+    var knobGeo = new THREE.SphereGeometry(0.18, 10, 8);
+    for (var side = -1; side <= 1; side += 2) {
+      var clavCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.26, 2.32, sternumZ - 0.18),
+        new THREE.Vector3(side * 1.15, 2.52, sternumZ - 0.48),
+        new THREE.Vector3(side * 2.25, 2.55, 0.35),
+        new THREE.Vector3(side * 3.15, 2.38, -0.82)
+      ]);
+      var clavGeo = new THREE.TubeGeometry(clavCurve, 22, 0.12, 8, false);
+      group.add(new THREE.Mesh(clavGeo, boneMat));
+
+      var innerKnob = new THREE.Mesh(knobGeo, boneMat);
+      innerKnob.position.set(side * 0.28, 2.32, sternumZ - 0.18);
+      group.add(innerKnob);
+
+      var outerKnob = new THREE.Mesh(knobGeo, boneMat);
+      outerKnob.position.set(side * 3.18, 2.38, -0.82);
+      outerKnob.scale.set(1.15, 0.85, 1.0);
+      group.add(outerKnob);
+    }
+
+    // 4. 10 pairs of anatomically curved ribs with costal cartilage
+    for (var r = 0; r < 10; r++) {
+      var frac = r / 9;
+      var ribY = 2.02 - r * 0.44;
+      var halfWidth = 2.15 + Math.sin(frac * Math.PI * 0.88 + 0.15) * 1.15;
+      var frontDepth = 2.18 + Math.sin(frac * Math.PI * 0.85) * 0.24;
+      var backZ = spineZ - Math.sin(frac * Math.PI) * 0.25;
+      var dropY = 0.28 + r * 0.045;
+      var isFloating = r >= 8;
+      var isFalse = r >= 6 && r < 8;
+
+      for (var s = -1; s <= 1; s += 2) {
+        var pts;
+        if (isFloating) {
+          pts = [
+            new THREE.Vector3(s * 0.35, ribY, backZ + 0.12),
+            new THREE.Vector3(s * (halfWidth * 0.68), ribY - dropY * 0.3, backZ + 0.5),
+            new THREE.Vector3(s * (halfWidth * 0.86), ribY - dropY * 0.9, -0.25)
+          ];
+        } else {
+          pts = [
+            new THREE.Vector3(s * 0.34, ribY, backZ + 0.12),
+            new THREE.Vector3(s * (halfWidth * 0.72), ribY - dropY * 0.2, backZ + 0.55),
+            new THREE.Vector3(s * halfWidth, ribY - dropY * 0.65, 0.1),
+            new THREE.Vector3(s * (halfWidth * 0.78), ribY - dropY * 1.02, frontDepth * 0.76),
+            new THREE.Vector3(s * (isFalse ? 0.92 : 0.46), ribY - dropY * (isFalse ? 0.55 : 0.92), frontDepth)
+          ];
+        }
+
+        var ribCurve = new THREE.CatmullRomCurve3(pts);
+        var ribGeo = new THREE.TubeGeometry(ribCurve, 26, 0.095, 7, false);
+        var ribMesh = new THREE.Mesh(ribGeo, boneMat);
+        // Slightly flatten ribs vertically like real thoracic ribs
+        ribMesh.scale.set(1.0, 1.28, 1.0);
+        group.add(ribMesh);
+
+        // Costal cartilage connecting ribs 1-8 to sternum / costal arch
+        if (!isFloating) {
+          var endPt = pts[pts.length - 1];
+          var sternalY = isFalse ? -0.45 : Math.max(-0.42, ribY - dropY * 0.75);
+          var cartCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(endPt.x, endPt.y * 1.28, endPt.z),
+            new THREE.Vector3(s * 0.24, sternalY, sternumZ)
+          ]);
+          var cartGeo = new THREE.TubeGeometry(cartCurve, 8, 0.075, 6, false);
+          group.add(new THREE.Mesh(cartGeo, cartilageMat));
+        }
+      }
+    }
+
+    // 5. Dorsal Shoulder Blades (Scapulae) visible when rotating to the back
+    var scapShape = new THREE.Shape();
+    scapShape.moveTo(0, 0);
+    scapShape.lineTo(1.28, 0.15);
+    scapShape.quadraticCurveTo(1.38, -0.75, 0.72, -1.85);
+    scapShape.quadraticCurveTo(0.22, -1.45, 0, 0);
+
+    var scapGeo = new THREE.ExtrudeGeometry(scapShape, {
+      depth: 0.12,
+      bevelEnabled: true,
+      bevelThickness: 0.04,
+      bevelSize: 0.04,
+      bevelSegments: 2
+    });
+
+    for (var sc = -1; sc <= 1; sc += 2) {
+      var scap = new THREE.Mesh(scapGeo, boneMat);
+      scap.position.set(sc * 0.85, 2.05, spineZ - 0.52);
+      scap.scale.x = sc;
+      scap.rotation.y = sc * -0.24;
+      scap.rotation.x = 0.08;
+      group.add(scap);
+    }
+
+    // Spacious scale so the beating heart and Santa hat have generous room inside
+    group.scale.set(1.18, 1.12, 1.22);
+    return group;
+  }
+
+  // Build sculpted 3D Santa Hat perched on the heart's upper lobe
+  function buildSantaHat() {
+    var hat = new THREE.Group();
+
+    var velvetMat = applyRetroVertexSnap(new THREE.MeshPhongMaterial({
+      color: 0xd91c34,
+      emissive: 0x4a0510,
+      emissiveIntensity: 0.45,
+      shininess: 22
+    }));
+
+    var furMat = applyRetroVertexSnap(new THREE.MeshPhongMaterial({
+      color: 0xf7fbff,
+      emissive: 0x546875,
+      emissiveIntensity: 0.35,
+      shininess: 14
+    }));
+
+    // Fluffy fur brim made of overlapping snow-puff spheres in a ring
+    var brimCount = 14;
+    var brimRadius = 0.50;
+    var puffGeo = new THREE.SphereGeometry(0.165, 9, 8);
+    for (var i = 0; i < brimCount; i++) {
+      var ang = (i / brimCount) * Math.PI * 2;
+      var puff = new THREE.Mesh(puffGeo, furMat);
+      var rJitter = brimRadius + (i % 2 === 0 ? 0.02 : -0.02);
+      puff.position.set(
+        Math.cos(ang) * rJitter,
+        (i % 2 === 0 ? 0.015 : -0.015),
+        Math.sin(ang) * rJitter
+      );
+      puff.scale.set(1.05, 0.92, 1.05);
+      hat.add(puff);
+    }
+
+    // Curved drooping Santa hat cone built from tapered rings along a curve
+    var hatCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.0, 0.04, 0.0),
+      new THREE.Vector3(-0.04, 0.46, 0.02),
+      new THREE.Vector3(-0.26, 0.88, 0.04),
+      new THREE.Vector3(-0.62, 0.96, 0.02),
+      new THREE.Vector3(-0.84, 0.72, 0.0)
+    ]);
+
+    var segments = 18;
+    var radialSegs = 12;
+    var positions = [];
+    var indices = [];
+
+    for (var si = 0; si <= segments; si++) {
+      var u = si / segments;
+      var pt = hatCurve.getPoint(u);
+      var tan = hatCurve.getTangent(u).normalize();
+      var up = new THREE.Vector3(0, 0, 1);
+      var norm = new THREE.Vector3().crossVectors(tan, up).normalize();
+      var binorm = new THREE.Vector3().crossVectors(tan, norm).normalize();
+      var rad = 0.48 * Math.pow(1.0 - u, 0.92) + 0.03;
+
+      for (var ri = 0; ri <= radialSegs; ri++) {
+        var theta = (ri / radialSegs) * Math.PI * 2;
+        var cosT = Math.cos(theta);
+        var sinT = Math.sin(theta);
+        var vx = pt.x + (norm.x * cosT + binorm.x * sinT) * rad;
+        var vy = pt.y + (norm.y * cosT + binorm.y * sinT) * rad;
+        var vz = pt.z + (norm.z * cosT + binorm.z * sinT) * rad;
+        positions.push(vx, vy, vz);
+      }
+    }
+
+    for (var sIdx = 0; sIdx < segments; sIdx++) {
+      for (var rIdx = 0; rIdx < radialSegs; rIdx++) {
+        var a = sIdx * (radialSegs + 1) + rIdx;
+        var b = a + radialSegs + 1;
+        var c = b + 1;
+        var d = a + 1;
+        indices.push(a, b, d);
+        indices.push(b, c, d);
+      }
+    }
+
+    var coneGeo = new THREE.BufferGeometry();
+    coneGeo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    coneGeo.setIndex(indices);
+    coneGeo.computeVertexNormals();
+    hat.add(new THREE.Mesh(coneGeo, velvetMat));
+
+    // Drooping white pom-pom at the tip of the hat
+    var pomGeo = new THREE.IcosahedronGeometry(0.19, 1);
+    var pom = new THREE.Mesh(pomGeo, furMat);
+    pom.position.set(-0.88, 0.66, 0.0);
+    hat.add(pom);
+
+    // Initial perched position (dynamically adjusted as heart grows)
+    hat.position.set(-0.22, 0.96, 0.04);
+    hat.rotation.set(0.06, 0.0, 0.24);
+    return hat;
+  }
+
+  // Build craggy shriveled heart ("Two sizes too small") + plump sculpted glowing heart
+  function buildHeartSystem() {
+    heartPivot = new THREE.Group();
+    heartPivot.position.set(0.18, 0.16, 0.05);
+
+    heartGrowGroup = new THREE.Group();
+    heartBeatGroup = new THREE.Group();
+    heartGrowGroup.add(heartBeatGroup);
+    heartPivot.add(heartGrowGroup);
+
+    // --- Sad / Shriveled craggy heart ---
+    sadGroup = new THREE.Group();
+    var sadGeo = new THREE.IcosahedronGeometry(0.92, 1);
+    var posAttr = sadGeo.attributes.position;
+    for (var i = 0; i < posAttr.count; i++) {
+      var x = posAttr.getX(i);
+      var y = posAttr.getY(i);
+      var z = posAttr.getZ(i);
+      // Pinch bottom & jagged crags
+      var jag = 0.78 + 0.26 * Math.sin(x * 5.2 + y * 3.7) * Math.cos(z * 4.5);
+      var nx = x * jag * (y < 0 ? 0.78 : 1.05);
+      var ny = y * jag * 1.06;
+      var nz = z * jag * 0.72;
+      posAttr.setXYZ(i, nx, ny, nz);
+    }
+    sadGeo.computeVertexNormals();
+
+    sadMat = applyRetroVertexSnap(new THREE.MeshPhongMaterial({
+      color: 0x7a9688,
+      emissive: 0x2f473c,
+      emissiveIntensity: 0.65,
+      specular: 0xbfe8cf,
+      flatShading: true,
+      shininess: 18,
+      transparent: true,
+      opacity: 1.0
+    }));
+    var sadMesh = new THREE.Mesh(sadGeo, sadMat);
+    sadMesh.renderOrder = 2;
+    sadGroup.add(sadMesh);
+
+    // Dark jagged crack line on front of shriveled heart
+    var crackGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-0.14, 0.42, 0.65),
+      new THREE.Vector3(0.06, 0.16, 0.70),
+      new THREE.Vector3(-0.12, -0.10, 0.68),
+      new THREE.Vector3(0.08, -0.38, 0.60)
+    ]);
+    var crackMat = new THREE.LineBasicMaterial({ color: 0x0a140f, transparent: true, opacity: 1.0 });
+    var crackLine = new THREE.Line(crackGeo, crackMat);
+    crackLine.renderOrder = 3;
+    sadGroup.add(crackLine);
+    sadGroup.userData.crackMat = crackMat;
+    heartBeatGroup.add(sadGroup);
+
+    // --- Happy / Plump sculpted 3D heart ---
+    happyGroup = new THREE.Group();
+    var heartShape = createHeartShape();
+    var extrudeSettings = {
+      depth: 0.46,
+      bevelEnabled: true,
+      bevelSegments: 7,
+      steps: 1,
+      bevelSize: 0.34,
+      bevelThickness: 0.34
+    };
+    var heartGeo = new THREE.ExtrudeGeometry(heartShape, extrudeSettings);
+    heartGeo.center();
+
+    heartMat = applyRetroVertexSnap(new THREE.MeshPhongMaterial({
+      color: 0xe28ca8,
+      emissive: 0xb51845,
+      emissiveIntensity: 0.45,
+      specular: 0xffd0de,
+      shininess: 78,
+      transparent: true,
+      opacity: 0.0
+    }));
+
+    heartMesh = new THREE.Mesh(heartGeo, heartMat);
+    // Keep Z depth refined so it fits generously inside the 3D ribcage
+    heartMesh.scale.set(1.0, 1.0, 0.86);
+    heartMesh.renderOrder = 2;
+    happyGroup.add(heartMesh);
+    heartBeatGroup.add(happyGroup);
+
+    // --- Santa Hat attached to the beating heart ---
+    hatGroup = buildSantaHat();
+    heartBeatGroup.add(hatGroup);
+
+    // --- Warm internal glow aura & dynamic point light ---
+    var auraTex = createGlowTexture("rgba(255, 110, 150, 0.85)", "rgba(255, 45, 95, 0.25)");
+    var auraMat = new THREE.SpriteMaterial({
+      map: auraTex,
+      color: 0xff6b95,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    auraSprite = new THREE.Sprite(auraMat);
+    auraSprite.scale.set(4.8, 4.8, 1);
+    heartGrowGroup.add(auraSprite);
+
+    heartLight = new THREE.PointLight(0xff4273, 0.4, 14);
+    heartLight.position.set(0, 0.1, 0.4);
+    heartGrowGroup.add(heartLight);
+
+    // --- 3D Dashed size-comparison rings ---
+    marksGroup = new THREE.Group();
+    heartPivot.add(marksGroup);
+
+    return heartPivot;
+  }
+
+  // Rebuild dashed 3D heart-outline marks for each previous size level
+  function updateMarks() {
+    while (marksGroup.children.length > 0) {
+      var child = marksGroup.children[0];
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) child.material.dispose();
+      marksGroup.remove(child);
+    }
+
+    var heartShape = createHeartShape();
+    var pts2d = heartShape.getSpacedPoints(72);
+    var pts3d = [];
+    for (var i = 0; i < pts2d.length; i++) {
+      pts3d.push(new THREE.Vector3(pts2d[i].x, pts2d[i].y, 0));
+    }
+
+    for (var k = 0; k < lvl; k++) {
+      var ringScale = 0.46 + k * 0.21;
+      var lineGeo = new THREE.BufferGeometry().setFromPoints(pts3d);
+      var lineMat = new THREE.LineDashedMaterial({
+        color: 0xdfffcf,
+        dashSize: 0.14,
+        gapSize: 0.11,
+        transparent: true,
+        opacity: 0.42
+      });
+      var line = new THREE.LineLoop(lineGeo, lineMat);
+      line.computeLineDistances();
+      line.scale.set(ringScale, ringScale, 1);
+      line.position.z = -0.05 * k;
+      marksGroup.add(line);
+    }
+  }
+
+  // Build floating festive snow dust + tap sparkle burst
+  function buildParticles() {
+    var snowTex = createGlowTexture("rgba(235, 255, 230, 0.95)", "rgba(170, 255, 190, 0.2)");
+
+    // Ambient snow dust
+    var snowCount = 90;
+    var snowPos = new Float32Array(snowCount * 3);
+    for (var i = 0; i < snowCount; i++) {
+      snowPos[i * 3] = (Math.random() - 0.5) * 16;
+      snowPos[i * 3 + 1] = (Math.random() - 0.5) * 14;
+      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 12;
+    }
+    var snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
+    var snowMat = new THREE.PointsMaterial({
+      size: 0.18,
+      map: snowTex,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    snowPoints = new THREE.Points(snowGeo, snowMat);
+    scene.add(snowPoints);
+
+    // Festive golden/red sparkle burst on tap
+    var burstPos = new Float32Array(BURST_COUNT * 3);
+    var burstColors = new Float32Array(BURST_COUNT * 3);
+    var palette = [
+      new THREE.Color(0xffe169),
+      new THREE.Color(0xff5c8a),
+      new THREE.Color(0xb8ffb0),
+      new THREE.Color(0xffffff)
+    ];
+
+    for (var j = 0; j < BURST_COUNT; j++) {
+      burstPos[j * 3] = 0;
+      burstPos[j * 3 + 1] = 0;
+      burstPos[j * 3 + 2] = 0;
+      var col = palette[j % palette.length];
+      burstColors[j * 3] = col.r;
+      burstColors[j * 3 + 1] = col.g;
+      burstColors[j * 3 + 2] = col.b;
+      burstVelocities.push(new THREE.Vector3());
+    }
+
+    var burstGeo = new THREE.BufferGeometry();
+    burstGeo.setAttribute("position", new THREE.BufferAttribute(burstPos, 3));
+    burstGeo.setAttribute("color", new THREE.BufferAttribute(burstColors, 3));
+    var burstMat = new THREE.PointsMaterial({
+      size: 0.28,
+      map: snowTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    burstPoints = new THREE.Points(burstGeo, burstMat);
+    heartPivot.add(burstPoints);
+  }
+
+  function triggerSparkleBurst() {
+    if (!burstPoints) return;
+    var posAttr = burstPoints.geometry.attributes.position;
+    for (var i = 0; i < BURST_COUNT; i++) {
+      posAttr.setXYZ(i, 0, 0.1, 0.2);
+      var theta = Math.random() * Math.PI * 2;
+      var phi = Math.acos(2 * Math.random() - 1);
+      var speed = 1.6 + Math.random() * 3.4;
+      burstVelocities[i].set(
+        Math.sin(phi) * Math.cos(theta) * speed,
+        Math.sin(phi) * Math.sin(theta) * speed + 0.6,
+        Math.cos(phi) * speed
+      );
+    }
+    posAttr.needsUpdate = true;
+    burstLife = 1.0;
+  }
+
+  // =========================================================================
+  // 4. RETRO PS1 / CRT POST-PROCESSING PASS (100% WebGL 1 / iPadOS safe)
+  // =========================================================================
+  function getViewportSize() {
+    var w = Math.max(1, window.visualViewport ? Math.round(window.visualViewport.width) : window.innerWidth);
+    var h = Math.max(1, window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight);
+    return { w: w, h: h };
+  }
+
+  function initRetroPostProcessing() {
+    var vp = getViewportSize();
+    var rw = Math.max(160, Math.floor(vp.w / RETRO_PIXEL_SCALE));
+    var rh = Math.max(120, Math.floor(vp.h / RETRO_PIXEL_SCALE));
+
+    retroUniforms.uSnapRes.value = new THREE.Vector2(rw, rh);
+
+    renderTarget = new THREE.WebGLRenderTarget(rw, rh, {
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      format: THREE.RGBAFormat,
+      generateMipmaps: false,
+      depthBuffer: true,
+      stencilBuffer: false
+    });
+
+    postScene = new THREE.Scene();
+    postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+    postMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: renderTarget.texture },
+        uResolution: { value: new THREE.Vector2(rw, rh) },
+        uTime: { value: 0.0 }
+      },
+      vertexShader: [
+        "varying vec2 vUv;",
+        "void main() {",
+        "  vUv = uv;",
+        "  gl_Position = vec4(position.xy, 0.0, 1.0);",
+        "}"
+      ].join("\n"),
+      fragmentShader: [
+        "uniform sampler2D tDiffuse;",
+        "uniform vec2 uResolution;",
+        "uniform float uTime;",
+        "varying vec2 vUv;",
+
+        // WebGL1-safe 4x4 Bayer threshold (no dynamic array indexing)
+        "float bayer4x4(vec2 p) {",
+        "  vec2 c = mod(floor(p), 4.0);",
+        "  vec2 hi = floor(c * 0.5);",
+        "  vec2 lo = mod(c, 2.0);",
+        "  float v0 = (lo.y < 0.5) ? (lo.x * 2.0) : (3.0 - lo.x * 2.0);",
+        "  float v1 = (hi.y < 0.5) ? (hi.x * 2.0) : (3.0 - hi.x * 2.0);",
+        "  return (v0 * 4.0 + v1 + 0.5) / 16.0;",
+        "}",
+
+        "vec2 crtCurve(vec2 uv) {",
+        "  vec2 c = uv * 2.0 - 1.0;",
+        "  vec2 offset = abs(c.yx) / vec2(6.5, 5.5);",
+        "  c = c + c * offset * offset;",
+        "  return c * 0.5 + 0.5;",
+        "}",
+
+        "void main() {",
+        "  vec2 uv = crtCurve(vUv);",
+        "  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {",
+        "    gl_FragColor = vec4(0.015, 0.05, 0.03, 1.0);",
+        "    return;",
+        "  }",
+
+        // Phosphor green X-ray radial backdrop
+        "  float dist = length((uv - vec2(0.5, 0.48)) * vec2(1.15, 1.0));",
+        "  vec3 bg = mix(vec3(0.11, 0.39, 0.21), vec3(0.018, 0.075, 0.042), smoothstep(0.0, 0.85, dist));",
+
+        // Subtle RGB chromatic aberration
+        "  vec2 chroma = (uv - 0.5) * 0.005;",
+        "  vec4 sR = texture2D(tDiffuse, uv + chroma);",
+        "  vec4 sG = texture2D(tDiffuse, uv);",
+        "  vec4 sB = texture2D(tDiffuse, uv - chroma);",
+        "  vec3 sceneRgb = vec3(sR.r, sG.g, sB.b);",
+        "  float sceneA = clamp(sG.a, 0.0, 1.0);",
+
+        // Premultiplied-style composite so translucent X-ray bones shine cleanly
+        "  vec3 color = bg * (1.0 - sceneA * 0.82) + sceneRgb;",
+
+        // 4x4 Bayer ordered dithering + retro color quantization
+        "  float dither = bayer4x4(uv * uResolution) - 0.5;",
+        "  float levels = 24.0;",
+        "  color = floor(clamp(color + dither / levels, 0.0, 1.0) * levels + 0.5) / levels;",
+
+        // CRT horizontal scanlines & phosphor shimmer
+        "  float scan = sin(uv.y * uResolution.y * 3.14159265) * 0.065;",
+        "  color *= (1.0 - scan);",
+
+        // Subtle CRT edge vignette
+        "  float vig = smoothstep(0.95, 0.38, dist);",
+        "  color *= mix(0.68, 1.06, vig);",
+
+        "  gl_FragColor = vec4(color, 1.0);",
+        "}"
+      ].join("\n"),
+      depthTest: false,
+      depthWrite: false
+    });
+
+    var quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat);
+    postScene.add(quad);
+  }
+
+  // =========================================================================
+  // 5. INITIALIZE THREE.JS SCENE
+  // =========================================================================
+  function initThree() {
+    var vp = getViewportSize();
+
+    scene = new THREE.Scene();
+
+    camera = new THREE.PerspectiveCamera(42, vp.w / vp.h, 0.1, 100);
+    camera.position.set(0, 0.2, targetZoom);
+
+    renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: "high-performance"
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(vp.w, vp.h);
+    renderer.setClearColor(0x000000, 0);
+    containerEl.appendChild(renderer.domElement);
+
+    // X-ray phosphor lighting + warm rim light
+    var ambient = new THREE.AmbientLight(0x98ffa8, 0.65);
+    scene.add(ambient);
+
+    var keyLight = new THREE.DirectionalLight(0xe4ffde, 0.95);
+    keyLight.position.set(4, 7, 8);
+    scene.add(keyLight);
+
+    var rimLight = new THREE.DirectionalLight(0x52ff88, 0.55);
+    rimLight.position.set(-6, -3, -6);
+    scene.add(rimLight);
+
+    rootGroup = new THREE.Group();
+    scene.add(rootGroup);
+
+    skeletonGroup = buildDetailedSkeleton();
+    rootGroup.add(skeletonGroup);
+
+    var heartSys = buildHeartSystem();
+    rootGroup.add(heartSys);
+
+    buildParticles();
+    initRetroPostProcessing();
+    onWindowResize();
+  }
+
+  // =========================================================================
+  // 6. VISUAL STATE SYNC & ANIMATION LOOP
+  // =========================================================================
+  var fromRGB = [226, 140, 168];
+  var toRGB = [255, 38, 92];
+
+  function updateStateVisuals() {
+    var t = lvl / MAX;
+
+    readoutEl.textContent = labels[lvl];
+    for (var i = 0; i < bulbs.length; i++) {
+      bulbs[i].classList.toggle("on", i <= lvl);
+    }
+
+    if (heartMat && sadMat) {
+      var r = (fromRGB[0] + (toRGB[0] - fromRGB[0]) * t) / 255;
+      var g = (fromRGB[1] + (toRGB[1] - fromRGB[1]) * t) / 255;
+      var b = (fromRGB[2] + (toRGB[2] - fromRGB[2]) * t) / 255;
+      heartMat.color.setRGB(r, g, b);
+      heartMat.emissiveIntensity = 0.25 + t * 0.65;
+
+      var sadOp = Math.max(0, 1 - lvl / 2);
+      var happyOp = Math.min(1, lvl / 2);
+
+      sadMat.opacity = sadOp;
+      if (sadGroup.userData.crackMat) {
+        sadGroup.userData.crackMat.opacity = sadOp;
+      }
+      sadGroup.visible = sadOp > 0.01;
+
+      heartMat.opacity = 0.01 + happyOp * 0.94;
+      happyGroup.visible = happyOp > 0.01;
+
+      if (auraSprite) {
+        auraSprite.material.opacity = 0.18 + t * t * 0.68;
+      }
+      if (heartLight) {
+        heartLight.intensity = 0.75 + t * 2.4;
+      }
+    }
+
+    if (marksGroup) {
+      updateMarks();
+    }
+  }
+
+  function animate(nowMs) {
+    requestAnimationFrame(animate);
+    if (!renderer || !scene || !camera) return;
+
+    var now = nowMs * 0.001;
+    var dt = lastTime ? Math.max(0.001, Math.min(now - lastTime, 0.05)) : 0.016;
+    lastTime = now;
+
+    var t = lvl / MAX;
+
+    // 1. Spring-animated heart growth
+    var targetScale = 0.46 + lvl * 0.21;
+    var springForce = (targetScale - currentScale) * 28.0;
+    scaleVelocity = (scaleVelocity + springForce * dt) * Math.pow(0.08, dt);
+    currentScale += scaleVelocity * dt;
+    heartGrowGroup.scale.setScalar(Math.max(0.2, currentScale));
+
+    // Gentle ribcage expansion as the heart grows so bones never clip
+    var ribExpand = 1.0 + t * 0.14;
+    skeletonGroup.scale.set(1.18 * ribExpand, 1.12 * (1.0 + t * 0.05), 1.22 * ribExpand);
+
+    // 2. Heartbeat phase & lub-dub visual + audio sync
+    var period = 1.4 - t * 0.68;
+    var prevPhase = beatPhase;
+    beatPhase = (beatPhase + dt / period) % 1.0;
+    if (beatPhase < prevPhase) {
+      triggerHeartbeatAudio();
+    }
+
+    // Double-bump lub-dub waveform
+    var lub = Math.exp(-Math.pow((beatPhase - 0.10) / 0.06, 2)) * (0.08 + t * 0.05);
+    var dub = Math.exp(-Math.pow((beatPhase - 0.34) / 0.055, 2)) * (0.05 + t * 0.035);
+    var pulse = 1.0 + lub + dub;
+    heartBeatGroup.scale.set(pulse, pulse, pulse);
+
+    // 3. Snug Santa hat seating (glides from shriveled top to plump upper-left lobe)
+    if (hatGroup) {
+      var morphT = Math.min(1.0, lvl / 2.0);
+      var hatX = -0.14 + (-0.54 - (-0.14)) * morphT;
+      var hatY = 0.88 + (1.28 - 0.88) * morphT + (lub + dub) * 0.42;
+      var hatZ = 0.05;
+      hatGroup.position.set(hatX, hatY, hatZ);
+      hatGroup.rotation.z = 0.18 + morphT * 0.16 + Math.sin(now * 3.0) * 0.03 + lub * 0.45;
+      hatGroup.rotation.x = 0.06 + dub * 0.35;
+      var hatScale = 0.82 - t * 0.16;
+      hatGroup.scale.setScalar(hatScale);
+    }
+
+    // 4. Adaptive camera framing so the Santa hat never clips off top of screen
+    var desiredLevelZoom = t * 2.4;
+    currentLevelZoom += (desiredLevelZoom - currentLevelZoom) * Math.min(1, dt * 4.5);
+    currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 8.0);
+    var vp = getViewportSize();
+    var portraitBoost = vp.w < vp.h ? Math.min((vp.h / vp.w - 1) * 2.2, 4.0) : 0;
+    camera.position.z = currentZoom + currentLevelZoom + portraitBoost;
+
+    var desiredCamY = 0.15 + t * 0.38;
+    currentCamY += (desiredCamY - currentCamY) * Math.min(1, dt * 4.0);
+    camera.position.y = currentCamY;
+    camera.lookAt(0, currentCamY * 0.45, 0);
+
+    // 5. Gentle auto-spin & smooth orbit damping
+    if (autoSpin && Object.keys(activePointers).length === 0) {
+      targetRotY += dt * 0.28;
+    }
+    currentRotY += (targetRotY - currentRotY) * Math.min(1, dt * 9.0);
+    currentRotX += (targetRotX - currentRotX) * Math.min(1, dt * 9.0);
+    rootGroup.rotation.y = currentRotY;
+    rootGroup.rotation.x = currentRotX;
+
+    // 6. Snow dust drift
+    if (snowPoints) {
+      var sPos = snowPoints.geometry.attributes.position;
+      for (var i = 0; i < sPos.count; i++) {
+        var sy = sPos.getY(i) - dt * 0.42;
+        var sx = sPos.getX(i) + Math.sin(now * 0.8 + i) * dt * 0.12;
+        if (sy < -7) sy = 7;
+        sPos.setXY(i, sx, sy);
+      }
+      sPos.needsUpdate = true;
+    }
+
+    // 7. Sparkle burst decay
+    if (burstPoints && burstLife > 0) {
+      burstLife = Math.max(0, burstLife - dt * 1.15);
+      burstPoints.material.opacity = burstLife;
+      var bPos = burstPoints.geometry.attributes.position;
+      for (var j = 0; j < BURST_COUNT; j++) {
+        var v = burstVelocities[j];
+        v.y -= dt * 2.2;
+        bPos.setXYZ(
+          j,
+          bPos.getX(j) + v.x * dt,
+          bPos.getY(j) + v.y * dt,
+          bPos.getZ(j) + v.z * dt
+        );
+      }
+      bPos.needsUpdate = true;
+    }
+
+    // 8. Render (either through Retro CRT pass or directly)
+    if (retroEnabled && renderTarget && postScene && postCamera && postMat) {
+      postMat.uniforms.uTime.value = now;
+      renderer.setRenderTarget(renderTarget);
+      renderer.clear();
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.render(postScene, postCamera);
+    } else {
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+    }
+  }
+
+  // =========================================================================
+  // 7. USER INTERACTION (TAP, ORBIT, IPAD PINCH-ZOOM, WHEEL & BUTTONS)
+  // =========================================================================
+  var activePointers = {};
+  var pointerDownPos = null;
+  var isDragging = false;
+  var lastDragPos = null;
+  var lastPinchDist = 0;
+
+  function ripple(x, y) {
+    var r = document.createElement("div");
+    r.className = "ring";
+    r.style.left = x + "px";
+    r.style.top = y + "px";
+    screenEl.appendChild(r);
+    setTimeout(function () {
+      if (r.parentNode) r.parentNode.removeChild(r);
+    }, 650);
+  }
+
+  function performTap(x, y) {
+    unlockAudio();
+    ripple(x, y);
+    flashEl.classList.remove("go");
+    void flashEl.offsetWidth;
+    flashEl.classList.add("go");
+
+    if (lvl < MAX) {
+      lvl++;
+      scaleVelocity += 1.9;
+      triggerSparkleBurst();
+      playGrowChristmasSound(lvl);
+    } else {
+      screenEl.classList.remove("shake");
+      void screenEl.offsetWidth;
+      screenEl.classList.add("shake");
+      triggerSparkleBurst();
+      playSleighBells(0, 0.13);
+    }
+
+    if (navigator.vibrate) {
+      try { navigator.vibrate(20); } catch (e) {}
+    }
+    updateStateVisuals();
+  }
+
+  // Early iPadOS audio unlock on first touchstart
+  window.addEventListener("touchstart", unlockAudio, { passive: true, once: true });
+
+  // Prevent Safari native pinch-zoom gesture from hijacking the 3D viewport
+  screenEl.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+  screenEl.addEventListener("gesturechange", function (e) { e.preventDefault(); });
+
+  screenEl.addEventListener("pointerdown", function (e) {
+    if (e.target && e.target.closest && e.target.closest("button")) return;
+    unlockAudio();
+    try { screenEl.setPointerCapture(e.pointerId); } catch (err) {}
+    activePointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+
+    var ids = Object.keys(activePointers);
+    if (ids.length === 1) {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      lastDragPos = { x: e.clientX, y: e.clientY };
+      isDragging = false;
+      lastPinchDist = 0;
+    } else if (ids.length === 2) {
+      isDragging = true;
+      var p1 = activePointers[ids[0]];
+      var p2 = activePointers[ids[1]];
+      lastPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    }
+  });
+
+  screenEl.addEventListener("pointermove", function (e) {
+    if (!activePointers[e.pointerId]) return;
+    activePointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+
+    var ids = Object.keys(activePointers);
+    if (ids.length === 1 && lastDragPos) {
+      var dx = e.clientX - lastDragPos.x;
+      var dy = e.clientY - lastDragPos.y;
+      var totalMove = pointerDownPos
+        ? Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y)
+        : 0;
+
+      // Generous 14px tap threshold for effortless iPad finger tapping
+      if (totalMove > 14) {
+        isDragging = true;
+      }
+
+      if (isDragging) {
+        targetRotY += dx * 0.0095;
+        targetRotX = Math.max(-0.95, Math.min(0.95, targetRotX + dy * 0.0085));
+      }
+      lastDragPos = { x: e.clientX, y: e.clientY };
+    } else if (ids.length === 2) {
+      var p1 = activePointers[ids[0]];
+      var p2 = activePointers[ids[1]];
+      var dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      if (lastPinchDist > 0) {
+        var delta = lastPinchDist - dist;
+        targetZoom = Math.max(6.8, Math.min(18.0, targetZoom + delta * 0.025));
+      }
+      lastPinchDist = dist;
+    }
+  });
+
+  function handlePointerEnd(e) {
+    if (!activePointers[e.pointerId]) return;
+    var wasTap = !isDragging && Object.keys(activePointers).length === 1;
+    delete activePointers[e.pointerId];
+
+    if (wasTap) {
+      var rect = screenEl.getBoundingClientRect();
+      performTap(e.clientX - rect.left, e.clientY - rect.top);
+    }
+
+    var remaining = Object.keys(activePointers);
+    if (remaining.length === 1) {
+      lastDragPos = {
+        x: activePointers[remaining[0]].x,
+        y: activePointers[remaining[0]].y
+      };
+      lastPinchDist = 0;
+    } else if (remaining.length === 0) {
+      pointerDownPos = null;
+      lastDragPos = null;
+      isDragging = false;
+      lastPinchDist = 0;
+    }
+  }
+
+  screenEl.addEventListener("pointerup", handlePointerEnd);
+  screenEl.addEventListener("pointercancel", handlePointerEnd);
+
+  // Mouse wheel / iPad trackpad zoom
+  screenEl.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    targetZoom = Math.max(6.8, Math.min(18.0, targetZoom + e.deltaY * 0.008));
+  }, { passive: false });
+
+  // Keyboard accessibility
+  screenEl.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      performTap(screenEl.clientWidth / 2, screenEl.clientHeight / 2);
+    }
+  });
+
+  // HUD Buttons
+  function stopBtnBubble(btn) {
+    btn.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  }
+  stopBtnBubble(retroBtn);
+  stopBtnBubble(spinBtn);
+  stopBtnBubble(soundBtn);
+  stopBtnBubble(resetBtn);
+
+  retroBtn.addEventListener("click", function () {
+    retroEnabled = !retroEnabled;
+    retroUniforms.uRetroOn.value = retroEnabled ? 1.0 : 0.0;
+    retroBtn.textContent = retroEnabled ? "Retro: on" : "Retro: off";
+    retroBtn.setAttribute("aria-pressed", String(retroEnabled));
+  });
+
+  spinBtn.addEventListener("click", function () {
+    autoSpin = !autoSpin;
+    spinBtn.textContent = autoSpin ? "Spin: on" : "Spin: off";
+    spinBtn.setAttribute("aria-pressed", String(autoSpin));
+  });
+
+  soundBtn.addEventListener("click", function () {
+    muted = !muted;
+    soundBtn.textContent = muted ? "Sound: off" : "Sound: on";
+    soundBtn.setAttribute("aria-pressed", String(!muted));
+    if (!muted) unlockAudio();
+  });
+
+  resetBtn.addEventListener("click", function () {
+    lvl = 0;
+    targetRotY = 0.08;
+    targetRotX = 0.05;
+    targetZoom = 11.2;
+    updateStateVisuals();
+  });
+
+  // Responsive resize handler (iPad rotation, Split View & Stage Manager)
+  function onWindowResize() {
+    if (!renderer || !camera) return;
+    var vp = getViewportSize();
+    camera.aspect = vp.w / vp.h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(vp.w, vp.h);
+
+    if (renderTarget && postMat) {
+      var rw = Math.max(160, Math.floor(vp.w / RETRO_PIXEL_SCALE));
+      var rh = Math.max(120, Math.floor(vp.h / RETRO_PIXEL_SCALE));
+      renderTarget.setSize(rw, rh);
+      postMat.uniforms.uResolution.value.set(rw, rh);
+      if (retroUniforms.uSnapRes.value) {
+        retroUniforms.uSnapRes.value.set(rw, rh);
+      }
+    }
+  }
+
+  window.addEventListener("resize", onWindowResize);
+  window.addEventListener("orientationchange", function () {
+    setTimeout(onWindowResize, 120);
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", onWindowResize);
+  }
+
+  // =========================================================================
+  // 8. SAFE BOOTSTRAP
+  // =========================================================================
+  var hasBooted = false;
+  function bootApp() {
+    if (hasBooted) return;
+    hasBooted = true;
+    if (typeof THREE === "undefined") {
+      readoutEl.textContent = "3D engine failed to load — check your connection.";
+      return;
+    }
+    try {
+      initThree();
+      updateStateVisuals();
+      requestAnimationFrame(animate);
+    } catch (err) {
+      console.error("Heart-O-Scope WebGL init error:", err);
+      readoutEl.textContent = "WebGL 3D is unavailable on this browser.";
+    }
+  }
+
+  if (document.readyState === "complete") {
+    bootApp();
+  } else {
+    window.addEventListener("load", bootApp);
+  }
+})();
+</script>
+</body>
+</html>
