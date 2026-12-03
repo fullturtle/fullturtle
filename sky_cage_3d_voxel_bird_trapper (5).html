@@ -1,0 +1,3801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sky Cage — 3D Voxel Bird Trapper</title>
+    <!-- Tailwind CSS for crisp, responsive UI overlays -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Tone.js for procedural sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background: #dce8dc;
+            touch-action: none;
+        }
+
+        h1, h2, h3, .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Minimalistic frosted glass surfaces */
+        .hud-panel {
+            background: rgba(255, 255, 255, 0.82);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.75);
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+        }
+
+        /* Minimalistic flat tool buttons */
+        .game-btn {
+            transition: background-color 0.08s ease, color 0.08s ease, transform 0.08s ease;
+        }
+        .game-btn:hover {
+            background: rgba(15, 23, 42, 0.06);
+        }
+        .game-btn:active {
+            transform: scale(0.95);
+        }
+        .game-btn.active-tool {
+            background: #1e293b;
+            color: #ffffff;
+        }
+        .game-btn.active-remove {
+            background: #dc2626;
+            color: #ffffff;
+        }
+        .game-btn.active-honk {
+            background: #d97706;
+            color: #ffffff;
+        }
+        .game-btn.active-banana {
+            background: #eab308;
+            color: #1e293b;
+            font-weight: 600;
+        }
+        .game-btn.active-grapes {
+            background: #7e22ce;
+            color: #ffffff;
+        }
+
+        /* Ensure bottom dock never renders a scrollbar */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        @keyframes quickSwitch {
+            0% { transform: scale(0.92); }
+            100% { transform: scale(1); }
+        }
+        .btn-snap {
+            animation: quickSwitch 0.09s ease-out;
+        }
+
+        /* Toast notification animation */
+        @keyframes popIn {
+            0% { opacity: 0; transform: translate(-50%, -12px); }
+            100% { opacity: 1; transform: translate(-50%, 0); }
+        }
+        .toast-pop {
+            animation: popIn 0.2s ease-out forwards;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Minimalistic Top HUD -->
+    <header class="fixed top-4 left-4 right-4 z-20 pointer-events-none flex flex-wrap items-center justify-between gap-2">
+        <!-- Minimal Level, Ecosystem & Map Size Pill -->
+        <div class="hud-panel rounded-full px-4 py-1.5 pointer-events-auto flex items-center gap-2 text-slate-800">
+            <span class="font-display font-semibold text-sm tracking-tight">Sky Cage</span>
+            <span class="w-1 h-1 rounded-full bg-slate-300"></span>
+            <span id="level-badge" class="text-xs font-semibold text-emerald-700">Level 1</span>
+            <span class="w-1 h-1 rounded-full bg-slate-300 hidden sm:inline-block"></span>
+            <span id="biome-badge" class="text-xs font-medium text-slate-500 hidden sm:inline">Sunlit Meadow</span>
+            <span class="w-1 h-1 rounded-full bg-slate-300 hidden md:inline-block"></span>
+            <span id="map-size-badge" class="text-[11px] font-medium text-slate-400 hidden md:inline">16×16</span>
+        </div>
+
+        <!-- Minimal Stats Pill -->
+        <div class="hud-panel rounded-full px-4 py-1.5 pointer-events-auto flex items-center gap-2.5 sm:gap-3 text-xs font-medium text-slate-600">
+            <div class="flex items-center gap-1" title="Birds Trapped">
+                <span class="text-emerald-600 font-semibold"><span id="caught-count">0</span>/<span id="total-birds">1</span></span>
+                <span class="text-slate-400">birds</span>
+            </div>
+            <span class="w-px h-3.5 bg-slate-200"></span>
+            <div class="flex items-center gap-1" title="Cage the Ecosystem Animal for +150 pts!">
+                <span>🐾</span>
+                <span id="animal-hud" class="text-amber-700 font-semibold">Fox</span>
+            </div>
+            <span class="w-px h-3.5 bg-slate-200 hidden sm:block"></span>
+            <div class="hidden sm:flex items-center gap-1" title="Insects Caged Alongside Birds (+50 pts each)">
+                <span class="text-amber-600 font-semibold"><span id="bugs-caged-count">0</span>/<span id="total-bugs">3</span></span>
+                <span class="text-slate-400">bugs</span>
+            </div>
+            <span class="w-px h-3.5 bg-slate-200"></span>
+            <div class="flex items-center gap-1" title="Total Score">
+                <span id="score-display" class="text-slate-800 font-semibold tabular-nums">0</span>
+                <span class="text-slate-400">pts</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Minimal Toast Notification -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none hidden">
+        <div id="toast-message" class="toast-pop hud-panel rounded-full px-4 py-1.5 text-xs font-medium text-slate-700"></div>
+    </div>
+
+    <!-- Minimalistic Bottom Dock (Extended Width, No Scrollbar) -->
+    <footer class="fixed bottom-5 left-1/2 -translate-x-1/2 z-20 pointer-events-none w-max max-w-[98vw] px-2">
+        <div class="hud-panel no-scrollbar rounded-full px-3.5 py-2 pointer-events-auto flex items-center justify-center gap-1.5 sm:gap-2 overflow-visible">
+            <button id="btn-build" class="game-btn active-tool px-4 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap" title="Place Cage Block (Hold & Drag for Row)">
+                <span>Build</span>
+            </button>
+            <button id="btn-remove" class="game-btn text-slate-600 px-4 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap" title="Remove Block (Shift + Click)">
+                <span>Remove</span>
+            </button>
+            <button id="btn-banana" class="game-btn text-slate-600 px-4 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap" title="Place a Banana to lure the ecosystem animal">
+                <span>🍌 Banana</span>
+            </button>
+            <button id="btn-grapes" class="game-btn text-slate-600 px-4 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap" title="Put Grapes on a flower to lure birds (may spook!)">
+                <span>🍇 Grapes</span>
+            </button>
+            <button id="btn-honk" class="game-btn text-slate-600 px-4 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap" title="Deep-Fried Honk to scare birds (Space)">
+                <span>Honk</span>
+            </button>
+
+            <button id="btn-cycle-e" class="game-btn text-slate-500 hover:text-slate-800 px-3 py-1.5 rounded-full text-[11px] font-semibold border border-slate-200/80 ml-0.5 whitespace-nowrap" title="Press E rapidly to switch button function">
+                [E] Switch
+            </button>
+
+            <div class="w-px h-4 bg-slate-200 mx-1"></div>
+
+            <button id="btn-clear" class="game-btn text-slate-500 px-3 py-2 rounded-full text-xs font-medium whitespace-nowrap" title="Clear all blocks">
+                Clear
+            </button>
+            <button id="btn-rank" class="game-btn text-slate-600 w-8 h-8 rounded-full text-xs flex items-center justify-center shrink-0" title="View All-Time Ranking">
+                <span>🏆</span>
+            </button>
+            <button id="btn-sound" class="game-btn text-slate-600 w-8 h-8 rounded-full text-xs flex items-center justify-center shrink-0" title="Toggle sound">
+                <span id="sound-icon">🔊</span>
+            </button>
+            <button id="btn-help" class="game-btn text-slate-600 w-8 h-8 rounded-full text-xs font-semibold flex items-center justify-center shrink-0" title="Controls">
+                ?
+            </button>
+        </div>
+    </footer>
+
+    <!-- Minimal Welcome / Help Modal -->
+    <div id="help-modal" class="fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white/95 backdrop-blur-md rounded-3xl max-w-sm w-full p-7 shadow-xl border border-white text-center">
+            <h2 class="font-display text-2xl font-semibold text-slate-800">Sky Cage</h2>
+            <p class="text-slate-500 text-xs mt-1.5 leading-relaxed">
+                Trap all birds as the map grows each level. Open cage holes glow for 30s to help you seal traps!
+            </p>
+
+            <div class="mt-4 text-left space-y-2 text-xs text-slate-600 border-t border-b border-slate-100 py-3.5">
+                <div class="flex justify-between">
+                    <span class="font-medium text-slate-800">Fast-Switch Function</span>
+                    <span class="font-semibold text-emerald-700">Press E Key</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="font-medium text-slate-800">Row of Blocks</span>
+                    <span>Click &amp; Hold Drag</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="font-medium text-slate-800">🍌 Banana Lure</span>
+                    <span>Lures ecosystem animal (+150)</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="font-medium text-slate-800">🍇 Grapes on Flower</span>
+                    <span>Lures birds (chance to spook!)</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="font-medium text-slate-800">Creative &amp; Stacked Cages</span>
+                    <span>+75 shape / +100 stacked</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="font-medium text-slate-800">Bug Co-Cage Bonus</span>
+                    <span>+50 pts caged with bird</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="font-medium text-slate-800">Rotate / Deep-Fried Honk</span>
+                    <span>Right-Drag / Spacebar</span>
+                </div>
+            </div>
+
+            <button id="btn-start-game" class="mt-5 w-full py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
+                Play
+            </button>
+        </div>
+    </div>
+
+    <!-- Minimal Level Complete Modal -->
+    <div id="level-modal" class="fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white/95 backdrop-blur-md rounded-3xl max-w-sm w-full p-7 shadow-xl border border-white text-center">
+            <h2 id="level-complete-title" class="font-display text-2xl font-semibold text-slate-800">Level 1 Clear</h2>
+            <p id="level-complete-subtitle" class="text-slate-500 text-xs mt-1">
+                Every bird is safely trapped.
+            </p>
+
+            <div class="grid grid-cols-2 gap-3 mt-5 border-t border-b border-slate-100 py-4">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Score</div>
+                    <div id="stat-score" class="font-display text-lg font-semibold text-emerald-600">100</div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Style &amp; Critters</div>
+                    <div id="stat-bonus" class="font-display text-lg font-semibold text-amber-600">+0</div>
+                </div>
+            </div>
+
+            <div class="mt-6 flex gap-2">
+                <button id="btn-finish-rank" class="w-1/3 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+                    🏆 Rank
+                </button>
+                <button id="btn-next-level" class="w-2/3 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium transition">
+                    Next Ecosystem →
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Persistent Ranking Modal -->
+    <div id="ranking-modal" class="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white/95 backdrop-blur-md rounded-3xl max-w-md w-full p-6 shadow-xl border border-white text-center">
+            <h2 id="ranking-title" class="font-display text-2xl font-semibold text-slate-800">All-Time Ranking</h2>
+            <p id="ranking-subtitle" class="text-slate-500 text-xs mt-1">
+                Saved permanently on this device
+            </p>
+
+            <!-- Player Tag & Current Run Bar -->
+            <div class="mt-4 flex items-center justify-between gap-2 bg-slate-50 rounded-2xl px-3.5 py-2.5 border border-slate-100">
+                <div class="flex items-center gap-2 text-left">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Player</span>
+                    <input id="player-name-input" type="text" maxlength="12" value="YOU"
+                        class="w-24 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-800 uppercase focus:outline-none focus:border-emerald-500" />
+                </div>
+                <div class="text-right">
+                    <span class="text-[11px] text-slate-400 mr-1">Run:</span>
+                    <span id="ranking-current-score" class="font-display text-sm font-bold text-emerald-600">0 pts</span>
+                </div>
+            </div>
+
+            <!-- Deterministic Top 10 Table -->
+            <div id="ranking-list" class="mt-3 max-h-60 overflow-y-auto divide-y divide-slate-100 text-xs text-left border border-slate-100 rounded-2xl bg-white">
+            </div>
+
+            <div class="mt-5 flex gap-2">
+                <button id="btn-close-ranking" class="w-1/3 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+                    Close
+                </button>
+                <button id="btn-restart-game" class="w-2/3 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
+                    New Run (Level 1)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. CONSTANTS, DYNAMIC MAP DIMENSIONS & ECOSYSTEMS
+        // =========================================================================
+        const VOXEL_SIZE = 50;
+        let GRID_CELLS = 16;                        // Grows by +4 each level (16, 20, 24...)
+        let ARENA_SIZE = VOXEL_SIZE * GRID_CELLS;   // 800 on Level 1, 1000 on Level 2...
+        let HALF_ARENA = ARENA_SIZE / 2;
+        let MIN_GRID = -GRID_CELLS / 2;
+        let MAX_GRID = GRID_CELLS / 2 - 1;
+
+        const MAX_BUILD_HEIGHT = 9;                 // Max gy index (0..8 => height 450)
+        const MAX_CAGE_VOLUME = 180;                // Max enclosed empty cells to count as a cage
+        const HOLE_GLOW_DURATION = 30;              // Open hole glow lasts 30 seconds before fading
+
+        const TOOL_ORDER = ['build', 'remove', 'banana', 'grapes', 'honk'];
+        const RANKING_STORAGE_KEY = 'sky_cage_github_ranking_v1';
+        const PLAYER_NAME_STORAGE_KEY = 'sky_cage_player_name_v1';
+
+        // Fixed deterministic seed records (never randomized so re-opening the file is 100% stable)
+        const DEFAULT_RANKINGS = [
+            { id: 'seed-1', name: 'KAZE', score: 1650, level: 5 },
+            { id: 'seed-2', name: 'SORA', score: 1280, level: 4 },
+            { id: 'seed-3', name: 'MORI', score: 940, level: 3 },
+            { id: 'seed-4', name: 'HANA', score: 620, level: 2 },
+            { id: 'seed-5', name: 'TORI', score: 325, level: 1 }
+        ];
+
+        // Cage block scale: C, Db, E, F, G, Ab, B
+        const CAGE_NOTES = [
+            'C4', 'Db4', 'E4', 'F4', 'G4', 'Ab4', 'B4',
+            'C5', 'Db5', 'E5', 'F5', 'G5', 'Ab5', 'B5'
+        ];
+        const CAGE_LOW_NOTES = ['C3', 'Db3', 'E3', 'F3', 'G3', 'Ab3', 'B3'];
+
+        const BIRD_PALETTES = [
+            { body: 0xef4444, wing: 0xb91c1c, belly: 0xfef2f2, beak: 0xf59e0b },
+            { body: 0x3b82f6, wing: 0x1d4ed8, belly: 0xeff6ff, beak: 0xfbbf24 },
+            { body: 0xf59e0b, wing: 0xd97706, belly: 0xfffbeb, beak: 0xea580c },
+            { body: 0x10b981, wing: 0x047857, belly: 0xecfdf5, beak: 0xf59e0b },
+            { body: 0xa855f7, wing: 0x7e22ce, belly: 0xfaf5ff, beak: 0xfbbf24 },
+            { body: 0xec4899, wing: 0xbe185d, belly: 0xfdf2f8, beak: 0xf59e0b }
+        ];
+
+        const BUG_PALETTES = [
+            { body: 0x1e293b, wing: 0xfacc15, glow: 0xfef08a, name: 'Firefly' },
+            { body: 0x065f46, wing: 0x34d399, glow: 0xa7f3d0, name: 'Jewel Beetle' },
+            { body: 0x7c2d12, wing: 0xfb923c, glow: 0xffedd5, name: 'Monarch' },
+            { body: 0x1e3a8a, wing: 0x38bdf8, glow: 0xe0f2fe, name: 'Dragonfly' }
+        ];
+
+        // Distinct 3D Ecosystems + native animals for each level
+        const ECOSYSTEMS = [
+            {
+                id: 'forest',
+                name: 'Sunlit Meadow',
+                skyColor: 0xdce8dc,
+                fogDensity: 0.00022,
+                hemiSky: 0xf0fdf4,
+                hemiGround: 0x3f6212,
+                dirColor: 0xfffbeb,
+                groundBase: '#68a654',
+                groundPatch1: 'rgba(84, 148, 66, 0.35)',
+                groundPatch2: 'rgba(130, 188, 92, 0.30)',
+                groundDetail: '#4a8538',
+                outerFloor: 0x4b7f3c,
+                gridColor1: 0x36632a,
+                gridColor2: 0x487a3a,
+                flowerColors: [0xf472b6, 0xfacc15, 0x38bdf8, 0xc084fc, 0xfb7185],
+                animals: [
+                    { name: 'Red Fox', body: 0xea580c, accent: 0xfff7ed, dark: 0x1e293b, style: 'fox' },
+                    { name: 'Meadow Rabbit', body: 0xf1f5f9, accent: 0xfda4af, dark: 0x334155, style: 'rabbit' },
+                    { name: 'Fawn Deer', body: 0xb45309, accent: 0xfef3c7, dark: 0x451a03, style: 'deer' }
+                ]
+            },
+            {
+                id: 'desert',
+                name: 'Golden Oasis',
+                skyColor: 0xfef3c7,
+                fogDensity: 0.00020,
+                hemiSky: 0xfffbeb,
+                hemiGround: 0xb45309,
+                dirColor: 0xfef08a,
+                groundBase: '#e8c47c',
+                groundPatch1: 'rgba(217, 169, 90, 0.38)',
+                groundPatch2: 'rgba(247, 217, 152, 0.35)',
+                groundDetail: '#c99b4e',
+                outerFloor: 0xd9b066,
+                gridColor1: 0xb4843e,
+                gridColor2: 0xc99a52,
+                flowerColors: [0xf43f5e, 0xf97316, 0xeab308, 0xec4899, 0xa855f7],
+                animals: [
+                    { name: 'Fennec Fox', body: 0xfde68a, accent: 0xfef3c7, dark: 0x78350f, style: 'fox' },
+                    { name: 'Dune Camel', body: 0xd97706, accent: 0xfde68a, dark: 0x451a03, style: 'camel' },
+                    { name: 'Meerkat', body: 0xc28549, accent: 0xfef3c7, dark: 0x292524, style: 'rabbit' }
+                ]
+            },
+            {
+                id: 'sakura',
+                name: 'Sakura Grove',
+                skyColor: 0xfce7f3,
+                fogDensity: 0.00022,
+                hemiSky: 0xfff1f2,
+                hemiGround: 0x4d7c0f,
+                dirColor: 0xffe4e6,
+                groundBase: '#7cb356',
+                groundPatch1: 'rgba(249, 168, 212, 0.34)',
+                groundPatch2: 'rgba(134, 194, 88, 0.32)',
+                groundDetail: '#f472b6',
+                outerFloor: 0x659b45,
+                gridColor1: 0x4b7a32,
+                gridColor2: 0x629646,
+                flowerColors: [0xf9a8d4, 0xf472b6, 0xffffff, 0xfda4af, 0xe879f9],
+                animals: [
+                    { name: 'Tanuki', body: 0x854d0e, accent: 0xfef08a, dark: 0x1c1917, style: 'raccoon' },
+                    { name: 'Red Panda', body: 0xc2410c, accent: 0xffffff, dark: 0x18181b, style: 'fox' },
+                    { name: 'Snow Macaque', body: 0xd6d3d1, accent: 0xfda4af, dark: 0x44403c, style: 'raccoon' }
+                ]
+            },
+            {
+                id: 'tundra',
+                name: 'Alpine Tundra',
+                skyColor: 0xe0f2fe,
+                fogDensity: 0.00021,
+                hemiSky: 0xf0f9ff,
+                hemiGround: 0x64748b,
+                dirColor: 0xffffff,
+                groundBase: '#e2eef8',
+                groundPatch1: 'rgba(186, 230, 253, 0.45)',
+                groundPatch2: 'rgba(255, 255, 255, 0.55)',
+                groundDetail: '#93c5fd',
+                outerFloor: 0xcbe0f2,
+                gridColor1: 0x7dd3fc,
+                gridColor2: 0xbae6fd,
+                flowerColors: [0x38bdf8, 0x818cf8, 0x2dd4bf, 0xc084fc, 0xf472b6],
+                animals: [
+                    { name: 'Arctic Fox', body: 0xf8fafc, accent: 0xe0f2fe, dark: 0x0f172a, style: 'fox' },
+                    { name: 'Snow Hare', body: 0xffffff, accent: 0xbae6fd, dark: 0x1e293b, style: 'rabbit' },
+                    { name: 'Emperor Penguin', body: 0x1e293b, accent: 0xfbbf24, dark: 0xffffff, style: 'penguin' }
+                ]
+            },
+            {
+                id: 'twilight',
+                name: 'Mushroom Marsh',
+                skyColor: 0x26235c,
+                fogDensity: 0.00025,
+                hemiSky: 0xa5b4fc,
+                hemiGround: 0x1e1b4b,
+                dirColor: 0xc7d2fe,
+                groundBase: '#2d5a4c',
+                groundPatch1: 'rgba(45, 212, 191, 0.22)',
+                groundPatch2: 'rgba(129, 140, 248, 0.22)',
+                groundDetail: '#34d399',
+                outerFloor: 0x1f4238,
+                gridColor1: 0x2dd4bf,
+                gridColor2: 0x1e4e42,
+                flowerColors: [0x2dd4bf, 0xc084fc, 0xfacc15, 0x38bdf8, 0xf472b6],
+                animals: [
+                    { name: 'Glow Frog', body: 0x10b981, accent: 0xa7f3d0, dark: 0xfacc15, style: 'frog' },
+                    { name: 'Axolotl', body: 0xf472b6, accent: 0xfce7f3, dark: 0xbe185d, style: 'frog' },
+                    { name: 'Marsh Otter', body: 0x78350f, accent: 0xfde68a, dark: 0x1c1917, style: 'fox' }
+                ]
+            },
+            {
+                id: 'autumn',
+                name: 'Autumn Canyon',
+                skyColor: 0xffedd5,
+                fogDensity: 0.00021,
+                hemiSky: 0xfff7ed,
+                hemiGround: 0x9a3412,
+                dirColor: 0xfed7aa,
+                groundBase: '#b58938',
+                groundPatch1: 'rgba(217, 119, 6, 0.35)',
+                groundPatch2: 'rgba(220, 38, 38, 0.25)',
+                groundDetail: '#ea580c',
+                outerFloor: 0x9c6f28,
+                gridColor1: 0x7c4a15,
+                gridColor2: 0x965c1e,
+                flowerColors: [0xf97316, 0xef4444, 0xfacc15, 0xd97706, 0xfb7185],
+                animals: [
+                    { name: 'Raccoon', body: 0x64748b, accent: 0xf1f5f9, dark: 0x0f172a, style: 'raccoon' },
+                    { name: 'Red Squirrel', body: 0xd97706, accent: 0xfef3c7, dark: 0x451a03, style: 'rabbit' },
+                    { name: 'Canyon Badger', body: 0x334155, accent: 0xffffff, dark: 0x090d16, style: 'raccoon' }
+                ]
+            }
+        ];
+
+        // =========================================================================
+        // 2. GLOBAL GAME STATE
+        // =========================================================================
+        let camera, scene, renderer, clock;
+        let hemiLight, dirLight;
+        let environmentGroup;
+        let groundPlane, rollOverMesh, rollOverMaterial;
+        let voxelGeometry, voxelMaterial;
+        let holeFillGeo, holeWireGeo;
+        let raycaster, pointer;
+
+        // Voxel storage: Map<"gx,gy,gz", THREE.Mesh> for O(1) collision & flood-fill
+        const voxelMap = new Map();
+        const interactableObjects = []; // [groundPlane, ...voxelMeshes]
+
+        // Birds, insects (bugs), ecosystem animal, flowers, bananas, particles, waves & hole glow indicators
+        let birds = [];
+        let bugs = [];
+        let ecosystemAnimal = null;
+        let flowers = [];
+        let bananas = [];
+        let particles = [];
+        let honkWaves = [];
+        const holeIndicators = new Map(); // Map<"gx,gy,gz", { group, fillMat, wireMat, life, maxLife }>
+        const awardedShapeSignatures = new Set();
+        const awardedStackSignatures = new Set();
+
+        // Camera spherical orbit state
+        let camTheta = Math.PI * 0.22;
+        let camPhi = Math.PI * 0.30;
+        let camRadius = 1280;
+        const camTarget = new THREE.Vector3(0, 60, 0);
+
+        // Input state
+        let currentTool = 'build';      // 'build' | 'remove' | 'banana' | 'grapes' | 'honk'
+        let isShiftDown = false;
+        let isPointerDown = false;
+        let isDraggingCamera = false;
+        let isDrawingRow = false;
+        let rowStartCell = null;
+        let lastDragRemoveTime = 0;
+        let pointerDownPos = { x: 0, y: 0 };
+        let lastPointerPos = { x: 0, y: 0 };
+        let lastHoverClient = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+        let keysPressed = {};
+
+        // Level & Score Progression state
+        let currentLevel = 1;
+        let totalScore = 0;
+        let levelBonusTotal = 0;
+        let isLevelActive = false;
+        let isModalOpen = true;
+        let soundEnabled = true;
+        let audioInitialized = false;
+        let toastTimeout = null;
+        let holeCheckTimer = 0;
+
+        // Tone.js synths
+        let synthPlace, synthRemove, synthChirp, synthTrap, synthFanfare, synthHonk, synthSwitch;
+        let cageScaleStep = 0;
+
+        // =========================================================================
+        // 3. PROCEDURAL TEXTURES & AUDIO (TONE.JS)
+        // =========================================================================
+
+        /**
+         * Generates a crisp wooden cage slat texture on an offscreen canvas.
+         * Semi-transparent gaps let the player clearly see birds and bugs inside!
+         */
+        function createCageTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            ctx.clearRect(0, 0, 128, 128);
+
+            // Warm subtle translucent tint inside the cage wall
+            ctx.fillStyle = 'rgba(254, 215, 130, 0.16)';
+            ctx.fillRect(8, 8, 112, 112);
+
+            // Outer wooden frame border
+            ctx.fillStyle = '#d97706';
+            ctx.fillRect(0, 0, 128, 14);
+            ctx.fillRect(0, 114, 128, 14);
+            ctx.fillRect(0, 0, 14, 128);
+            ctx.fillRect(114, 0, 14, 128);
+
+            // Inner frame highlight
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(13, 13, 102, 102);
+
+            // Vertical cage bars
+            ctx.fillStyle = '#b45309';
+            const barPositions = [36, 61, 86];
+            barPositions.forEach(x => {
+                ctx.fillRect(x, 14, 6, 100);
+                ctx.fillStyle = '#fcd34d';
+                ctx.fillRect(x + 1, 14, 2, 100);
+                ctx.fillStyle = '#b45309';
+            });
+
+            // Corner bolts
+            ctx.fillStyle = '#78350f';
+            const corners = [[7, 7], [121, 7], [7, 121], [121, 121]];
+            corners.forEach(([cx, cy]) => {
+                ctx.beginPath();
+                ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.anisotropy = 4;
+            return tex;
+        }
+
+        /**
+         * Generates a procedural ground texture tailored to the active ecosystem.
+         */
+        function createEcosystemGroundTexture(eco) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = eco.groundBase;
+            ctx.fillRect(0, 0, 256, 256);
+
+            // Organic terrain patches
+            for (let i = 0; i < 65; i++) {
+                const x = Math.random() * 256;
+                const y = Math.random() * 256;
+                const r = 8 + Math.random() * 24;
+                ctx.fillStyle = i % 2 === 0 ? eco.groundPatch1 : eco.groundPatch2;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Fine surface details (grass blades, sand ripples, petals, snow sparkles)
+            if (eco.id === 'desert') {
+                ctx.strokeStyle = eco.groundDetail;
+                ctx.lineWidth = 1.5;
+                for (let y = 12; y < 256; y += 22) {
+                    ctx.beginPath();
+                    for (let x = 0; x <= 256; x += 16) {
+                        const wy = y + Math.sin(x * 0.08 + y) * 3;
+                        if (x === 0) ctx.moveTo(x, wy);
+                        else ctx.lineTo(x, wy);
+                    }
+                    ctx.stroke();
+                }
+            } else if (eco.id === 'tundra') {
+                for (let i = 0; i < 240; i++) {
+                    const x = Math.random() * 256;
+                    const y = Math.random() * 256;
+                    ctx.fillStyle = i % 2 === 0 ? '#ffffff' : eco.groundDetail;
+                    ctx.fillRect(x, y, 2.5, 2.5);
+                }
+            } else {
+                for (let i = 0; i < 380; i++) {
+                    const x = Math.random() * 256;
+                    const y = Math.random() * 256;
+                    const h = 4 + Math.random() * 6;
+                    const lean = (Math.random() - 0.5) * 4;
+                    ctx.strokeStyle = eco.groundDetail;
+                    ctx.lineWidth = 1.4;
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.lineTo(x + lean, y - h);
+                    ctx.stroke();
+                }
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(10, 10);
+            tex.anisotropy = 4;
+            return tex;
+        }
+
+        /** Initializes Tone.js synthesizers on first user interaction. */
+        function initAudio() {
+            if (audioInitialized) {
+                try {
+                    if (typeof Tone !== 'undefined' && Tone.context && Tone.context.state !== 'running') {
+                        Tone.start().catch(() => {});
+                    }
+                } catch (e) {}
+                return;
+            }
+            try {
+                if (typeof Tone !== 'undefined') {
+                    Tone.start().catch(() => {});
+
+                    // Plucked synth tuned to C, Db, E, F, G, Ab, B
+                    synthPlace = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.004, decay: 0.28, sustain: 0.02, release: 0.35 }
+                    }).toDestination();
+                    synthPlace.volume.value = -9;
+
+                    // Lower muted pluck for block removal in C, Db, E, F, G, Ab, B
+                    synthRemove = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'sine' },
+                        envelope: { attack: 0.005, decay: 0.16, sustain: 0, release: 0.15 }
+                    }).toDestination();
+                    synthRemove.volume.value = -10;
+
+                    // Crisp high tick for rapid E-key tool switching
+                    synthSwitch = new Tone.Synth({
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.002, decay: 0.045, sustain: 0, release: 0.04 }
+                    }).toDestination();
+                    synthSwitch.volume.value = -13;
+
+                    // DEEP-FRIED HONK synth chain
+                    const honkLimiter = new Tone.Limiter(-3).toDestination();
+                    const honkPeak = new Tone.Filter({ frequency: 980, type: 'peaking', gain: 18, Q: 2.6 }).connect(honkLimiter);
+                    const honkCheby = new Tone.Chebyshev(45).connect(honkPeak);
+                    let honkHead = honkCheby;
+                    try {
+                        const honkCrusher = new Tone.BitCrusher(4).connect(honkCheby);
+                        honkHead = honkCrusher;
+                    } catch (err) {
+                        // Fallback if AudioWorklet is unavailable
+                    }
+                    const honkDistortion = new Tone.Distortion({ distortion: 0.98, oversample: '4x' }).connect(honkHead);
+
+                    synthHonk = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'sawtooth' },
+                        envelope: { attack: 0.004, decay: 0.16, sustain: 0.6, release: 0.15 }
+                    }).connect(honkDistortion);
+                    synthHonk.volume.value = 3;
+
+                    synthChirp = new Tone.Synth({
+                        oscillator: { type: 'sine' },
+                        envelope: { attack: 0.01, decay: 0.09, sustain: 0, release: 0.08 }
+                    }).toDestination();
+                    synthChirp.volume.value = -15;
+
+                    synthTrap = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.01, decay: 0.22, sustain: 0.08, release: 0.35 }
+                    }).toDestination();
+                    synthTrap.volume.value = -7;
+
+                    synthFanfare = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.015, decay: 0.3, sustain: 0.12, release: 0.5 }
+                    }).toDestination();
+                    synthFanfare.volume.value = -6;
+
+                    audioInitialized = true;
+                }
+            } catch (e) {
+                console.warn('Audio init skipped:', e);
+            }
+        }
+
+        function playSound(type, heightIndex = 0) {
+            if (!soundEnabled || !audioInitialized) return;
+            try {
+                const now = Tone.now();
+                if (type === 'place') {
+                    const idx = (heightIndex + cageScaleStep) % CAGE_NOTES.length;
+                    cageScaleStep = (cageScaleStep + 1) % 7;
+                    synthPlace.triggerAttackRelease(CAGE_NOTES[idx], '16n', now);
+                } else if (type === 'remove') {
+                    const idx = (heightIndex + cageScaleStep) % CAGE_LOW_NOTES.length;
+                    synthRemove.triggerAttackRelease(CAGE_LOW_NOTES[idx], '16n', now);
+                } else if (type === 'switch') {
+                    const note = CAGE_NOTES[(heightIndex % 7) + 7];
+                    synthSwitch.triggerAttackRelease(note, '64n', now);
+                } else if (type === 'honk') {
+                    synthHonk.triggerAttackRelease(['F2', 'F#2', 'F3', 'B3', 'C4'], '16n', now);
+                    synthHonk.triggerAttackRelease(['Eb2', 'E2', 'Eb3', 'A3', 'Bb3'], '8n', now + 0.06);
+                } else if (type === 'blocked') {
+                    synthRemove.triggerAttackRelease('Db3', '32n', now);
+                } else if (type === 'chirp') {
+                    const baseFreq = 1100 + Math.random() * 500;
+                    synthChirp.triggerAttackRelease(baseFreq, '32n', now);
+                    synthChirp.frequency.exponentialRampToValueAtTime(baseFreq * 1.35, now + 0.07);
+                } else if (type === 'bugBonus') {
+                    synthTrap.triggerAttackRelease('F5', '32n', now);
+                    synthTrap.triggerAttackRelease('B5', '16n', now + 0.06);
+                } else if (type === 'trap') {
+                    synthTrap.triggerAttackRelease('C4', '16n', now);
+                    synthTrap.triggerAttackRelease('E4', '16n', now + 0.08);
+                    synthTrap.triggerAttackRelease('G4', '16n', now + 0.16);
+                    synthTrap.triggerAttackRelease('B4', '8n', now + 0.24);
+                } else if (type === 'win') {
+                    const notes = ['C4', 'Db4', 'E4', 'F4', 'G4', 'Ab4', 'B4', 'C5'];
+                    notes.forEach((note, idx) => {
+                        synthFanfare.triggerAttackRelease(note, '8n', now + idx * 0.08);
+                    });
+                }
+            } catch (e) {
+                // Ignore rapid trigger overlap
+            }
+        }
+
+        // =========================================================================
+        // 4. GRID & COORDINATE HELPERS
+        // =========================================================================
+        function gridKey(gx, gy, gz) {
+            return `${gx},${gy},${gz}`;
+        }
+
+        function worldToGrid(vec) {
+            return {
+                gx: Math.floor(vec.x / VOXEL_SIZE),
+                gy: Math.floor(vec.y / VOXEL_SIZE),
+                gz: Math.floor(vec.z / VOXEL_SIZE)
+            };
+        }
+
+        function gridToWorld(gx, gy, gz) {
+            return new THREE.Vector3(
+                gx * VOXEL_SIZE + VOXEL_SIZE / 2,
+                gy * VOXEL_SIZE + VOXEL_SIZE / 2,
+                gz * VOXEL_SIZE + VOXEL_SIZE / 2
+            );
+        }
+
+        function isInsideGrid(gx, gy, gz) {
+            return (
+                gx >= MIN_GRID && gx <= MAX_GRID &&
+                gy >= 0 && gy < MAX_BUILD_HEIGHT &&
+                gz >= MIN_GRID && gz <= MAX_GRID
+            );
+        }
+
+        function hasVoxel(gx, gy, gz) {
+            return voxelMap.has(gridKey(gx, gy, gz));
+        }
+
+        function getEcosystemForLevel(levelNum) {
+            return ECOSYSTEMS[(levelNum - 1) % ECOSYSTEMS.length];
+        }
+
+        /** Updates grid & arena dimensions so each level has a bigger map. */
+        function updateMapDimensions(levelNum) {
+            GRID_CELLS = Math.min(44, 16 + (levelNum - 1) * 4);
+            ARENA_SIZE = VOXEL_SIZE * GRID_CELLS;
+            HALF_ARENA = ARENA_SIZE / 2;
+            MIN_GRID = -GRID_CELLS / 2;
+            MAX_GRID = GRID_CELLS / 2 - 1;
+
+            if (groundPlane) {
+                groundPlane.geometry.dispose();
+                const planeGeo = new THREE.PlaneGeometry(ARENA_SIZE, ARENA_SIZE);
+                planeGeo.rotateX(-Math.PI / 2);
+                groundPlane.geometry = planeGeo;
+            }
+
+            if (dirLight && dirLight.shadow && dirLight.shadow.camera) {
+                const d = HALF_ARENA + 260;
+                dirLight.shadow.camera.left = -d;
+                dirLight.shadow.camera.right = d;
+                dirLight.shadow.camera.top = d;
+                dirLight.shadow.camera.bottom = -d;
+                dirLight.shadow.camera.updateProjectionMatrix();
+            }
+        }
+
+        // =========================================================================
+        // 5. THREE.JS SCENE & MULTI-ECOSYSTEM ENVIRONMENT SETUP
+        // =========================================================================
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(ECOSYSTEMS[0].skyColor);
+            scene.fog = new THREE.FogExp2(ECOSYSTEMS[0].skyColor, ECOSYSTEMS[0].fogDensity);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 10, 8000);
+            updateCameraPosition();
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            clock = new THREE.Clock();
+            raycaster = new THREE.Raycaster();
+            pointer = new THREE.Vector2();
+
+            // Dynamic Ecosystem Lighting
+            hemiLight = new THREE.HemisphereLight(0xf0fdf4, 0x3f6212, 0.92);
+            hemiLight.position.set(0, 1000, 0);
+            scene.add(hemiLight);
+
+            dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+            dirLight.position.set(550, 950, 480);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 100;
+            dirLight.shadow.camera.far = 3200;
+            dirLight.shadow.bias = -0.0005;
+            scene.add(dirLight);
+
+            updateMapDimensions(1);
+
+            environmentGroup = new THREE.Group();
+            scene.add(environmentGroup);
+
+            buildEcosystemEnvironment(1);
+
+            // Invisible raycast plane matching the arena
+            const planeGeo = new THREE.PlaneGeometry(ARENA_SIZE, ARENA_SIZE);
+            planeGeo.rotateX(-Math.PI / 2);
+            groundPlane = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ visible: false }));
+            scene.add(groundPlane);
+            interactableObjects.push(groundPlane);
+
+            // Rollover ghost cube
+            const rollOverGeo = new THREE.BoxGeometry(VOXEL_SIZE, VOXEL_SIZE, VOXEL_SIZE);
+            rollOverMaterial = new THREE.MeshBasicMaterial({
+                color: 0x10b981,
+                opacity: 0.42,
+                transparent: true,
+                depthWrite: false
+            });
+            rollOverMesh = new THREE.Mesh(rollOverGeo, rollOverMaterial);
+            rollOverMesh.visible = false;
+            scene.add(rollOverMesh);
+
+            // Shared geometries for open-hole glow indicators
+            holeFillGeo = new THREE.BoxGeometry(VOXEL_SIZE * 0.88, VOXEL_SIZE * 0.88, VOXEL_SIZE * 0.88);
+            holeWireGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(VOXEL_SIZE * 0.94, VOXEL_SIZE * 0.94, VOXEL_SIZE * 0.94));
+
+            // Cage Voxel Geometry & Material
+            const cageTexture = createCageTexture();
+            voxelGeometry = new THREE.BoxGeometry(VOXEL_SIZE, VOXEL_SIZE, VOXEL_SIZE);
+            voxelMaterial = new THREE.MeshLambertMaterial({
+                map: cageTexture,
+                transparent: true,
+                opacity: 0.94,
+                side: THREE.DoubleSide
+            });
+        }
+
+        /** Clears the previous ecosystem meshes and disposes unique geometries/materials. */
+        function clearEnvironmentGroup() {
+            const disposedGeos = new Set();
+            const disposedMats = new Set();
+            environmentGroup.traverse(obj => {
+                if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+                    disposedGeos.add(obj.geometry);
+                    obj.geometry.dispose();
+                }
+                if (obj.material) {
+                    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                    for (const m of mats) {
+                        if (!disposedMats.has(m)) {
+                            disposedMats.add(m);
+                            if (m.map) m.map.dispose();
+                            m.dispose();
+                        }
+                    }
+                }
+            });
+            while (environmentGroup.children.length > 0) {
+                environmentGroup.remove(environmentGroup.children[0]);
+            }
+        }
+
+        /** Builds the 3D terrain, flora, and landmarks for the given level's ecosystem. */
+        function buildEcosystemEnvironment(levelNum) {
+            clearEnvironmentGroup();
+
+            const eco = getEcosystemForLevel(levelNum);
+            scene.background.setHex(eco.skyColor);
+            scene.fog.color.setHex(eco.skyColor);
+            scene.fog.density = eco.fogDensity;
+
+            hemiLight.color.setHex(eco.hemiSky);
+            hemiLight.groundColor.setHex(eco.hemiGround);
+            dirLight.color.setHex(eco.dirColor);
+
+            const groundTex = createEcosystemGroundTexture(eco);
+            groundTex.repeat.set(GRID_CELLS / 2, GRID_CELLS / 2);
+
+            // Arena Floor scaled to current level's map size
+            const clearingGeo = new THREE.BoxGeometry(ARENA_SIZE + 30, 36, ARENA_SIZE + 30);
+            const clearingMat = new THREE.MeshLambertMaterial({ map: groundTex });
+            const clearing = new THREE.Mesh(clearingGeo, clearingMat);
+            clearing.position.y = -18;
+            clearing.receiveShadow = true;
+            environmentGroup.add(clearing);
+
+            // Outer Horizon Floor scaled around the arena
+            const outerRadius = HALF_ARENA + 1900;
+            const outerFloorGeo = new THREE.CylinderGeometry(outerRadius, outerRadius + 200, 32, 32);
+            const outerFloorMat = new THREE.MeshLambertMaterial({ color: eco.outerFloor });
+            const outerFloor = new THREE.Mesh(outerFloorGeo, outerFloorMat);
+            outerFloor.position.y = -21;
+            outerFloor.receiveShadow = true;
+            environmentGroup.add(outerFloor);
+
+            // Subtle Grid Helper matching the growing arena
+            const gridHelper = new THREE.GridHelper(ARENA_SIZE, GRID_CELLS, eco.gridColor1, eco.gridColor2);
+            gridHelper.position.y = 0.6;
+            gridHelper.material.transparent = true;
+            gridHelper.material.opacity = 0.24;
+            environmentGroup.add(gridHelper);
+
+            // Ecosystem-specific ground scatter & perimeter landmarks
+            if (eco.id === 'desert') {
+                buildDesertProps();
+            } else if (eco.id === 'sakura') {
+                buildSakuraProps();
+            } else if (eco.id === 'tundra') {
+                buildTundraProps();
+            } else if (eco.id === 'twilight') {
+                buildTwilightMarshProps();
+            } else if (eco.id === 'autumn') {
+                buildAutumnCanyonProps();
+            } else {
+                buildForestMeadowProps();
+            }
+        }
+
+        function buildForestMeadowProps() {
+            const bladeGeo = new THREE.ConeGeometry(3.2, 16, 4);
+            const tuftMat1 = new THREE.MeshLambertMaterial({ color: 0x4d8c3a });
+            const tuftMat2 = new THREE.MeshLambertMaterial({ color: 0x6ab04c });
+
+            for (let i = 0; i < 150; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = i < 40 ? (120 + Math.random() * 350) : (HALF_ARENA + 15 + Math.random() * 650);
+                const tuft = new THREE.Group();
+                tuft.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+                for (let b = 0; b < 3; b++) {
+                    const blade = new THREE.Mesh(bladeGeo, b % 2 === 0 ? tuftMat1 : tuftMat2);
+                    blade.position.set((b - 1) * 3.5, 7, (Math.random() - 0.5) * 4);
+                    blade.rotation.z = (b - 1) * 0.22;
+                    tuft.add(blade);
+                }
+                environmentGroup.add(tuft);
+            }
+
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6d4c3d });
+            const pineMat1 = new THREE.MeshLambertMaterial({ color: 0x2d5a27 });
+            const pineMat2 = new THREE.MeshLambertMaterial({ color: 0x3a7233 });
+            const leafMat = new THREE.MeshLambertMaterial({ color: 0x4c8c38 });
+            const rockMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+
+            for (let i = 0; i < 52; i++) {
+                const angle = (i / 52) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+                const radius = HALF_ARENA + 115 + (i % 3) * 185 + Math.random() * 75;
+                const x = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * radius;
+                const tree = new THREE.Group();
+                tree.position.set(x, 0, z);
+                tree.scale.setScalar(0.85 + Math.random() * 0.65);
+
+                if (i % 3 === 0) {
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(10, 15, 95, 7), trunkMat);
+                    trunk.position.y = 47.5;
+                    const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(55, 1), leafMat);
+                    c1.position.y = 115;
+                    const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(40, 1), pineMat2);
+                    c2.position.set(22, 102, 14);
+                    tree.add(trunk, c1, c2);
+                } else {
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(8, 13, 70, 7), trunkMat);
+                    trunk.position.y = 35;
+                    tree.add(trunk);
+                    [{ r: 58, h: 85, y: 85, m: pineMat1 }, { r: 45, h: 75, y: 130, m: pineMat2 }, { r: 30, h: 65, y: 170, m: pineMat1 }].forEach(t => {
+                        const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 7), t.m);
+                        cone.position.y = t.y;
+                        tree.add(cone);
+                    });
+                }
+                environmentGroup.add(tree);
+
+                if (i % 4 === 0) {
+                    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(18 + Math.random() * 12, 0), rockMat);
+                    rock.position.set(x * 0.92, 8, z * 0.92);
+                    rock.scale.set(1.2, 0.75, 1);
+                    environmentGroup.add(rock);
+                }
+            }
+        }
+
+        function buildDesertProps() {
+            const cactusMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+            const sandRockMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+            const mesaMat = new THREE.MeshLambertMaterial({ color: 0xb45309 });
+            const palmTrunkMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+            const palmLeafMat = new THREE.MeshLambertMaterial({ color: 0x65a30d });
+
+            // Small desert succulents inside & around the oasis
+            for (let i = 0; i < 48; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = i < 20 ? (140 + Math.random() * 320) : (HALF_ARENA + 30 + Math.random() * 550);
+                const agave = new THREE.Group();
+                agave.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+                for (let b = 0; b < 5; b++) {
+                    const a = (b / 5) * Math.PI * 2;
+                    const spike = new THREE.Mesh(new THREE.ConeGeometry(3, 18, 4), cactusMat);
+                    spike.position.set(Math.cos(a) * 5, 7, Math.sin(a) * 5);
+                    spike.rotation.z = -Math.cos(a) * 0.45;
+                    spike.rotation.x = Math.sin(a) * 0.45;
+                    agave.add(spike);
+                }
+                environmentGroup.add(agave);
+            }
+
+            // Perimeter Saguaro Cacti, Palms, and Red Rock Mesas
+            for (let i = 0; i < 46; i++) {
+                const angle = (i / 46) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+                const radius = HALF_ARENA + 115 + (i % 3) * 190 + Math.random() * 70;
+                const x = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * radius;
+
+                if (i % 4 === 0) {
+                    const mesa = new THREE.Mesh(new THREE.CylinderGeometry(55, 85, 110 + Math.random() * 70, 6), mesaMat);
+                    mesa.position.set(x, 55, z);
+                    environmentGroup.add(mesa);
+                } else if (i % 3 === 0) {
+                    const palm = new THREE.Group();
+                    palm.position.set(x, 0, z);
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(7, 12, 130, 7), palmTrunkMat);
+                    trunk.position.y = 65;
+                    trunk.rotation.z = 0.08;
+                    palm.add(trunk);
+                    for (let f = 0; f < 6; f++) {
+                        const fa = (f / 6) * Math.PI * 2;
+                        const frond = new THREE.Mesh(new THREE.BoxGeometry(55, 3, 14), palmLeafMat);
+                        frond.position.set(Math.cos(fa) * 24, 128, Math.sin(fa) * 24);
+                        frond.rotation.y = -fa;
+                        frond.rotation.z = -0.32;
+                        palm.add(frond);
+                    }
+                    environmentGroup.add(palm);
+                } else {
+                    const cactus = new THREE.Group();
+                    cactus.position.set(x, 0, z);
+                    cactus.scale.setScalar(0.9 + Math.random() * 0.5);
+                    const stem = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 125, 8), cactusMat);
+                    stem.position.y = 62.5;
+                    const armL = new THREE.Mesh(new THREE.CylinderGeometry(7, 8, 45, 7), cactusMat);
+                    armL.position.set(18, 72, 0);
+                    const armBridgeL = new THREE.Mesh(new THREE.BoxGeometry(20, 10, 10), cactusMat);
+                    armBridgeL.position.set(10, 52, 0);
+                    const armR = new THREE.Mesh(new THREE.CylinderGeometry(7, 8, 38, 7), cactusMat);
+                    armR.position.set(-18, 84, 0);
+                    const armBridgeR = new THREE.Mesh(new THREE.BoxGeometry(20, 10, 10), cactusMat);
+                    armBridgeR.position.set(-10, 66, 0);
+                    cactus.add(stem, armL, armBridgeL, armR, armBridgeR);
+                    environmentGroup.add(cactus);
+                }
+
+                if (i % 3 === 1) {
+                    const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(22, 0), sandRockMat);
+                    boulder.position.set(x * 0.92, 10, z * 0.92);
+                    environmentGroup.add(boulder);
+                }
+            }
+        }
+
+        function buildSakuraProps() {
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x573b35 });
+            const blossomMat1 = new THREE.MeshLambertMaterial({ color: 0xf9a8d4 });
+            const blossomMat2 = new THREE.MeshLambertMaterial({ color: 0xf472b6 });
+            const lanternMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+            const lanternGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+            for (let i = 0; i < 95; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 80 + Math.random() * 850;
+                const petal = new THREE.Mesh(
+                    new THREE.CircleGeometry(4 + Math.random() * 5, 5),
+                    i % 2 === 0 ? blossomMat1 : blossomMat2
+                );
+                petal.rotation.x = -Math.PI / 2;
+                petal.position.set(Math.cos(angle) * dist, 1.1, Math.sin(angle) * dist);
+                environmentGroup.add(petal);
+            }
+
+            for (let i = 0; i < 48; i++) {
+                const angle = (i / 48) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+                const radius = HALF_ARENA + 115 + (i % 3) * 185 + Math.random() * 75;
+                const x = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * radius;
+
+                const tree = new THREE.Group();
+                tree.position.set(x, 0, z);
+                tree.scale.setScalar(0.9 + Math.random() * 0.55);
+
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(9, 15, 95, 7), trunkMat);
+                trunk.position.y = 47.5;
+                const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(62, 1), blossomMat1);
+                c1.position.y = 118;
+                const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(46, 1), blossomMat2);
+                c2.position.set(26, 106, 15);
+                const c3 = new THREE.Mesh(new THREE.DodecahedronGeometry(42, 1), blossomMat1);
+                c3.position.set(-24, 112, -16);
+                tree.add(trunk, c1, c2, c3);
+                environmentGroup.add(tree);
+
+                if (i % 6 === 0) {
+                    const lantern = new THREE.Group();
+                    lantern.position.set(x * 0.89, 0, z * 0.89);
+                    const base = new THREE.Mesh(new THREE.BoxGeometry(20, 26, 20), lanternMat);
+                    base.position.y = 13;
+                    const core = new THREE.Mesh(new THREE.BoxGeometry(14, 14, 14), lanternGlowMat);
+                    core.position.y = 33;
+                    const roof = new THREE.Mesh(new THREE.ConeGeometry(18, 14, 4), lanternMat);
+                    roof.position.y = 47;
+                    roof.rotation.y = Math.PI / 4;
+                    lantern.add(base, core, roof);
+                    environmentGroup.add(lantern);
+                }
+            }
+        }
+
+        function buildTundraProps() {
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+            const snowPineMat = new THREE.MeshLambertMaterial({ color: 0xdbeafe });
+            const pineUnderMat = new THREE.MeshLambertMaterial({ color: 0x1e3a5f });
+            const iceMat = new THREE.MeshLambertMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85 });
+
+            for (let i = 0; i < 40; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = i < 14 ? (170 + Math.random() * 290) : (HALF_ARENA + 35 + Math.random() * 550);
+                const crystal = new THREE.Mesh(new THREE.ConeGeometry(8, 28 + Math.random() * 24, 5), iceMat);
+                crystal.position.set(Math.cos(angle) * dist, 14, Math.sin(angle) * dist);
+                crystal.rotation.z = (Math.random() - 0.5) * 0.35;
+                environmentGroup.add(crystal);
+            }
+
+            for (let i = 0; i < 50; i++) {
+                const angle = (i / 50) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+                const radius = HALF_ARENA + 115 + (i % 3) * 185 + Math.random() * 75;
+                const x = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * radius;
+
+                if (i % 5 === 0) {
+                    const glacier = new THREE.Mesh(new THREE.ConeGeometry(48, 130 + Math.random() * 60, 5), iceMat);
+                    glacier.position.set(x, 65, z);
+                    environmentGroup.add(glacier);
+                } else {
+                    const tree = new THREE.Group();
+                    tree.position.set(x, 0, z);
+                    tree.scale.setScalar(0.85 + Math.random() * 0.6);
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(8, 12, 70, 7), trunkMat);
+                    trunk.position.y = 35;
+                    tree.add(trunk);
+                    [{ r: 56, h: 85, y: 85, m: pineUnderMat }, { r: 44, h: 75, y: 128, m: snowPineMat }, { r: 30, h: 65, y: 168, m: snowPineMat }].forEach(t => {
+                        const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 7), t.m);
+                        cone.position.y = t.y;
+                        tree.add(cone);
+                    });
+                    environmentGroup.add(tree);
+                }
+            }
+        }
+
+        function buildTwilightMarshProps() {
+            const stemMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+            const capMat1 = new THREE.MeshBasicMaterial({ color: 0x2dd4bf });
+            const capMat2 = new THREE.MeshBasicMaterial({ color: 0xc084fc });
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+            const willowMat = new THREE.MeshLambertMaterial({ color: 0x115e59 });
+
+            for (let i = 0; i < 45; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = i < 16 ? (140 + Math.random() * 320) : (HALF_ARENA + 30 + Math.random() * 550);
+                const shroom = new THREE.Group();
+                shroom.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+                const h = 16 + Math.random() * 18;
+                const stem = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 4, h, 6), stemMat);
+                stem.position.y = h / 2;
+                const cap = new THREE.Mesh(
+                    new THREE.ConeGeometry(11 + Math.random() * 7, 11, 8),
+                    i % 2 === 0 ? capMat1 : capMat2
+                );
+                cap.position.y = h + 3;
+                shroom.add(stem, cap);
+                environmentGroup.add(shroom);
+            }
+
+            for (let i = 0; i < 46; i++) {
+                const angle = (i / 46) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+                const radius = HALF_ARENA + 120 + (i % 3) * 185 + Math.random() * 75;
+                const x = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * radius;
+
+                if (i % 2 === 0) {
+                    const giantShroom = new THREE.Group();
+                    giantShroom.position.set(x, 0, z);
+                    const stem = new THREE.Mesh(new THREE.CylinderGeometry(11, 16, 115, 8), stemMat);
+                    stem.position.y = 57.5;
+                    const cap = new THREE.Mesh(
+                        new THREE.SphereGeometry(52, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+                        i % 4 === 0 ? capMat1 : capMat2
+                    );
+                    cap.position.y = 105;
+                    giantShroom.add(stem, cap);
+                    environmentGroup.add(giantShroom);
+                } else {
+                    const tree = new THREE.Group();
+                    tree.position.set(x, 0, z);
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(10, 16, 105, 7), trunkMat);
+                    trunk.position.y = 52.5;
+                    const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(58, 1), willowMat);
+                    canopy.position.y = 122;
+                    tree.add(trunk, canopy);
+                    environmentGroup.add(tree);
+                }
+            }
+        }
+
+        function buildAutumnCanyonProps() {
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c3a21 });
+            const redLeafMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+            const goldLeafMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+            const orangeLeafMat = new THREE.MeshLambertMaterial({ color: 0xea580c });
+
+            for (let i = 0; i < 110; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 70 + Math.random() * 880;
+                const leaf = new THREE.Mesh(
+                    new THREE.BoxGeometry(6, 1, 4),
+                    i % 3 === 0 ? redLeafMat : (i % 3 === 1 ? goldLeafMat : orangeLeafMat)
+                );
+                leaf.position.set(Math.cos(angle) * dist, 1.1, Math.sin(angle) * dist);
+                leaf.rotation.y = Math.random() * Math.PI;
+                environmentGroup.add(leaf);
+            }
+
+            for (let i = 0; i < 50; i++) {
+                const angle = (i / 50) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+                const radius = HALF_ARENA + 115 + (i % 3) * 185 + Math.random() * 75;
+                const x = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * radius;
+
+                const tree = new THREE.Group();
+                tree.position.set(x, 0, z);
+                tree.scale.setScalar(0.88 + Math.random() * 0.6);
+
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(9, 15, 95, 7), trunkMat);
+                trunk.position.y = 47.5;
+                const mainMat = i % 3 === 0 ? redLeafMat : (i % 3 === 1 ? goldLeafMat : orangeLeafMat);
+                const subMat = i % 2 === 0 ? goldLeafMat : orangeLeafMat;
+                const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(58, 1), mainMat);
+                c1.position.y = 115;
+                const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(42, 1), subMat);
+                c2.position.set(22, 102, 14);
+                tree.add(trunk, c1, c2);
+                environmentGroup.add(tree);
+            }
+        }
+
+        function updateCameraPosition() {
+            const sinPhi = Math.sin(camPhi);
+            const cosPhi = Math.cos(camPhi);
+            camera.position.set(
+                camTarget.x + camRadius * sinPhi * Math.sin(camTheta),
+                camTarget.y + camRadius * cosPhi,
+                camTarget.z + camRadius * sinPhi * Math.cos(camTheta)
+            );
+            camera.lookAt(camTarget);
+        }
+
+        // =========================================================================
+        // 6. 3D FLOWER+GRAPES, BANANAS, WILD ANIMALS, BUGS, AND BIRD CLASSES
+        // =========================================================================
+
+        /**
+         * Ecosystem wildflower on the ground. Players can place grapes onto a flower
+         * to lure birds toward it (with a chance the bird gets spooked!).
+         */
+        class Flower {
+            constructor(gx, gz, petalColor = 0xf472b6) {
+                this.gx = gx;
+                this.gz = gz;
+                this.position = new THREE.Vector3(
+                    gx * VOXEL_SIZE + VOXEL_SIZE / 2,
+                    0,
+                    gz * VOXEL_SIZE + VOXEL_SIZE / 2
+                );
+                this.hasGrapes = false;
+                this.nibblesLeft = 0;
+                this.bobPhase = Math.random() * Math.PI * 2;
+
+                this.buildMesh(petalColor);
+                scene.add(this.mesh);
+            }
+
+            buildMesh(petalColor) {
+                this.mesh = new THREE.Group();
+                this.mesh.position.copy(this.position);
+
+                const stemMat = new THREE.MeshLambertMaterial({ color: 0x16a34a });
+                const petalMat = new THREE.MeshLambertMaterial({ color: petalColor });
+                const centerMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+
+                const stem = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 16, 6), stemMat);
+                stem.position.y = 8;
+                this.mesh.add(stem);
+
+                const leaf1 = new THREE.Mesh(new THREE.BoxGeometry(10, 2, 5), stemMat);
+                leaf1.position.set(5, 6, 0);
+                leaf1.rotation.z = 0.35;
+                const leaf2 = leaf1.clone();
+                leaf2.position.set(-5, 8, 2);
+                leaf2.rotation.z = -0.35;
+                this.mesh.add(leaf1, leaf2);
+
+                this.blossom = new THREE.Group();
+                this.blossom.position.y = 16;
+                this.blossom.rotation.x = -0.25;
+
+                const center = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 8), centerMat);
+                this.blossom.add(center);
+
+                for (let i = 0; i < 6; i++) {
+                    const ang = (i / 6) * Math.PI * 2;
+                    const petal = new THREE.Mesh(new THREE.SphereGeometry(5.2, 7, 7), petalMat);
+                    petal.scale.set(1.2, 0.45, 0.85);
+                    petal.position.set(Math.cos(ang) * 8.5, 0, Math.sin(ang) * 8.5);
+                    petal.rotation.y = -ang;
+                    this.blossom.add(petal);
+                }
+                this.mesh.add(this.blossom);
+
+                // Purple grape bunch nestled on the blossom (hidden until player places grapes)
+                this.grapeCluster = new THREE.Group();
+                this.grapeCluster.position.set(0, 3.5, 0);
+                const grapeMat = new THREE.MeshLambertMaterial({ color: 0x7e22ce });
+                const grapeHighlightMat = new THREE.MeshLambertMaterial({ color: 0xa855f7 });
+                const berryOffsets = [
+                    [0, 3.5, 0], [3.2, 2.2, 2.2], [-3.2, 2.2, 2.2],
+                    [2.2, 2.2, -3.2], [-2.2, 2.2, -3.2], [0, 0.5, 3.8],
+                    [3.5, 0.5, -1.2], [-3.5, 0.5, -1.2], [0, -1.2, 0]
+                ];
+                berryOffsets.forEach(([bx, by, bz], idx) => {
+                    const berry = new THREE.Mesh(
+                        new THREE.SphereGeometry(2.7, 7, 7),
+                        idx % 2 === 0 ? grapeMat : grapeHighlightMat
+                    );
+                    berry.position.set(bx, by, bz);
+                    this.grapeCluster.add(berry);
+                });
+                this.grapeCluster.visible = false;
+                this.blossom.add(this.grapeCluster);
+            }
+
+            addGrapes() {
+                this.hasGrapes = true;
+                this.nibblesLeft = 3;
+                this.grapeCluster.visible = true;
+                this.grapeCluster.scale.setScalar(1);
+            }
+
+            nibble() {
+                if (!this.hasGrapes) return;
+                this.nibblesLeft--;
+                if (this.nibblesLeft <= 0) {
+                    this.clearGrapes();
+                } else {
+                    this.grapeCluster.scale.setScalar(0.55 + (this.nibblesLeft / 3) * 0.45);
+                }
+            }
+
+            clearGrapes() {
+                this.hasGrapes = false;
+                this.nibblesLeft = 0;
+                this.grapeCluster.visible = false;
+            }
+
+            update(dt) {
+                this.bobPhase += dt * 2.4;
+                this.blossom.rotation.z = Math.sin(this.bobPhase) * 0.08;
+            }
+
+            dispose() {
+                scene.remove(this.mesh);
+            }
+        }
+
+        /**
+         * Curved yellow Banana bunch placed by the player to lure the ecosystem animal!
+         */
+        class BananaLure {
+            constructor(worldPos) {
+                this.position = new THREE.Vector3(worldPos.x, 0, worldPos.z);
+                this.bitesLeft = 3;
+                this.bobPhase = Math.random() * Math.PI * 2;
+                this.buildMesh();
+                scene.add(this.mesh);
+            }
+
+            buildMesh() {
+                this.mesh = new THREE.Group();
+                this.mesh.position.copy(this.position);
+
+                const peelMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+                const brightMat = new THREE.MeshLambertMaterial({ color: 0xfef08a });
+                const tipMat = new THREE.MeshLambertMaterial({ color: 0x713f12 });
+
+                // Three curved voxel-style bananas in a bunch
+                for (let b = -1; b <= 1; b++) {
+                    const banana = new THREE.Group();
+                    banana.position.set(b * 4.5, 8, Math.abs(b) * 1.5);
+                    banana.rotation.z = b * 0.18;
+                    banana.rotation.x = 0.25;
+
+                    const seg1 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 6, 4.5), peelMat);
+                    seg1.position.set(0, 4, -2);
+                    seg1.rotation.x = -0.35;
+
+                    const seg2 = new THREE.Mesh(new THREE.BoxGeometry(4.5, 6.5, 4.5), brightMat);
+                    seg2.position.set(0, 0, 0);
+
+                    const seg3 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 6, 4.5), peelMat);
+                    seg3.position.set(0, -4, 2.2);
+                    seg3.rotation.x = 0.4;
+
+                    const stem = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3, 2.6), tipMat);
+                    stem.position.set(0, 7.5, -3.2);
+
+                    const tip = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 2.2), tipMat);
+                    tip.position.set(0, -7, 3.6);
+
+                    banana.add(seg1, seg2, seg3, stem, tip);
+                    this.mesh.add(banana);
+                }
+            }
+
+            takeBite() {
+                this.bitesLeft--;
+                if (this.bitesLeft <= 0) {
+                    this.dispose();
+                    return true;
+                }
+                this.mesh.scale.setScalar(0.55 + (this.bitesLeft / 3) * 0.45);
+                return false;
+            }
+
+            update(dt) {
+                this.bobPhase += dt * 3.0;
+                this.mesh.position.y = Math.sin(this.bobPhase) * 1.4;
+                this.mesh.rotation.y += dt * 0.8;
+            }
+
+            dispose() {
+                scene.remove(this.mesh);
+            }
+        }
+
+        /**
+         * Ecosystem Wild Animal (Fox, Rabbit, Deer, Camel, Tanuki, Penguin, Frog, Raccoon, etc.)
+         * Attracted to Bananas! Caging it grants +150 bonus points.
+         */
+        class EcosystemAnimal {
+            constructor(species) {
+                this.species = species;
+                this.radius = 18;
+                this.speed = 68;
+                this.isTrapped = false;
+                this.bonusAwarded = false;
+                this.hopPhase = 0;
+                this.turnTimer = 1.0 + Math.random() * 1.5;
+                this.nibbleTimer = 0;
+                this.bananaCooldown = 0;
+
+                const angle = Math.random() * Math.PI * 2;
+                const dist = Math.min(HALF_ARENA - 110, 120 + Math.random() * (HALF_ARENA * 0.45));
+                this.position = new THREE.Vector3(
+                    Math.cos(angle) * dist,
+                    18,
+                    Math.sin(angle) * dist
+                );
+
+                const yaw = Math.random() * Math.PI * 2;
+                this.desiredDir = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)).normalize();
+                this.velocity = this.desiredDir.clone().multiplyScalar(this.speed);
+
+                this.buildMesh();
+                scene.add(this.mesh);
+                scene.add(this.shadowBlob);
+            }
+
+            buildMesh() {
+                this.mesh = new THREE.Group();
+                this.mesh.position.copy(this.position);
+
+                const bodyMat = new THREE.MeshLambertMaterial({ color: this.species.body });
+                const accentMat = new THREE.MeshLambertMaterial({ color: this.species.accent });
+                const darkMat = new THREE.MeshBasicMaterial({ color: this.species.dark });
+
+                // Main torso
+                const torso = new THREE.Mesh(new THREE.BoxGeometry(18, 14, 24), bodyMat);
+                torso.castShadow = true;
+                this.mesh.add(torso);
+
+                // Belly / chest accent
+                const chest = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 12), accentMat);
+                chest.position.set(0, -3.5, 7);
+                this.mesh.add(chest);
+
+                // Head
+                const head = new THREE.Mesh(new THREE.BoxGeometry(15, 14, 15), bodyMat);
+                head.position.set(0, 7, 13);
+                head.castShadow = true;
+                this.mesh.add(head);
+
+                // Snout / beak
+                const snout = new THREE.Mesh(new THREE.BoxGeometry(8, 6, 7), accentMat);
+                snout.position.set(0, 4.5, 22);
+                const nose = new THREE.Mesh(new THREE.BoxGeometry(3.5, 3, 2), darkMat);
+                nose.position.set(0, 6, 25.5);
+                this.mesh.add(snout, nose);
+
+                // Eyes
+                const eyeGeo = new THREE.BoxGeometry(2.4, 2.8, 2.4);
+                const eyeL = new THREE.Mesh(eyeGeo, darkMat);
+                eyeL.position.set(7.6, 8.5, 15);
+                const eyeR = new THREE.Mesh(eyeGeo, darkMat);
+                eyeR.position.set(-7.6, 8.5, 15);
+                this.mesh.add(eyeL, eyeR);
+
+                // Species-specific silhouette features
+                if (this.species.style === 'rabbit') {
+                    const earGeo = new THREE.BoxGeometry(3.5, 14, 4);
+                    const earL = new THREE.Mesh(earGeo, bodyMat);
+                    earL.position.set(4, 19, 12);
+                    const earR = new THREE.Mesh(earGeo, bodyMat);
+                    earR.position.set(-4, 19, 12);
+                    const puffTail = new THREE.Mesh(new THREE.BoxGeometry(7, 7, 7), accentMat);
+                    puffTail.position.set(0, 2, -14);
+                    this.mesh.add(earL, earR, puffTail);
+                } else if (this.species.style === 'deer') {
+                    const antlerGeo = new THREE.BoxGeometry(2.5, 12, 2.5);
+                    const antL = new THREE.Mesh(antlerGeo, accentMat);
+                    antL.position.set(4.5, 18, 12);
+                    const antR = new THREE.Mesh(antlerGeo, accentMat);
+                    antR.position.set(-4.5, 18, 12);
+                    this.mesh.add(antL, antR);
+                } else if (this.species.style === 'camel') {
+                    const hump = new THREE.Mesh(new THREE.BoxGeometry(13, 10, 13), accentMat);
+                    hump.position.set(0, 11, -1);
+                    this.mesh.add(hump);
+                } else if (this.species.style === 'penguin') {
+                    const wingGeo = new THREE.BoxGeometry(3, 12, 8);
+                    const wL = new THREE.Mesh(wingGeo, bodyMat);
+                    wL.position.set(10.5, 0, 1);
+                    const wR = new THREE.Mesh(wingGeo, bodyMat);
+                    wR.position.set(-10.5, 0, 1);
+                    this.mesh.add(wL, wR);
+                } else if (this.species.style === 'frog') {
+                    const gillL = new THREE.Mesh(new THREE.BoxGeometry(5, 8, 3), accentMat);
+                    gillL.position.set(9, 10, 12);
+                    const gillR = new THREE.Mesh(new THREE.BoxGeometry(5, 8, 3), accentMat);
+                    gillR.position.set(-9, 10, 12);
+                    this.mesh.add(gillL, gillR);
+                } else {
+                    // Fox / Raccoon / Tanuki pointed ears + bushy tail
+                    const earGeo = new THREE.ConeGeometry(3.5, 7, 4);
+                    const earL = new THREE.Mesh(earGeo, darkMat);
+                    earL.position.set(4.5, 16.5, 13);
+                    const earR = new THREE.Mesh(earGeo, darkMat);
+                    earR.position.set(-4.5, 16.5, 13);
+                    const tail = new THREE.Mesh(new THREE.BoxGeometry(9, 9, 16), bodyMat);
+                    tail.position.set(0, 3, -18);
+                    tail.rotation.x = 0.25;
+                    const tailTip = new THREE.Mesh(new THREE.BoxGeometry(9.2, 9.2, 6), accentMat);
+                    tailTip.position.set(0, 4.5, -24);
+                    this.mesh.add(earL, earR, tail, tailTip);
+                }
+
+                // Four stubby legs
+                const legGeo = new THREE.BoxGeometry(4.5, 8, 4.5);
+                const legPositions = [[5.5, -10, 7], [-5.5, -10, 7], [5.5, -10, -7], [-5.5, -10, -7]];
+                legPositions.forEach(([lx, ly, lz]) => {
+                    const leg = new THREE.Mesh(legGeo, darkMat);
+                    leg.position.set(lx, ly, lz);
+                    this.mesh.add(leg);
+                });
+
+                // Trapped Celebration Halo
+                const haloGeo = new THREE.TorusGeometry(14, 2, 8, 24);
+                haloGeo.rotateX(Math.PI / 2);
+                this.trappedHalo = new THREE.Mesh(
+                    haloGeo,
+                    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+                );
+                this.trappedHalo.position.set(0, 24, 6);
+                this.trappedHalo.visible = false;
+                this.mesh.add(this.trappedHalo);
+
+                // Ground shadow
+                const shadowGeo = new THREE.CircleGeometry(17, 16);
+                shadowGeo.rotateX(-Math.PI / 2);
+                this.shadowBlob = new THREE.Mesh(
+                    shadowGeo,
+                    new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.26, depthWrite: false })
+                );
+            }
+
+            setTrappedState(trapped) {
+                if (this.isTrapped === trapped) return;
+                this.isTrapped = trapped;
+                this.trappedHalo.visible = trapped;
+                if (trapped && !this.bonusAwarded) {
+                    this.bonusAwarded = true;
+                    totalScore += 150;
+                    levelBonusTotal += 150;
+                    playSound('trap');
+                    spawnTrapParticles(this.position, 0xfacc15);
+                    showToast(`+150 pts! Caged the ${this.species.name}!`, 'amber');
+                    updateScoreHUD();
+                }
+            }
+
+            update(dt) {
+                if (this.bananaCooldown > 0) {
+                    this.bananaCooldown = Math.max(0, this.bananaCooldown - dt);
+                }
+
+                // Look for placed Bananas to walk toward and eat!
+                let targetBanana = null;
+                if (!this.isTrapped && this.bananaCooldown <= 0 && bananas.length > 0) {
+                    let bestDist = 650;
+                    for (const b of bananas) {
+                        const d = Math.hypot(b.position.x - this.position.x, b.position.z - this.position.z);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            targetBanana = b;
+                        }
+                    }
+                }
+
+                if (targetBanana) {
+                    const toBanana = new THREE.Vector3(
+                        targetBanana.position.x - this.position.x,
+                        0,
+                        targetBanana.position.z - this.position.z
+                    );
+                    const dist = toBanana.length();
+                    if (dist > 1) {
+                        this.desiredDir.copy(toBanana.normalize());
+                    }
+
+                    if (dist < 42) {
+                        this.nibbleTimer += dt;
+                        if (this.nibbleTimer >= 1.0) {
+                            this.nibbleTimer = 0;
+                            if (Math.random() < 0.25) {
+                                this.bananaCooldown = 4.0;
+                                this.desiredDir.negate();
+                                playSound('chirp');
+                                showToast(`${this.species.name} got startled by a crunch!`, 'amber');
+                            } else {
+                                const finished = targetBanana.takeBite();
+                                playSound('chirp');
+                                if (finished) {
+                                    const idx = bananas.indexOf(targetBanana);
+                                    if (idx !== -1) bananas.splice(idx, 1);
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    this.turnTimer -= dt;
+                    if (this.turnTimer <= 0) {
+                        this.turnTimer = this.isTrapped ? 0.5 : (1.2 + Math.random() * 1.8);
+                        const yaw = Math.random() * Math.PI * 2;
+                        this.desiredDir.set(Math.cos(yaw), 0, Math.sin(yaw)).normalize();
+                    }
+                }
+
+                // Keep within growing arena bounds
+                const margin = HALF_ARENA - 65;
+                if (this.position.x > margin) this.desiredDir.x = -Math.abs(this.desiredDir.x) - 0.3;
+                if (this.position.x < -margin) this.desiredDir.x = Math.abs(this.desiredDir.x) + 0.3;
+                if (this.position.z > margin) this.desiredDir.z = -Math.abs(this.desiredDir.z) - 0.3;
+                if (this.position.z < -margin) this.desiredDir.z = Math.abs(this.desiredDir.z) + 0.3;
+                this.desiredDir.y = 0;
+                this.desiredDir.normalize();
+
+                const moveSpeed = this.isTrapped ? this.speed * 0.4 : (targetBanana ? this.speed * 1.35 : this.speed);
+                this.velocity.lerp(this.desiredDir.clone().multiplyScalar(moveSpeed), Math.min(1, dt * 4.0));
+                this.position.addScaledVector(this.velocity, dt);
+                this.position.y = 14;
+                this.resolveVoxelCollisions();
+
+                // Cute ground trotting hop
+                this.hopPhase += dt * (targetBanana ? 15 : 10);
+                const hopHeight = Math.abs(Math.sin(this.hopPhase)) * 4.5;
+                this.mesh.position.set(this.position.x, 14 + hopHeight, this.position.z);
+
+                if (this.velocity.lengthSq() > 1) {
+                    const lookTarget = this.mesh.position.clone().add(new THREE.Vector3(this.velocity.x, 0, this.velocity.z));
+                    this.mesh.lookAt(lookTarget);
+                }
+
+                if (this.isTrapped) {
+                    this.trappedHalo.rotation.y += dt * 3;
+                }
+
+                this.shadowBlob.position.set(this.position.x, 1.2, this.position.z);
+            }
+
+            resolveVoxelCollisions() {
+                const limit = HALF_ARENA - this.radius;
+                if (this.position.x > limit) { this.position.x = limit; this.velocity.x = -Math.abs(this.velocity.x); }
+                if (this.position.x < -limit) { this.position.x = -limit; this.velocity.x = Math.abs(this.velocity.x); }
+                if (this.position.z > limit) { this.position.z = limit; this.velocity.z = -Math.abs(this.velocity.z); }
+                if (this.position.z < -limit) { this.position.z = -limit; this.velocity.z = Math.abs(this.velocity.z); }
+
+                const cell = worldToGrid(this.position);
+                for (let dx = -1; dx <= 1; dx++) {
+                    for (let dz = -1; dz <= 1; dz++) {
+                        const gx = cell.gx + dx;
+                        const gz = cell.gz + dz;
+                        if (!hasVoxel(gx, 0, gz)) continue;
+
+                        const minX = gx * VOXEL_SIZE;
+                        const maxX = minX + VOXEL_SIZE;
+                        const minZ = gz * VOXEL_SIZE;
+                        const maxZ = minZ + VOXEL_SIZE;
+
+                        const closestX = THREE.MathUtils.clamp(this.position.x, minX, maxX);
+                        const closestZ = THREE.MathUtils.clamp(this.position.z, minZ, maxZ);
+
+                        const distX = this.position.x - closestX;
+                        const distZ = this.position.z - closestZ;
+                        const distSq = distX * distX + distZ * distZ;
+
+                        if (distSq < this.radius * this.radius) {
+                            const dist = Math.sqrt(distSq) || 0.001;
+                            const nx = distX / dist;
+                            const nz = distZ / dist;
+                            const overlap = this.radius - dist;
+
+                            this.position.x += nx * overlap;
+                            this.position.z += nz * overlap;
+
+                            const dot = this.velocity.x * nx + this.velocity.z * nz;
+                            if (dot < 0) {
+                                this.velocity.x -= 1.8 * dot * nx;
+                                this.velocity.z -= 1.8 * dot * nz;
+                                this.desiredDir.copy(this.velocity).normalize();
+                            }
+                        }
+                    }
+                }
+            }
+
+            dispose() {
+                scene.remove(this.mesh);
+                scene.remove(this.shadowBlob);
+            }
+        }
+
+        /**
+         * Small Insect (Firefly / Beetle / Butterfly / Dragonfly) that flutters in the ecosystem.
+         * Caging a bug inside the same enclosure alongside a bird grants +50 extra bonus points!
+         */
+        class Bug {
+            constructor(index, palette) {
+                this.index = index;
+                this.palette = palette;
+                this.radius = 9;
+                this.speed = 72 + Math.random() * 35;
+                this.isCagedWithBird = false;
+                this.bonusAwarded = false;
+                this.flapPhase = Math.random() * Math.PI * 2;
+                this.wanderTimer = 0.4 + Math.random() * 1.0;
+
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 40 + Math.random() * 260;
+                this.position = new THREE.Vector3(
+                    Math.cos(angle) * dist,
+                    38 + Math.random() * 115,
+                    Math.sin(angle) * dist
+                );
+
+                const yaw = Math.random() * Math.PI * 2;
+                this.desiredDir = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)).normalize();
+                this.velocity = this.desiredDir.clone().multiplyScalar(this.speed);
+
+                this.buildMesh();
+                scene.add(this.mesh);
+                scene.add(this.shadowDot);
+            }
+
+            buildMesh() {
+                this.mesh = new THREE.Group();
+                this.mesh.position.copy(this.position);
+
+                const bodyMat = new THREE.MeshLambertMaterial({ color: this.palette.body });
+                const wingMat = new THREE.MeshBasicMaterial({
+                    color: this.palette.wing,
+                    transparent: true,
+                    opacity: 0.85,
+                    side: THREE.DoubleSide
+                });
+                const glowMat = new THREE.MeshBasicMaterial({ color: this.palette.glow });
+
+                // Tiny insect thorax & glowing abdomen
+                const body = new THREE.Mesh(new THREE.BoxGeometry(5, 4.5, 9), bodyMat);
+                const tailGlow = new THREE.Mesh(new THREE.SphereGeometry(3.2, 6, 6), glowMat);
+                tailGlow.position.set(0, 0, -5);
+                this.mesh.add(body, tailGlow);
+
+                // Tiny antennae
+                const antGeo = new THREE.BoxGeometry(0.8, 0.8, 4);
+                const antL = new THREE.Mesh(antGeo, bodyMat);
+                antL.position.set(1.5, 2, 5.5);
+                antL.rotation.x = -0.4;
+                const antR = antL.clone();
+                antR.position.x = -1.5;
+                this.mesh.add(antL, antR);
+
+                // Fluttering wings
+                this.leftWing = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), wingMat);
+                this.leftWing.rotation.x = Math.PI / 2;
+                this.leftWing.position.set(5, 2.5, 0);
+
+                this.rightWing = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), wingMat);
+                this.rightWing.rotation.x = Math.PI / 2;
+                this.rightWing.position.set(-5, 2.5, 0);
+                this.mesh.add(this.leftWing, this.rightWing);
+
+                // Bonus ring shown when caged alongside a bird
+                const ringGeo = new THREE.RingGeometry(7, 9.5, 16);
+                ringGeo.rotateX(-Math.PI / 2);
+                this.bonusRing = new THREE.Mesh(
+                    ringGeo,
+                    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+                );
+                this.bonusRing.position.y = 8;
+                this.bonusRing.visible = false;
+                this.mesh.add(this.bonusRing);
+
+                // Tiny ground dot shadow
+                const shadowGeo = new THREE.CircleGeometry(6, 10);
+                shadowGeo.rotateX(-Math.PI / 2);
+                this.shadowDot = new THREE.Mesh(
+                    shadowGeo,
+                    new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.2, depthWrite: false })
+                );
+            }
+
+            setCagedWithBird(caged) {
+                this.isCagedWithBird = caged;
+                this.bonusRing.visible = caged;
+                if (caged && !this.bonusAwarded) {
+                    this.bonusAwarded = true;
+                    levelBonusTotal += 50;
+                    totalScore += 50;
+                    playSound('bugBonus');
+                    spawnTrapParticles(this.position, 0xfacc15);
+                    showToast('+50 pts! Caged insect with bird!', 'amber');
+                    updateScoreHUD();
+                }
+            }
+
+            update(dt) {
+                this.wanderTimer -= dt;
+                if (this.wanderTimer <= 0) {
+                    this.wanderTimer = 0.35 + Math.random() * 0.9;
+                    const yaw = Math.random() * Math.PI * 2;
+                    const pitch = (Math.random() - 0.5) * 0.7;
+                    this.desiredDir.set(
+                        Math.cos(yaw) * Math.cos(pitch),
+                        Math.sin(pitch),
+                        Math.sin(yaw) * Math.cos(pitch)
+                    ).normalize();
+                }
+
+                // Gently drift toward flowers if not caged
+                if (!this.isCagedWithBird && flowers.length > 0 && Math.random() < 0.04) {
+                    const f = flowers[this.index % flowers.length];
+                    const toF = new THREE.Vector3(f.position.x - this.position.x, 36 - this.position.y, f.position.z - this.position.z);
+                    if (toF.length() > 30) {
+                        this.desiredDir.lerp(toF.normalize(), 0.35).normalize();
+                    }
+                }
+
+                // Keep inside playable clearing and below build ceiling
+                const margin = HALF_ARENA - 85;
+                if (this.position.x > margin) this.desiredDir.x = -Math.abs(this.desiredDir.x) - 0.3;
+                if (this.position.x < -margin) this.desiredDir.x = Math.abs(this.desiredDir.x) + 0.3;
+                if (this.position.z > margin) this.desiredDir.z = -Math.abs(this.desiredDir.z) - 0.3;
+                if (this.position.z < -margin) this.desiredDir.z = Math.abs(this.desiredDir.z) + 0.3;
+
+                const maxAlt = (MAX_BUILD_HEIGHT - 1.8) * VOXEL_SIZE;
+                if (this.position.y < 24) this.desiredDir.y = Math.abs(this.desiredDir.y) + 0.35;
+                if (this.position.y > maxAlt) this.desiredDir.y = -Math.abs(this.desiredDir.y) - 0.4;
+                this.desiredDir.normalize();
+
+                const spd = this.isCagedWithBird ? this.speed * 0.45 : this.speed;
+                this.velocity.lerp(this.desiredDir.clone().multiplyScalar(spd), Math.min(1, dt * 4.5));
+
+                this.position.addScaledVector(this.velocity, dt);
+                this.resolveVoxelCollisions();
+
+                // Fast insect wing flutter
+                this.flapPhase += dt * 42;
+                const flap = Math.sin(this.flapPhase) * 0.75;
+                this.leftWing.rotation.y = flap;
+                this.rightWing.rotation.y = -flap;
+
+                this.mesh.position.copy(this.position);
+                if (this.velocity.lengthSq() > 0.5) {
+                    this.mesh.lookAt(this.position.clone().add(this.velocity));
+                }
+                if (this.isCagedWithBird) {
+                    this.bonusRing.rotation.z += dt * 4;
+                }
+
+                this.shadowDot.position.set(this.position.x, 1.1, this.position.z);
+            }
+
+            resolveVoxelCollisions() {
+                if (this.position.y < this.radius + 2) {
+                    this.position.y = this.radius + 2;
+                    this.velocity.y = Math.abs(this.velocity.y) + 15;
+                }
+                const limit = HALF_ARENA - this.radius;
+                if (this.position.x > limit) { this.position.x = limit; this.velocity.x = -Math.abs(this.velocity.x); }
+                if (this.position.x < -limit) { this.position.x = -limit; this.velocity.x = Math.abs(this.velocity.x); }
+                if (this.position.z > limit) { this.position.z = limit; this.velocity.z = -Math.abs(this.velocity.z); }
+                if (this.position.z < -limit) { this.position.z = -limit; this.velocity.z = Math.abs(this.velocity.z); }
+
+                const cell = worldToGrid(this.position);
+                for (let dx = -1; dx <= 1; dx++) {
+                    for (let dy = -1; dy <= 1; dy++) {
+                        for (let dz = -1; dz <= 1; dz++) {
+                            const gx = cell.gx + dx;
+                            const gy = cell.gy + dy;
+                            const gz = cell.gz + dz;
+                            if (!hasVoxel(gx, gy, gz)) continue;
+
+                            const minX = gx * VOXEL_SIZE;
+                            const maxX = minX + VOXEL_SIZE;
+                            const minY = gy * VOXEL_SIZE;
+                            const maxY = minY + VOXEL_SIZE;
+                            const minZ = gz * VOXEL_SIZE;
+                            const maxZ = minZ + VOXEL_SIZE;
+
+                            const closestX = THREE.MathUtils.clamp(this.position.x, minX, maxX);
+                            const closestY = THREE.MathUtils.clamp(this.position.y, minY, maxY);
+                            const closestZ = THREE.MathUtils.clamp(this.position.z, minZ, maxZ);
+
+                            const distX = this.position.x - closestX;
+                            const distY = this.position.y - closestY;
+                            const distZ = this.position.z - closestZ;
+                            const distSq = distX * distX + distY * distY + distZ * distZ;
+
+                            if (distSq < this.radius * this.radius) {
+                                const dist = Math.sqrt(distSq) || 0.001;
+                                const nx = distX / dist;
+                                const ny = distY / dist;
+                                const nz = distZ / dist;
+                                const overlap = this.radius - dist;
+
+                                this.position.x += nx * overlap;
+                                this.position.y += ny * overlap;
+                                this.position.z += nz * overlap;
+
+                                const dot = this.velocity.x * nx + this.velocity.y * ny + this.velocity.z * nz;
+                                if (dot < 0) {
+                                    this.velocity.x -= 1.8 * dot * nx;
+                                    this.velocity.y -= 1.8 * dot * ny;
+                                    this.velocity.z -= 1.8 * dot * nz;
+                                    this.desiredDir.copy(this.velocity).normalize();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            dispose() {
+                scene.remove(this.mesh);
+                scene.remove(this.shadowDot);
+            }
+        }
+
+        /**
+         * 3D Bird entity with wing flapping, voxel collision, ground shadow,
+         * grape attraction, and honk-scare response.
+         */
+        class Bird {
+            constructor(index, palette, speed) {
+                this.index = index;
+                this.palette = palette;
+                this.speed = speed;
+                this.radius = 17; // Collision radius (< half of 50-unit voxel)
+                this.isTrapped = false;
+                this.pointsAwarded = false;
+                this.scareTimer = 0;
+                this.grapeCooldown = 0;
+                this.nibbleTimer = 0;
+                this.flapPhase = Math.random() * Math.PI * 2;
+                this.turnTimer = 0.8 + Math.random() * 1.5;
+                this.chirpTimer = 2 + Math.random() * 4;
+
+                // Spawn in open central airspace
+                const angle = (index / Math.max(1, currentLevel)) * Math.PI * 2 + Math.random();
+                const dist = 70 + Math.random() * 140;
+                this.position = new THREE.Vector3(
+                    Math.cos(angle) * dist,
+                    90 + Math.random() * 110,
+                    Math.sin(angle) * dist
+                );
+
+                const initYaw = Math.random() * Math.PI * 2;
+                this.velocity = new THREE.Vector3(
+                    Math.cos(initYaw) * speed,
+                    (Math.random() - 0.5) * 30,
+                    Math.sin(initYaw) * speed
+                );
+                this.desiredDir = this.velocity.clone().normalize();
+
+                this.buildMesh();
+                scene.add(this.mesh);
+                scene.add(this.shadowBlob);
+                scene.add(this.guideLine);
+            }
+
+            buildMesh() {
+                this.mesh = new THREE.Group();
+                this.mesh.position.copy(this.position);
+
+                const bodyMat = new THREE.MeshLambertMaterial({ color: this.palette.body });
+                const wingMat = new THREE.MeshLambertMaterial({ color: this.palette.wing });
+                const bellyMat = new THREE.MeshLambertMaterial({ color: this.palette.belly });
+                const beakMat = new THREE.MeshLambertMaterial({ color: this.palette.beak });
+                const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+                // Body
+                const body = new THREE.Mesh(new THREE.BoxGeometry(16, 14, 22), bodyMat);
+                body.castShadow = true;
+                this.mesh.add(body);
+
+                // Belly
+                const belly = new THREE.Mesh(new THREE.BoxGeometry(14, 5, 18), bellyMat);
+                belly.position.set(0, -5, 1);
+                this.mesh.add(belly);
+
+                // Head
+                const head = new THREE.Mesh(new THREE.BoxGeometry(13, 13, 13), bodyMat);
+                head.position.set(0, 6, 12);
+                head.castShadow = true;
+                this.mesh.add(head);
+
+                // Beak
+                const beak = new THREE.Mesh(new THREE.ConeGeometry(3.6, 9, 4), beakMat);
+                beak.rotation.x = Math.PI / 2;
+                beak.position.set(0, 5, 22);
+                this.mesh.add(beak);
+
+                // Eyes
+                const eyeGeo = new THREE.BoxGeometry(2.2, 2.6, 2.6);
+                const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+                leftEye.position.set(6.6, 7.5, 13);
+                const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+                rightEye.position.set(-6.6, 7.5, 13);
+                this.mesh.add(leftEye, rightEye);
+
+                // Tail
+                const tail = new THREE.Mesh(new THREE.BoxGeometry(10, 3, 11), wingMat);
+                tail.position.set(0, 2, -14);
+                tail.rotation.x = 0.25;
+                this.mesh.add(tail);
+
+                // Animated Wings
+                this.leftWingPivot = new THREE.Group();
+                this.leftWingPivot.position.set(8, 3, 0);
+                const leftWing = new THREE.Mesh(new THREE.BoxGeometry(16, 2.5, 13), wingMat);
+                leftWing.position.set(7, 0, -1);
+                this.leftWingPivot.add(leftWing);
+                this.mesh.add(this.leftWingPivot);
+
+                this.rightWingPivot = new THREE.Group();
+                this.rightWingPivot.position.set(-8, 3, 0);
+                const rightWing = new THREE.Mesh(new THREE.BoxGeometry(16, 2.5, 13), wingMat);
+                rightWing.position.set(-7, 0, -1);
+                this.rightWingPivot.add(rightWing);
+                this.mesh.add(this.rightWingPivot);
+
+                // Trapped Celebration Halo
+                const haloGeo = new THREE.TorusGeometry(13, 1.8, 8, 24);
+                haloGeo.rotateX(Math.PI / 2);
+                this.trappedHalo = new THREE.Mesh(
+                    haloGeo,
+                    new THREE.MeshBasicMaterial({ color: 0x10b981 })
+                );
+                this.trappedHalo.position.set(0, 20, 4);
+                this.trappedHalo.visible = false;
+                this.mesh.add(this.trappedHalo);
+
+                // Ground shadow indicator for depth alignment
+                const shadowGeo = new THREE.CircleGeometry(15, 16);
+                shadowGeo.rotateX(-Math.PI / 2);
+                this.shadowBlob = new THREE.Mesh(
+                    shadowGeo,
+                    new THREE.MeshBasicMaterial({ color: 0x1e3a1e, transparent: true, opacity: 0.28, depthWrite: false })
+                );
+
+                // Vertical faint altitude guide line
+                const lineGeo = new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(0, 0, 0),
+                    new THREE.Vector3(0, 1, 0)
+                ]);
+                this.guideLine = new THREE.Line(
+                    lineGeo,
+                    new THREE.LineBasicMaterial({ color: 0x15803d, transparent: true, opacity: 0.2 })
+                );
+            }
+
+            /** Scares the bird away from `origin` (used by the Honk tool & flower spook). */
+            scareFrom(origin) {
+                const away = this.position.clone().sub(origin);
+                if (away.lengthSq() < 1) {
+                    away.set(Math.random() - 0.5, 0.3, Math.random() - 0.5);
+                }
+                away.y = THREE.MathUtils.clamp(away.y * 0.45 + 0.18, -0.25, 0.45);
+                away.normalize();
+                this.desiredDir.copy(away);
+                this.velocity.copy(away).multiplyScalar(this.speed * 1.9);
+                this.scareTimer = 1.6;
+            }
+
+            setTrappedState(trapped) {
+                if (this.isTrapped === trapped) return;
+                this.isTrapped = trapped;
+                this.trappedHalo.visible = trapped;
+                if (trapped) {
+                    if (!this.pointsAwarded) {
+                        this.pointsAwarded = true;
+                        totalScore += 100;
+                        updateScoreHUD();
+                    }
+                    playSound('trap');
+                    spawnTrapParticles(this.position);
+                }
+            }
+
+            update(dt) {
+                if (this.scareTimer > 0) {
+                    this.scareTimer = Math.max(0, this.scareTimer - dt);
+                }
+                if (this.grapeCooldown > 0) {
+                    this.grapeCooldown = Math.max(0, this.grapeCooldown - dt);
+                }
+
+                // Check for grape-laden flowers to lure birds down (with a chance they get spooked!)
+                let targetFlower = null;
+                if (!this.isTrapped && this.scareTimer <= 0 && this.grapeCooldown <= 0) {
+                    let bestDist = 560;
+                    for (const f of flowers) {
+                        if (!f.hasGrapes) continue;
+                        const d = Math.hypot(f.position.x - this.position.x, f.position.z - this.position.z);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            targetFlower = f;
+                        }
+                    }
+                }
+
+                if (targetFlower) {
+                    const lureTarget = new THREE.Vector3(targetFlower.position.x, 28, targetFlower.position.z);
+                    const toFlower = lureTarget.clone().sub(this.position);
+                    const dist = toFlower.length();
+                    if (dist > 1) {
+                        this.desiredDir.copy(toFlower.normalize());
+                    }
+
+                    if (dist < 38) {
+                        this.nibbleTimer += dt;
+                        if (this.nibbleTimer >= 0.95) {
+                            this.nibbleTimer = 0;
+                            if (Math.random() < 0.30) {
+                                // Chance the bird gets scared by the flower and darts away!
+                                this.grapeCooldown = 4.5;
+                                this.scareFrom(targetFlower.position);
+                                playSound('chirp');
+                                showToast('A bird got spooked by the flower!', 'amber');
+                            } else {
+                                targetFlower.nibble();
+                                playSound('chirp');
+                            }
+                        }
+                    }
+                } else {
+                    // Periodic wandering direction changes
+                    this.turnTimer -= dt;
+                    if (this.turnTimer <= 0) {
+                        this.turnTimer = this.isTrapped ? (0.4 + Math.random() * 0.6) : (1.0 + Math.random() * 1.8);
+                        const yaw = Math.random() * Math.PI * 2;
+                        const pitch = (Math.random() - 0.5) * 0.65;
+                        this.desiredDir.set(
+                            Math.cos(yaw) * Math.cos(pitch),
+                            Math.sin(pitch),
+                            Math.sin(yaw) * Math.cos(pitch)
+                        ).normalize();
+                    }
+                }
+
+                // Gentle boundary steering
+                const margin = HALF_ARENA - 75;
+                if (this.position.x > margin) this.desiredDir.x = -Math.abs(this.desiredDir.x) - 0.3;
+                if (this.position.x < -margin) this.desiredDir.x = Math.abs(this.desiredDir.x) + 0.3;
+                if (this.position.z > margin) this.desiredDir.z = -Math.abs(this.desiredDir.z) - 0.3;
+                if (this.position.z < -margin) this.desiredDir.z = Math.abs(this.desiredDir.z) + 0.3;
+
+                const minAlt = targetFlower ? 24 : 42;
+                const maxAlt = (MAX_BUILD_HEIGHT - 1.5) * VOXEL_SIZE;
+                if (this.position.y < minAlt) this.desiredDir.y = Math.abs(this.desiredDir.y) + 0.35;
+                if (this.position.y > maxAlt) this.desiredDir.y = -Math.abs(this.desiredDir.y) - 0.45;
+                this.desiredDir.normalize();
+
+                // Smooth velocity steering
+                const speedBoost = this.scareTimer > 0 ? 1.85 : (this.isTrapped ? 0.55 : 1.0);
+                const targetSpeed = this.speed * speedBoost;
+                const targetVel = this.desiredDir.clone().multiplyScalar(targetSpeed);
+                this.velocity.lerp(targetVel, Math.min(1, dt * (this.scareTimer > 0 ? 6.0 : 3.2)));
+
+                // Sub-stepped movement + voxel AABB collision
+                const steps = 3;
+                const subDt = dt / steps;
+                for (let s = 0; s < steps; s++) {
+                    this.position.addScaledVector(this.velocity, subDt);
+                    this.resolveVoxelCollisions();
+                }
+
+                // Wing flap & orientation
+                const flapRate = this.scareTimer > 0 ? 28 : (this.isTrapped ? 11 : 17);
+                this.flapPhase += dt * flapRate;
+                const flapAngle = Math.sin(this.flapPhase) * 0.68;
+                this.leftWingPivot.rotation.z = flapAngle;
+                this.rightWingPivot.rotation.z = -flapAngle;
+
+                this.mesh.position.copy(this.position);
+                if (this.velocity.lengthSq() > 1) {
+                    const lookTarget = this.position.clone().add(this.velocity);
+                    this.mesh.lookAt(lookTarget);
+                }
+
+                if (this.isTrapped) {
+                    this.trappedHalo.rotation.y += dt * 3;
+                }
+
+                // Update ground shadow & altitude guide line
+                this.shadowBlob.position.set(this.position.x, 1.2, this.position.z);
+                const shadowScale = THREE.MathUtils.clamp(1.15 - this.position.y / 480, 0.35, 1.1);
+                this.shadowBlob.scale.setScalar(shadowScale);
+
+                const posAttr = this.guideLine.geometry.attributes.position;
+                posAttr.setXYZ(0, this.position.x, 1, this.position.z);
+                posAttr.setXYZ(1, this.position.x, this.position.y - 10, this.position.z);
+                posAttr.needsUpdate = true;
+
+                // Occasional cheerful chirp
+                this.chirpTimer -= dt;
+                if (this.chirpTimer <= 0) {
+                    this.chirpTimer = 3.5 + Math.random() * 5.5;
+                    if (isLevelActive && !isModalOpen && Math.random() < 0.45) {
+                        playSound('chirp');
+                    }
+                }
+            }
+
+            /** Sphere-vs-Voxel AABB collision response so birds bounce cleanly off cage walls. */
+            resolveVoxelCollisions() {
+                if (this.position.y < this.radius + 2) {
+                    this.position.y = this.radius + 2;
+                    this.velocity.y = Math.abs(this.velocity.y) * 0.8 + 20;
+                    this.desiredDir.y = Math.abs(this.desiredDir.y);
+                }
+
+                const limit = HALF_ARENA - this.radius;
+                if (this.position.x > limit) { this.position.x = limit; this.velocity.x = -Math.abs(this.velocity.x); }
+                if (this.position.x < -limit) { this.position.x = -limit; this.velocity.x = Math.abs(this.velocity.x); }
+                if (this.position.z > limit) { this.position.z = limit; this.velocity.z = -Math.abs(this.velocity.z); }
+                if (this.position.z < -limit) { this.position.z = -limit; this.velocity.z = Math.abs(this.velocity.z); }
+
+                const cell = worldToGrid(this.position);
+                for (let dx = -1; dx <= 1; dx++) {
+                    for (let dy = -1; dy <= 1; dy++) {
+                        for (let dz = -1; dz <= 1; dz++) {
+                            const gx = cell.gx + dx;
+                            const gy = cell.gy + dy;
+                            const gz = cell.gz + dz;
+                            if (!hasVoxel(gx, gy, gz)) continue;
+
+                            const minX = gx * VOXEL_SIZE;
+                            const maxX = minX + VOXEL_SIZE;
+                            const minY = gy * VOXEL_SIZE;
+                            const maxY = minY + VOXEL_SIZE;
+                            const minZ = gz * VOXEL_SIZE;
+                            const maxZ = minZ + VOXEL_SIZE;
+
+                            const closestX = THREE.MathUtils.clamp(this.position.x, minX, maxX);
+                            const closestY = THREE.MathUtils.clamp(this.position.y, minY, maxY);
+                            const closestZ = THREE.MathUtils.clamp(this.position.z, minZ, maxZ);
+
+                            const distX = this.position.x - closestX;
+                            const distY = this.position.y - closestY;
+                            const distZ = this.position.z - closestZ;
+                            const distSq = distX * distX + distY * distY + distZ * distZ;
+
+                            if (distSq < this.radius * this.radius) {
+                                const dist = Math.sqrt(distSq) || 0.001;
+                                const nx = distX / dist;
+                                const ny = distY / dist;
+                                const nz = distZ / dist;
+                                const overlap = this.radius - dist;
+
+                                this.position.x += nx * overlap;
+                                this.position.y += ny * overlap;
+                                this.position.z += nz * overlap;
+
+                                const dot = this.velocity.x * nx + this.velocity.y * ny + this.velocity.z * nz;
+                                if (dot < 0) {
+                                    this.velocity.x -= 1.85 * dot * nx;
+                                    this.velocity.y -= 1.85 * dot * ny;
+                                    this.velocity.z -= 1.85 * dot * nz;
+                                    this.desiredDir.copy(this.velocity).normalize();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            dispose() {
+                scene.remove(this.mesh);
+                scene.remove(this.shadowBlob);
+                scene.remove(this.guideLine);
+            }
+        }
+
+        // =========================================================================
+        // 7. 3D TRAP DETECTION, SHAPE/STACK BONUSES & 30s OPEN-HOLE GLOW
+        // =========================================================================
+        const NEIGHBOR_DIRS = [
+            [1, 0, 0], [-1, 0, 0],
+            [0, 1, 0], [0, -1, 0],
+            [0, 0, 1], [0, 0, -1]
+        ];
+
+        /**
+         * Determines whether a world position is inside a closed voxel cage.
+         * Returns the `Set` of enclosed grid cell keys if trapped, or `null` if open.
+         */
+        function getEnclosedCellsAtPosition(worldPos) {
+            const start = worldToGrid(worldPos);
+            if (!isInsideGrid(start.gx, start.gy, start.gz)) return null;
+            if (hasVoxel(start.gx, start.gy, start.gz)) return null;
+
+            const visited = new Set();
+            const queue = [[start.gx, start.gy, start.gz]];
+            visited.add(gridKey(start.gx, start.gy, start.gz));
+
+            let head = 0;
+            while (head < queue.length) {
+                const [cx, cy, cz] = queue[head++];
+
+                if (visited.size > MAX_CAGE_VOLUME) {
+                    return null; // Open airspace
+                }
+
+                for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
+                    const nx = cx + dx;
+                    const ny = cy + dy;
+                    const nz = cz + dz;
+
+                    if (ny < 0) continue;
+
+                    if (ny >= MAX_BUILD_HEIGHT || nx < MIN_GRID || nx > MAX_GRID || nz < MIN_GRID || nz > MAX_GRID) {
+                        return null;
+                    }
+
+                    const key = gridKey(nx, ny, nz);
+                    if (!voxelMap.has(key) && !visited.has(key)) {
+                        visited.add(key);
+                        queue.push([nx, ny, nz]);
+                    }
+                }
+            }
+
+            return visited;
+        }
+
+        /**
+         * Checks an enclosed cage set for:
+         * 1. Out-of-box (non-rectangular) creative shapes (+75 pts)
+         * 2. Stacked cages (elevated floor gy >= 1 or vertically stacked above/below another cage) (+100 pts)
+         */
+        function evaluateCageArchitecture(enclosedSet, allEnclosedSets) {
+            if (!enclosedSet || enclosedSet.size === 0) return;
+
+            const sortedKeys = Array.from(enclosedSet).sort();
+            const signature = sortedKeys.join('|');
+
+            let minX = Infinity, maxX = -Infinity;
+            let minY = Infinity, maxY = -Infinity;
+            let minZ = Infinity, maxZ = -Infinity;
+            const wallKeys = new Set();
+
+            for (const key of sortedKeys) {
+                const [gx, gy, gz] = key.split(',').map(Number);
+                if (gx < minX) minX = gx;
+                if (gx > maxX) maxX = gx;
+                if (gy < minY) minY = gy;
+                if (gy > maxY) maxY = gy;
+                if (gz < minZ) minZ = gz;
+                if (gz > maxZ) maxZ = gz;
+
+                for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
+                    const wk = gridKey(gx + dx, gy + dy, gz + dz);
+                    if (voxelMap.has(wk)) wallKeys.add(wk);
+                }
+            }
+
+            const interiorBBoxVol = (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
+            const isOutOfBoxInterior = enclosedSet.size !== interiorBBoxVol;
+
+            // Also check if the outer wall shell has a non-box silhouette (e.g. sloped/stepped/corner-cut)
+            let wMinX = Infinity, wMaxX = -Infinity, wMinY = Infinity, wMaxY = -Infinity, wMinZ = Infinity, wMaxZ = -Infinity;
+            for (const wk of wallKeys) {
+                const [wx, wy, wz] = wk.split(',').map(Number);
+                if (wx < wMinX) wMinX = wx; if (wx > wMaxX) wMaxX = wx;
+                if (wy < wMinY) wMinY = wy; if (wy > wMaxY) wMaxY = wy;
+                if (wz < wMinZ) wMinZ = wz; if (wz > wMaxZ) wMaxZ = wz;
+            }
+            const shellVolume = (wMaxX - wMinX + 1) * (wMaxY - wMinY + 1) * (wMaxZ - wMinZ + 1);
+            const expectedPlainBoxBlocks = shellVolume - interiorBBoxVol;
+            const isOutOfBoxShell = enclosedSet.size >= 2 && wallKeys.size !== expectedPlainBoxBlocks;
+
+            if ((isOutOfBoxInterior || isOutOfBoxShell) && !awardedShapeSignatures.has(signature)) {
+                awardedShapeSignatures.add(signature);
+                totalScore += 75;
+                levelBonusTotal += 75;
+                const center = gridToWorld(Math.round((minX + maxX) / 2), Math.round((minY + maxY) / 2), Math.round((minZ + maxZ) / 2));
+                spawnTrapParticles(center, 0x38bdf8);
+                showToast('+75 pts! Out-of-box cage shape!', 'sky');
+                updateScoreHUD();
+            }
+
+            // Stacked cage check: elevated cage (minY >= 1) or stacked vertically over another cage
+            let isStacked = minY >= 1;
+            if (!isStacked) {
+                for (const otherSet of allEnclosedSets) {
+                    if (otherSet === enclosedSet) continue;
+                    for (const key of sortedKeys) {
+                        const [gx, gy, gz] = key.split(',').map(Number);
+                        if (otherSet.has(gridKey(gx, gy + 2, gz)) || otherSet.has(gridKey(gx, gy - 2, gz))) {
+                            isStacked = true;
+                            break;
+                        }
+                    }
+                    if (isStacked) break;
+                }
+            }
+
+            if (isStacked && !awardedStackSignatures.has(signature)) {
+                awardedStackSignatures.add(signature);
+                totalScore += 100;
+                levelBonusTotal += 100;
+                const center = gridToWorld(Math.round((minX + maxX) / 2), minY, Math.round((minZ + maxZ) / 2));
+                spawnTrapParticles(center, 0xc084fc);
+                showToast('+100 pts! Stacked cage bonus!', 'sky');
+                updateScoreHUD();
+            }
+        }
+
+        /** Adds or refreshes a glowing open-hole beacon that fades over 30 seconds. */
+        function addOrRefreshHoleIndicator(gx, gy, gz) {
+            if (!isInsideGrid(gx, gy, gz) || hasVoxel(gx, gy, gz)) return;
+            const key = gridKey(gx, gy, gz);
+            if (holeIndicators.has(key)) {
+                const existing = holeIndicators.get(key);
+                if (existing.life < HOLE_GLOW_DURATION * 0.5) {
+                    existing.life = HOLE_GLOW_DURATION;
+                }
+                return;
+            }
+
+            const group = new THREE.Group();
+            group.position.copy(gridToWorld(gx, gy, gz));
+
+            const fillMat = new THREE.MeshBasicMaterial({
+                color: 0xfacc15,
+                transparent: true,
+                opacity: 0.34,
+                depthWrite: false
+            });
+            const fillMesh = new THREE.Mesh(holeFillGeo, fillMat);
+
+            const wireMat = new THREE.LineBasicMaterial({
+                color: 0xfef08a,
+                transparent: true,
+                opacity: 0.9
+            });
+            const wireMesh = new THREE.LineSegments(holeWireGeo, wireMat);
+
+            group.add(fillMesh, wireMesh);
+            scene.add(group);
+            holeIndicators.set(key, {
+                group,
+                fillMat,
+                wireMat,
+                life: HOLE_GLOW_DURATION,
+                maxLife: HOLE_GLOW_DURATION
+            });
+        }
+
+        function removeHoleIndicator(key) {
+            const entry = holeIndicators.get(key);
+            if (!entry) return;
+            scene.remove(entry.group);
+            entry.fillMat.dispose();
+            entry.wireMat.dispose();
+            holeIndicators.delete(key);
+        }
+
+        function clearAllHoleIndicators() {
+            for (const key of Array.from(holeIndicators.keys())) {
+                removeHoleIndicator(key);
+            }
+        }
+
+        /**
+         * Detects open holes in partially built cages around birds/animals and
+         * illuminates them for 30 seconds before fading away.
+         */
+        function detectOpenCageHoles() {
+            if (!isLevelActive || voxelMap.size < 3) return;
+
+            const targets = [];
+            for (const b of birds) {
+                if (!b.isTrapped) targets.push(b.position);
+            }
+            if (ecosystemAnimal && !ecosystemAnimal.isTrapped) {
+                targets.push(ecosystemAnimal.position);
+            }
+
+            for (const pos of targets) {
+                const start = worldToGrid(pos);
+                if (!isInsideGrid(start.gx, start.gy, start.gz) || hasVoxel(start.gx, start.gy, start.gz)) continue;
+
+                // Bounded BFS up to 55 cells to find leak portals of an almost-closed cage
+                const visited = new Set([gridKey(start.gx, start.gy, start.gz)]);
+                const queue = [[start.gx, start.gy, start.gz]];
+                let wallTouches = 0;
+                const leakCells = [];
+
+                let head = 0;
+                while (head < queue.length && visited.size <= 55) {
+                    const [cx, cy, cz] = queue[head++];
+                    for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
+                        const nx = cx + dx;
+                        const ny = cy + dy;
+                        const nz = cz + dz;
+
+                        if (ny < 0) {
+                            wallTouches++;
+                            continue;
+                        }
+                        if (!isInsideGrid(nx, ny, nz)) {
+                            leakCells.push([cx, cy, cz]);
+                            continue;
+                        }
+                        const nKey = gridKey(nx, ny, nz);
+                        if (voxelMap.has(nKey)) {
+                            wallTouches++;
+                        } else if (!visited.has(nKey)) {
+                            if (visited.size >= 45) {
+                                leakCells.push([nx, ny, nz]);
+                            } else {
+                                visited.add(nKey);
+                                queue.push([nx, ny, nz]);
+                            }
+                        }
+                    }
+                }
+
+                // If the entity has substantial nearby walls and 1..6 exit holes, glow those holes!
+                if (wallTouches >= 8 && leakCells.length > 0 && leakCells.length <= 6) {
+                    for (const [hx, hy, hz] of leakCells) {
+                        addOrRefreshHoleIndicator(hx, hy, hz);
+                    }
+                }
+            }
+        }
+
+        /** Re-evaluates all birds, ecosystem animal, bugs, shapes, stacks & open holes. */
+        function evaluateAllBirds() {
+            let trappedCount = 0;
+            const allTrappedBirdCageCells = new Set();
+            const allEnclosedSets = [];
+
+            for (const bird of birds) {
+                const enclosedSet = getEnclosedCellsAtPosition(bird.position);
+                const trapped = enclosedSet !== null;
+                bird.setTrappedState(trapped);
+                if (trapped) {
+                    trappedCount++;
+                    allEnclosedSets.push(enclosedSet);
+                    for (const cellKey of enclosedSet) {
+                        allTrappedBirdCageCells.add(cellKey);
+                    }
+                }
+            }
+
+            // Check if the ecosystem animal is trapped inside a cage
+            if (ecosystemAnimal) {
+                const animalSet = getEnclosedCellsAtPosition(ecosystemAnimal.position);
+                const animalTrapped = animalSet !== null;
+                ecosystemAnimal.setTrappedState(animalTrapped);
+                if (animalTrapped) {
+                    allEnclosedSets.push(animalSet);
+                }
+            }
+
+            // Evaluate creative out-of-box shapes & stacked cages
+            for (const enclosedSet of allEnclosedSets) {
+                evaluateCageArchitecture(enclosedSet, allEnclosedSets);
+            }
+
+            // Check which insects are enclosed inside a trapped bird's cage
+            let cagedBugsCount = 0;
+            for (const bug of bugs) {
+                const bCell = worldToGrid(bug.position);
+                const inBirdCage = allTrappedBirdCageCells.has(gridKey(bCell.gx, bCell.gy, bCell.gz));
+                bug.setCagedWithBird(inBirdCage);
+                if (inBirdCage) cagedBugsCount++;
+            }
+
+            detectOpenCageHoles();
+
+            document.getElementById('caught-count').textContent = trappedCount;
+            document.getElementById('bugs-caged-count').textContent = cagedBugsCount;
+            updateAnimalHUD();
+            updateScoreHUD();
+
+            if (isLevelActive && birds.length > 0 && trappedCount === birds.length) {
+                onLevelComplete();
+            }
+        }
+
+        /** Prevents placing a voxel directly on top of a flying bird or ecosystem animal. */
+        function isCellOccupiedByBird(gx, gy, gz) {
+            const minX = gx * VOXEL_SIZE - 10;
+            const maxX = (gx + 1) * VOXEL_SIZE + 10;
+            const minY = gy * VOXEL_SIZE - 10;
+            const maxY = (gy + 1) * VOXEL_SIZE + 10;
+            const minZ = gz * VOXEL_SIZE - 10;
+            const maxZ = (gz + 1) * VOXEL_SIZE + 10;
+
+            for (const bird of birds) {
+                if (
+                    bird.position.x > minX && bird.position.x < maxX &&
+                    bird.position.y > minY && bird.position.y < maxY &&
+                    bird.position.z > minZ && bird.position.z < maxZ
+                ) {
+                    return true;
+                }
+            }
+
+            if (ecosystemAnimal && gy <= 1) {
+                if (
+                    ecosystemAnimal.position.x > minX && ecosystemAnimal.position.x < maxX &&
+                    ecosystemAnimal.position.z > minZ && ecosystemAnimal.position.z < maxZ
+                ) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // =========================================================================
+        // 8. VISUAL EFFECTS, HONK SHOCKWAVES & TOAST NOTIFICATIONS
+        // =========================================================================
+        function spawnTrapParticles(origin, colorHex = 0x10b981) {
+            const geo = new THREE.BoxGeometry(6, 6, 6);
+            for (let i = 0; i < 16; i++) {
+                const mat = new THREE.MeshBasicMaterial({
+                    color: i % 2 === 0 ? colorHex : 0xfef08a,
+                    transparent: true,
+                    opacity: 1
+                });
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.copy(origin);
+                scene.add(mesh);
+
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 70 + Math.random() * 140;
+                particles.push({
+                    mesh,
+                    vel: new THREE.Vector3(
+                        Math.cos(angle) * speed,
+                        110 + Math.random() * 140,
+                        Math.sin(angle) * speed
+                    ),
+                    life: 0.75 + Math.random() * 0.35
+                });
+            }
+        }
+
+        function triggerHonk(origin) {
+            playSound('honk');
+
+            const ringGeo = new THREE.RingGeometry(12, 22, 32);
+            ringGeo.rotateX(-Math.PI / 2);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: 0xf59e0b,
+                transparent: true,
+                opacity: 0.8,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+            ringMesh.position.set(origin.x, Math.max(4, origin.y), origin.z);
+            scene.add(ringMesh);
+            honkWaves.push({ mesh: ringMesh, life: 0.55, maxLife: 0.55 });
+
+            for (const bird of birds) {
+                if (!bird.isTrapped) {
+                    bird.scareFrom(origin);
+                }
+            }
+
+            if (ecosystemAnimal && !ecosystemAnimal.isTrapped) {
+                const away = ecosystemAnimal.position.clone().sub(origin);
+                away.y = 0;
+                if (away.length() < 320 && away.lengthSq() > 0.1) {
+                    ecosystemAnimal.desiredDir.copy(away.normalize());
+                }
+            }
+        }
+
+        function showToast(text, tone = 'slate') {
+            const container = document.getElementById('toast-container');
+            const msgEl = document.getElementById('toast-message');
+            if (!container || !msgEl) return;
+
+            const toneClasses = {
+                amber: 'text-amber-700',
+                sky: 'text-sky-700',
+                emerald: 'text-emerald-700',
+                slate: 'text-slate-700'
+            };
+
+            msgEl.textContent = text;
+            msgEl.className = `toast-pop hud-panel rounded-full px-4 py-1.5 text-xs font-medium ${toneClasses[tone] || toneClasses.slate}`;
+            container.classList.remove('hidden');
+
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                container.classList.add('hidden');
+            }, 2200);
+        }
+
+        // =========================================================================
+        // 9. LEVEL MANAGEMENT, PERSISTENT GITHUB RANKING & UI HELPERS
+        // =========================================================================
+        function updateScoreHUD() {
+            document.getElementById('score-display').textContent = totalScore;
+        }
+
+        function updateAnimalHUD() {
+            const el = document.getElementById('animal-hud');
+            if (!ecosystemAnimal) {
+                el.textContent = '—';
+                return;
+            }
+            if (ecosystemAnimal.isTrapped) {
+                el.textContent = `${ecosystemAnimal.species.name} ✓`;
+                el.className = 'text-emerald-600 font-semibold';
+            } else {
+                el.textContent = `${ecosystemAnimal.species.name}`;
+                el.className = 'text-amber-700 font-semibold';
+            }
+        }
+
+        /**
+         * GitHub-ready persistent ranking manager.
+         * Uses a fixed localStorage key and deterministic default entries so clicking
+         * or refreshing the HTML file never scrambles or alters saved rankings.
+         */
+        function loadSavedPlayerName() {
+            try {
+                const savedName = localStorage.getItem(PLAYER_NAME_STORAGE_KEY);
+                const input = document.getElementById('player-name-input');
+                if (savedName && input) {
+                    input.value = savedName.toUpperCase().slice(0, 12);
+                }
+            } catch (e) {}
+        }
+
+        function loadRankings() {
+            try {
+                const raw = localStorage.getItem(RANKING_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        return parsed;
+                    }
+                }
+            } catch (e) {}
+            const initial = DEFAULT_RANKINGS.map(item => ({ ...item }));
+            saveRankings(initial);
+            return initial;
+        }
+
+        function saveRankings(list) {
+            try {
+                localStorage.setItem(RANKING_STORAGE_KEY, JSON.stringify(list));
+            } catch (e) {}
+        }
+
+        function recordRunInRanking(scoreToRecord, levelReached) {
+            const nameInput = document.getElementById('player-name-input');
+            const playerName = ((nameInput && nameInput.value.trim()) || 'YOU').toUpperCase().slice(0, 12);
+            try {
+                localStorage.setItem(PLAYER_NAME_STORAGE_KEY, playerName);
+            } catch (e) {}
+
+            const rankings = loadRankings();
+            const existingIdx = rankings.findIndex(r => r.id === 'player-best');
+
+            if (scoreToRecord > 0) {
+                if (existingIdx !== -1) {
+                    if (scoreToRecord > rankings[existingIdx].score ||
+                       (scoreToRecord === rankings[existingIdx].score && levelReached > rankings[existingIdx].level)) {
+                        rankings[existingIdx].score = scoreToRecord;
+                        rankings[existingIdx].level = levelReached;
+                    }
+                    rankings[existingIdx].name = playerName;
+                } else {
+                    rankings.push({
+                        id: 'player-best',
+                        name: playerName,
+                        score: scoreToRecord,
+                        level: levelReached
+                    });
+                }
+            } else if (existingIdx !== -1) {
+                rankings[existingIdx].name = playerName;
+            }
+
+            // Deterministic sort: highest score first, then highest level, then fixed ID
+            rankings.sort((a, b) => {
+                if (b.score !== a.score) return b.score - a.score;
+                if (b.level !== a.level) return b.level - a.level;
+                return a.id.localeCompare(b.id);
+            });
+
+            const trimmed = rankings.slice(0, 10);
+            saveRankings(trimmed);
+            return trimmed;
+        }
+
+        function openRankingModal(titleText = 'All-Time Ranking', subtitleText = 'Saved permanently on this device') {
+            isModalOpen = true;
+            rollOverMesh.visible = false;
+
+            const rankings = recordRunInRanking(totalScore, currentLevel);
+            document.getElementById('ranking-title').textContent = titleText;
+            document.getElementById('ranking-subtitle').textContent = subtitleText;
+            document.getElementById('ranking-current-score').textContent = `${totalScore} pts (Lv.${currentLevel})`;
+
+            const listEl = document.getElementById('ranking-list');
+            listEl.innerHTML = '';
+
+            rankings.forEach((entry, idx) => {
+                const isPlayer = entry.id === 'player-best';
+                const row = document.createElement('div');
+                row.className = `flex items-center justify-between px-3.5 py-2.5 ${isPlayer ? 'bg-emerald-50/90 font-semibold text-emerald-900' : 'text-slate-700'}`;
+
+                const medal = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : `#${idx + 1}`));
+                row.innerHTML = `
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-6 text-center font-bold">${medal}</span>
+                        <span>${entry.name}</span>
+                        <span class="text-[11px] text-slate-400">Lv.${entry.level}</span>
+                    </div>
+                    <span class="font-display font-semibold tabular-nums">${entry.score} pts</span>
+                `;
+                listEl.appendChild(row);
+            });
+
+            const modal = document.getElementById('ranking-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function clearAllVoxels(playAudio = true) {
+            for (const mesh of voxelMap.values()) {
+                scene.remove(mesh);
+                const idx = interactableObjects.indexOf(mesh);
+                if (idx !== -1) interactableObjects.splice(idx, 1);
+            }
+            voxelMap.clear();
+            clearAllHoleIndicators();
+            if (playAudio) playSound('remove', 0);
+            evaluateAllBirds();
+        }
+
+        function startLevel(levelNum) {
+            currentLevel = levelNum;
+            levelBonusTotal = 0;
+            isLevelActive = true;
+            awardedShapeSignatures.clear();
+            awardedStackSignatures.clear();
+            clearAllHoleIndicators();
+
+            // Grow the map with each level!
+            updateMapDimensions(levelNum);
+            camRadius = Math.min(2300, 1180 + (levelNum - 1) * 145);
+            updateCameraPosition();
+
+            // Switch ecosystem for this level
+            const eco = getEcosystemForLevel(levelNum);
+            buildEcosystemEnvironment(levelNum);
+
+            // Remove old birds, bugs, ecosystem animal, bananas & flowers
+            for (const bird of birds) bird.dispose();
+            birds = [];
+            for (const bug of bugs) bug.dispose();
+            bugs = [];
+            if (ecosystemAnimal) {
+                ecosystemAnimal.dispose();
+                ecosystemAnimal = null;
+            }
+            for (const b of bananas) b.dispose();
+            bananas = [];
+            for (const flower of flowers) flower.dispose();
+            flowers = [];
+            clearAllVoxels(false);
+
+            // Spawn random native animal from this level's ecosystem
+            const chosenSpecies = eco.animals[Math.floor(Math.random() * eco.animals.length)];
+            ecosystemAnimal = new EcosystemAnimal(chosenSpecies);
+
+            // Spawn wildflowers across the growing arena
+            const spread = Math.max(4, Math.floor(GRID_CELLS * 0.26));
+            const flowerSpots = [
+                [-spread, -spread], [spread, -spread + 1], [0, 0], [-spread + 1, spread], [spread, spread]
+            ];
+            flowerSpots.forEach(([fgx, fgz], idx) => {
+                const color = eco.flowerColors[idx % eco.flowerColors.length];
+                flowers.push(new Flower(fgx, fgz, color));
+            });
+
+            // Spawn small insects (bugs) across the ecosystem
+            const bugCount = Math.min(8, 2 + levelNum);
+            for (let i = 0; i < bugCount; i++) {
+                const palette = BUG_PALETTES[i % BUG_PALETTES.length];
+                bugs.push(new Bug(i, palette));
+            }
+
+            // Spawn `levelNum` birds
+            const baseSpeed = Math.min(245, 130 + (levelNum - 1) * 14);
+            for (let i = 0; i < levelNum; i++) {
+                const palette = BIRD_PALETTES[i % BIRD_PALETTES.length];
+                const speed = baseSpeed + (i % 3) * 12;
+                birds.push(new Bird(i, palette, speed));
+            }
+
+            // Update HUD
+            document.getElementById('level-badge').textContent = `Level ${currentLevel}`;
+            document.getElementById('biome-badge').textContent = eco.name;
+            document.getElementById('map-size-badge').textContent = `${GRID_CELLS}×${GRID_CELLS}`;
+            document.getElementById('caught-count').textContent = '0';
+            document.getElementById('total-birds').textContent = birds.length;
+            document.getElementById('bugs-caged-count').textContent = '0';
+            document.getElementById('total-bugs').textContent = bugs.length;
+            updateAnimalHUD();
+            updateScoreHUD();
+        }
+
+        function onLevelComplete() {
+            isLevelActive = false;
+            isModalOpen = true;
+            isDrawingRow = false;
+            rollOverMesh.visible = false;
+            playSound('win');
+
+            recordRunInRanking(totalScore, currentLevel);
+
+            const nextEco = getEcosystemForLevel(currentLevel + 1);
+            const nextGrid = Math.min(44, 16 + currentLevel * 4);
+            document.getElementById('level-complete-title').textContent = `Level ${currentLevel} Clear`;
+            document.getElementById('level-complete-subtitle').textContent =
+                `Next: ${nextEco.name} (${nextGrid}×${nextGrid} map, ${currentLevel + 1} birds)`;
+            document.getElementById('stat-score').textContent = totalScore;
+            document.getElementById('stat-bonus').textContent = `+${levelBonusTotal}`;
+
+            const modal = document.getElementById('level-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        // =========================================================================
+        // 10. VOXEL PLACEMENT, REMOVAL & ROLLOVER PREVIEW
+        // =========================================================================
+        function updateRollOver(clientX, clientY) {
+            if (isModalOpen || currentTool === 'honk' || isDraggingCamera || isDrawingRow) {
+                rollOverMesh.visible = false;
+                return;
+            }
+
+            pointer.set(
+                (clientX / window.innerWidth) * 2 - 1,
+                -(clientY / window.innerHeight) * 2 + 1
+            );
+            raycaster.setFromCamera(pointer, camera);
+
+            const intersects = raycaster.intersectObjects(interactableObjects, false);
+            if (intersects.length === 0) {
+                rollOverMesh.visible = false;
+                return;
+            }
+
+            const intersect = intersects[0];
+
+            // Banana tool preview: highlight open ground spot where banana lure will be placed
+            if (currentTool === 'banana') {
+                const { gx, gz } = worldToGrid(intersect.point);
+                if (isInsideGrid(gx, 0, gz) && !hasVoxel(gx, 0, gz)) {
+                    rollOverMaterial.color.setHex(0xeab308);
+                    rollOverMesh.position.set(gx * VOXEL_SIZE + VOXEL_SIZE / 2, 10, gz * VOXEL_SIZE + VOXEL_SIZE / 2);
+                    rollOverMesh.scale.set(0.7, 0.35, 0.7);
+                    rollOverMesh.visible = true;
+                } else {
+                    rollOverMesh.visible = false;
+                }
+                return;
+            }
+
+            // Grapes tool preview: highlight nearest flower where grapes will be placed
+            if (currentTool === 'grapes') {
+                let nearestFlower = null;
+                let nearestDist = 180;
+                for (const f of flowers) {
+                    const d = Math.hypot(f.position.x - intersect.point.x, f.position.z - intersect.point.z);
+                    if (d < nearestDist) {
+                        nearestDist = d;
+                        nearestFlower = f;
+                    }
+                }
+                if (nearestFlower) {
+                    rollOverMaterial.color.setHex(0x9333ea);
+                    rollOverMesh.position.set(nearestFlower.position.x, 14, nearestFlower.position.z);
+                    rollOverMesh.scale.set(0.75, 0.55, 0.75);
+                    rollOverMesh.visible = true;
+                } else {
+                    rollOverMesh.visible = false;
+                }
+                return;
+            }
+
+            rollOverMesh.scale.set(1, 1, 1);
+            const removing = isShiftDown || currentTool === 'remove';
+
+            if (removing) {
+                if (intersect.object === groundPlane) {
+                    rollOverMesh.visible = false;
+                    return;
+                }
+                rollOverMaterial.color.setHex(0xef4444);
+                rollOverMesh.position.copy(intersect.object.position);
+                rollOverMesh.visible = true;
+            } else {
+                const pos = intersect.point.clone().addScaledVector(intersect.face.normal, 2);
+                const { gx, gy, gz } = worldToGrid(pos);
+
+                if (!isInsideGrid(gx, gy, gz) || hasVoxel(gx, gy, gz)) {
+                    rollOverMesh.visible = false;
+                    return;
+                }
+
+                rollOverMaterial.color.setHex(isCellOccupiedByBird(gx, gy, gz) ? 0xf59e0b : 0x10b981);
+                rollOverMesh.position.copy(gridToWorld(gx, gy, gz));
+                rollOverMesh.visible = true;
+            }
+        }
+
+        function handleVoxelClick(clientX, clientY) {
+            if (isModalOpen || !isLevelActive) return;
+
+            initAudio();
+
+            pointer.set(
+                (clientX / window.innerWidth) * 2 - 1,
+                -(clientY / window.innerHeight) * 2 + 1
+            );
+            raycaster.setFromCamera(pointer, camera);
+
+            // Honk tool: scare untrapped birds away from the clicked point
+            if (currentTool === 'honk') {
+                const hits = raycaster.intersectObjects(interactableObjects, false);
+                if (hits.length > 0) {
+                    triggerHonk(hits[0].point);
+                } else {
+                    triggerHonk(new THREE.Vector3(0, 50, 0));
+                }
+                return;
+            }
+
+            // Banana tool: place a banana to lure the ecosystem animal!
+            if (currentTool === 'banana') {
+                const hits = raycaster.intersectObjects(interactableObjects, false);
+                if (hits.length === 0) return;
+                const pt = hits[0].point;
+                const { gx, gz } = worldToGrid(pt);
+                if (!isInsideGrid(gx, 0, gz) || hasVoxel(gx, 0, gz)) {
+                    playSound('blocked');
+                    showToast('Place bananas on open ground!', 'amber');
+                    return;
+                }
+
+                if (bananas.length >= 6) {
+                    const oldest = bananas.shift();
+                    oldest.dispose();
+                }
+
+                const snapPos = new THREE.Vector3(gx * VOXEL_SIZE + VOXEL_SIZE / 2, 0, gz * VOXEL_SIZE + VOXEL_SIZE / 2);
+                bananas.push(new BananaLure(snapPos));
+                playSound('place', 4);
+                const animalLabel = ecosystemAnimal ? ecosystemAnimal.species.name : 'animal';
+                showToast(`Placed a banana for the ${animalLabel}!`, 'amber');
+                return;
+            }
+
+            // Grapes tool: put grapes onto a flower to lure birds
+            if (currentTool === 'grapes') {
+                const hits = raycaster.intersectObjects(interactableObjects, false);
+                if (hits.length === 0) return;
+                const pt = hits[0].point;
+
+                let nearestFlower = null;
+                let nearestDist = 180;
+                for (const f of flowers) {
+                    const d = Math.hypot(f.position.x - pt.x, f.position.z - pt.z);
+                    if (d < nearestDist) {
+                        nearestDist = d;
+                        nearestFlower = f;
+                    }
+                }
+
+                if (nearestFlower) {
+                    nearestFlower.addGrapes();
+                    playSound('place', 5);
+                    showToast('Placed grapes on flower to lure birds!', 'sky');
+                } else {
+                    playSound('blocked');
+                    showToast('Click near a flower to place grapes on it', 'amber');
+                }
+                return;
+            }
+
+            const intersects = raycaster.intersectObjects(interactableObjects, false);
+            if (intersects.length === 0) return;
+
+            const intersect = intersects[0];
+            const removing = isShiftDown || currentTool === 'remove';
+
+            if (removing) {
+                if (intersect.object !== groundPlane) {
+                    const mesh = intersect.object;
+                    const { gx, gy, gz } = worldToGrid(mesh.position);
+                    voxelMap.delete(gridKey(gx, gy, gz));
+                    scene.remove(mesh);
+
+                    const idx = interactableObjects.indexOf(mesh);
+                    if (idx !== -1) interactableObjects.splice(idx, 1);
+
+                    playSound('remove', gy);
+                    evaluateAllBirds();
+                }
+            } else {
+                const pos = intersect.point.clone().addScaledVector(intersect.face.normal, 2);
+                const { gx, gy, gz } = worldToGrid(pos);
+                placeSingleVoxel(gx, gy, gz, true);
+            }
+
+            updateRollOver(clientX, clientY);
+        }
+
+        /** Places a single voxel at (gx, gy, gz) if valid and not overlapping a bird. */
+        function placeSingleVoxel(gx, gy, gz, warnIfBlocked = false) {
+            if (!isInsideGrid(gx, gy, gz) || hasVoxel(gx, gy, gz)) return false;
+
+            if (isCellOccupiedByBird(gx, gy, gz)) {
+                if (warnIfBlocked) {
+                    playSound('blocked');
+                    showToast('Build around creatures, not on top of them', 'amber');
+                }
+                return false;
+            }
+
+            const key = gridKey(gx, gy, gz);
+            removeHoleIndicator(key);
+
+            const voxel = new THREE.Mesh(voxelGeometry, voxelMaterial);
+            voxel.position.copy(gridToWorld(gx, gy, gz));
+            scene.add(voxel);
+
+            interactableObjects.push(voxel);
+            voxelMap.set(key, voxel);
+
+            playSound('place', gy);
+            evaluateAllBirds();
+            return true;
+        }
+
+        /**
+         * While holding the mouse button down in Build mode, lines up a straight row
+         * of boxes from `rowStartCell` toward the dragged cursor position.
+         */
+        function extendVoxelRow(clientX, clientY) {
+            if (!isDrawingRow || !rowStartCell || !isLevelActive || isModalOpen) return;
+
+            pointer.set(
+                (clientX / window.innerWidth) * 2 - 1,
+                -(clientY / window.innerHeight) * 2 + 1
+            );
+            raycaster.setFromCamera(pointer, camera);
+
+            const buildY = rowStartCell.gy * VOXEL_SIZE + VOXEL_SIZE / 2;
+            const buildPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -buildY);
+            const hitPoint = new THREE.Vector3();
+            const hit = raycaster.ray.intersectPlane(buildPlane, hitPoint);
+            if (!hit) return;
+
+            const curGx = THREE.MathUtils.clamp(Math.floor(hitPoint.x / VOXEL_SIZE), MIN_GRID, MAX_GRID);
+            const curGz = THREE.MathUtils.clamp(Math.floor(hitPoint.z / VOXEL_SIZE), MIN_GRID, MAX_GRID);
+
+            const dx = curGx - rowStartCell.gx;
+            const dz = curGz - rowStartCell.gz;
+
+            if (Math.abs(dx) >= Math.abs(dz)) {
+                const step = dx >= 0 ? 1 : -1;
+                for (let x = rowStartCell.gx; x !== curGx + step; x += step) {
+                    placeSingleVoxel(x, rowStartCell.gy, rowStartCell.gz, false);
+                }
+            } else {
+                const step = dz >= 0 ? 1 : -1;
+                for (let z = rowStartCell.gz; z !== curGz + step; z += step) {
+                    placeSingleVoxel(rowStartCell.gx, rowStartCell.gy, z, false);
+                }
+            }
+        }
+
+        // =========================================================================
+        // 11. EVENT LISTENERS (MOUSE, TOUCH, RAPID E-KEY SWITCH, UI)
+        // =========================================================================
+        function setupEventListeners() {
+            const domElement = renderer.domElement;
+
+            domElement.addEventListener('contextmenu', e => e.preventDefault());
+
+            // Pointer Down
+            domElement.addEventListener('pointerdown', e => {
+                initAudio();
+                isPointerDown = true;
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+                lastPointerPos = { x: e.clientX, y: e.clientY };
+
+                if (e.button === 2 || e.button === 1 || e.altKey || e.ctrlKey) {
+                    isDraggingCamera = true;
+                    rollOverMesh.visible = false;
+                    return;
+                }
+
+                if (e.button === 0 && !isModalOpen && isLevelActive) {
+                    pointer.set(
+                        (e.clientX / window.innerWidth) * 2 - 1,
+                        -(e.clientY / window.innerHeight) * 2 + 1
+                    );
+                    raycaster.setFromCamera(pointer, camera);
+                    const intersects = raycaster.intersectObjects(interactableObjects, false);
+
+                    if (intersects.length === 0) {
+                        isDraggingCamera = true;
+                        rollOverMesh.visible = false;
+                    } else if (currentTool === 'build' && !isShiftDown) {
+                        const intersect = intersects[0];
+                        const pos = intersect.point.clone().addScaledVector(intersect.face.normal, 2);
+                        const cell = worldToGrid(pos);
+                        if (isInsideGrid(cell.gx, cell.gy, cell.gz)) {
+                            isDrawingRow = true;
+                            rowStartCell = cell;
+                            rollOverMesh.visible = false;
+                            placeSingleVoxel(cell.gx, cell.gy, cell.gz, true);
+                        }
+                    }
+                }
+            });
+
+            // Pointer Move
+            window.addEventListener('pointermove', e => {
+                lastHoverClient = { x: e.clientX, y: e.clientY };
+
+                if (isDrawingRow) {
+                    extendVoxelRow(e.clientX, e.clientY);
+                    return;
+                }
+
+                if (isPointerDown && (currentTool === 'remove' || isShiftDown) && !isDraggingCamera) {
+                    const now = performance.now();
+                    if (now - lastDragRemoveTime > 120) {
+                        lastDragRemoveTime = now;
+                        handleVoxelClick(e.clientX, e.clientY);
+                    }
+                    return;
+                }
+
+                if (isDraggingCamera) {
+                    const dx = e.clientX - lastPointerPos.x;
+                    const dy = e.clientY - lastPointerPos.y;
+                    lastPointerPos = { x: e.clientX, y: e.clientY };
+
+                    camTheta -= dx * 0.0065;
+                    camPhi = THREE.MathUtils.clamp(camPhi - dy * 0.0065, 0.22, Math.PI * 0.46);
+                    updateCameraPosition();
+                } else {
+                    updateRollOver(e.clientX, e.clientY);
+                }
+            });
+
+            // Pointer Up
+            window.addEventListener('pointerup', e => {
+                const movedDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+                const wasDragging = isDraggingCamera;
+                const wasDrawing = isDrawingRow;
+
+                isPointerDown = false;
+                isDraggingCamera = false;
+                isDrawingRow = false;
+                rowStartCell = null;
+
+                if (wasDragging || wasDrawing) {
+                    updateRollOver(e.clientX, e.clientY);
+                    return;
+                }
+
+                if (e.button === 0 && movedDist <= 6) {
+                    if (e.target === domElement) {
+                        handleVoxelClick(e.clientX, e.clientY);
+                    }
+                }
+            });
+
+            // Mouse Wheel Zoom
+            domElement.addEventListener('wheel', e => {
+                e.preventDefault();
+                camRadius = THREE.MathUtils.clamp(camRadius + e.deltaY * 0.75, 580, 2300);
+                updateCameraPosition();
+            }, { passive: false });
+
+            // Two-finger Touch Zoom
+            let initialPinchDist = null;
+            domElement.addEventListener('touchstart', e => {
+                if (e.touches.length === 2) {
+                    isDraggingCamera = true;
+                    isDrawingRow = false;
+                    initialPinchDist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                }
+            }, { passive: true });
+
+            domElement.addEventListener('touchmove', e => {
+                if (e.touches.length === 2 && initialPinchDist) {
+                    const dist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    const delta = initialPinchDist - dist;
+                    camRadius = THREE.MathUtils.clamp(camRadius + delta * 1.8, 580, 2300);
+                    initialPinchDist = dist;
+                    updateCameraPosition();
+                }
+            }, { passive: true });
+
+            domElement.addEventListener('touchend', () => {
+                initialPinchDist = null;
+            });
+
+            // Minimalistic Toolbar Buttons & Fast E-Key Cycling
+            const btnBuild = document.getElementById('btn-build');
+            const btnRemove = document.getElementById('btn-remove');
+            const btnBanana = document.getElementById('btn-banana');
+            const btnGrapes = document.getElementById('btn-grapes');
+            const btnHonk = document.getElementById('btn-honk');
+            const btnMap = {
+                build: btnBuild,
+                remove: btnRemove,
+                banana: btnBanana,
+                grapes: btnGrapes,
+                honk: btnHonk
+            };
+
+            function setTool(tool, fromQuickKey = false) {
+                currentTool = tool;
+                if (tool !== 'build') {
+                    isDrawingRow = false;
+                    rowStartCell = null;
+                }
+
+                btnBuild.className = 'game-btn px-4 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap ' +
+                    (tool === 'build' ? 'active-tool' : 'text-slate-600');
+                btnRemove.className = 'game-btn px-4 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap ' +
+                    (tool === 'remove' ? 'active-remove' : 'text-slate-600');
+                btnBanana.className = 'game-btn px-4 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap ' +
+                    (tool === 'banana' ? 'active-banana' : 'text-slate-600');
+                btnGrapes.className = 'game-btn px-4 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap ' +
+                    (tool === 'grapes' ? 'active-grapes' : 'text-slate-600');
+                btnHonk.className = 'game-btn px-4 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap ' +
+                    (tool === 'honk' ? 'active-honk' : 'text-slate-600');
+
+                if (fromQuickKey && btnMap[tool]) {
+                    const activeEl = btnMap[tool];
+                    activeEl.classList.remove('btn-snap');
+                    void activeEl.offsetWidth;
+                    activeEl.classList.add('btn-snap');
+                }
+
+                if (tool === 'honk') {
+                    rollOverMesh.visible = false;
+                } else {
+                    updateRollOver(lastHoverClient.x, lastHoverClient.y);
+                }
+            }
+
+            function cycleNextTool() {
+                initAudio();
+                const nextIndex = (TOOL_ORDER.indexOf(currentTool) + 1) % TOOL_ORDER.length;
+                setTool(TOOL_ORDER[nextIndex], true);
+                playSound('switch', nextIndex);
+            }
+
+            // Keyboard Controls (including instant zero-cooldown E-key tool cycling)
+            window.addEventListener('keydown', e => {
+                if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+
+                keysPressed[e.code] = true;
+
+                // Press E key to switch button function as fast as possible
+                if (e.code === 'KeyE' && !e.repeat) {
+                    e.preventDefault();
+                    cycleNextTool();
+                    return;
+                }
+
+                if (e.key === 'Shift') {
+                    isShiftDown = true;
+                    updateRollOver(lastHoverClient.x, lastHoverClient.y);
+                }
+                if (e.code === 'Space' && !isModalOpen && isLevelActive) {
+                    e.preventDefault();
+                    pointer.set(
+                        (lastHoverClient.x / window.innerWidth) * 2 - 1,
+                        -(lastHoverClient.y / window.innerHeight) * 2 + 1
+                    );
+                    raycaster.setFromCamera(pointer, camera);
+                    const hits = raycaster.intersectObjects(interactableObjects, false);
+                    triggerHonk(hits.length > 0 ? hits[0].point : new THREE.Vector3(0, 50, 0));
+                }
+                if (e.code === 'KeyB') setTool('build');
+                if (e.code === 'KeyX') setTool('remove');
+                if (e.code === 'KeyN') setTool('banana');
+                if (e.code === 'KeyG') setTool('grapes');
+                if (e.code === 'KeyH') setTool('honk');
+            });
+
+            window.addEventListener('keyup', e => {
+                keysPressed[e.code] = false;
+                if (e.key === 'Shift') {
+                    isShiftDown = false;
+                    updateRollOver(lastHoverClient.x, lastHoverClient.y);
+                }
+            });
+
+            // Window Resize
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            btnBuild.addEventListener('click', () => setTool('build'));
+            btnRemove.addEventListener('click', () => setTool('remove'));
+            btnBanana.addEventListener('click', () => setTool('banana'));
+            btnGrapes.addEventListener('click', () => setTool('grapes'));
+            btnHonk.addEventListener('click', () => setTool('honk'));
+            document.getElementById('btn-cycle-e').addEventListener('click', cycleNextTool);
+
+            document.getElementById('btn-clear').addEventListener('click', () => {
+                if (voxelMap.size > 0) {
+                    clearAllVoxels(true);
+                }
+            });
+
+            document.getElementById('btn-rank').addEventListener('click', () => {
+                openRankingModal('All-Time Ranking', 'Saved permanently on this device');
+            });
+
+            document.getElementById('btn-sound').addEventListener('click', () => {
+                initAudio();
+                soundEnabled = !soundEnabled;
+                document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+            });
+
+            // Modals
+            const helpModal = document.getElementById('help-modal');
+            const levelModal = document.getElementById('level-modal');
+            const rankingModal = document.getElementById('ranking-modal');
+
+            document.getElementById('btn-help').addEventListener('click', () => {
+                isModalOpen = true;
+                rollOverMesh.visible = false;
+                helpModal.classList.remove('hidden');
+                helpModal.classList.add('flex');
+            });
+
+            document.getElementById('btn-start-game').addEventListener('click', () => {
+                initAudio();
+                helpModal.classList.add('hidden');
+                helpModal.classList.remove('flex');
+                isModalOpen = false;
+                if (!isLevelActive && birds.length === 0) {
+                    totalScore = 0;
+                    startLevel(1);
+                }
+            });
+
+            document.getElementById('btn-next-level').addEventListener('click', () => {
+                initAudio();
+                levelModal.classList.add('hidden');
+                levelModal.classList.remove('flex');
+                isModalOpen = false;
+                startLevel(currentLevel + 1);
+            });
+
+            document.getElementById('btn-finish-rank').addEventListener('click', () => {
+                levelModal.classList.add('hidden');
+                levelModal.classList.remove('flex');
+                openRankingModal('All-Time Ranking', 'Your run has been recorded!');
+            });
+
+            document.getElementById('player-name-input').addEventListener('input', () => {
+                if (!rankingModal.classList.contains('hidden')) {
+                    recordRunInRanking(totalScore, currentLevel);
+                    openRankingModal(
+                        document.getElementById('ranking-title').textContent,
+                        document.getElementById('ranking-subtitle').textContent
+                    );
+                }
+            });
+
+            document.getElementById('btn-close-ranking').addEventListener('click', () => {
+                rankingModal.classList.add('hidden');
+                rankingModal.classList.remove('flex');
+                if (!isLevelActive && birds.length > 0) {
+                    levelModal.classList.remove('hidden');
+                    levelModal.classList.add('flex');
+                } else {
+                    isModalOpen = false;
+                }
+            });
+
+            document.getElementById('btn-restart-game').addEventListener('click', () => {
+                initAudio();
+                rankingModal.classList.add('hidden');
+                rankingModal.classList.remove('flex');
+                isModalOpen = false;
+                totalScore = 0;
+                startLevel(1);
+            });
+        }
+
+        // =========================================================================
+        // 12. MAIN ANIMATION LOOP
+        // =========================================================================
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.05);
+
+            // Smooth keyboard camera orbit (WASD / Arrow keys)
+            let camMoved = false;
+            if (keysPressed['ArrowLeft'] || keysPressed['KeyA']) { camTheta -= 1.6 * dt; camMoved = true; }
+            if (keysPressed['ArrowRight'] || keysPressed['KeyD']) { camTheta += 1.6 * dt; camMoved = true; }
+            if (keysPressed['ArrowUp'] || keysPressed['KeyW']) { camPhi = Math.max(0.22, camPhi - 1.2 * dt); camMoved = true; }
+            if (keysPressed['ArrowDown'] || keysPressed['KeyS']) { camPhi = Math.min(Math.PI * 0.46, camPhi + 1.2 * dt); camMoved = true; }
+            if (camMoved) updateCameraPosition();
+
+            for (const flower of flowers) {
+                flower.update(dt);
+            }
+
+            for (const b of bananas) {
+                b.update(dt);
+            }
+
+            if (ecosystemAnimal) {
+                ecosystemAnimal.update(dt);
+            }
+
+            for (const bug of bugs) {
+                bug.update(dt);
+            }
+
+            for (const bird of birds) {
+                bird.update(dt);
+            }
+
+            // Periodically re-check moving critters & refresh open-hole indicators
+            if (isLevelActive && voxelMap.size > 0) {
+                holeCheckTimer += dt;
+                if (holeCheckTimer >= 0.45) {
+                    holeCheckTimer = 0;
+                    evaluateAllBirds();
+                }
+            }
+
+            // Update 30-second fading open-hole glow indicators
+            for (const [key, ind] of holeIndicators.entries()) {
+                ind.life -= dt;
+                if (ind.life <= 0) {
+                    removeHoleIndicator(key);
+                } else {
+                    const fadeRatio = ind.life / ind.maxLife;
+                    const pulse = 0.8 + Math.sin((ind.maxLife - ind.life) * 5) * 0.2;
+                    ind.fillMat.opacity = 0.34 * fadeRatio * pulse;
+                    ind.wireMat.opacity = 0.90 * fadeRatio;
+                }
+            }
+
+            // Update celebratory particles & honk waves
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                p.vel.y -= 280 * dt;
+                p.mesh.position.addScaledVector(p.vel, dt);
+                p.mesh.rotation.x += 6 * dt;
+                p.mesh.rotation.y += 6 * dt;
+                p.mesh.material.opacity = Math.max(0, p.life);
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    p.mesh.material.dispose();
+                    particles.splice(i, 1);
+                }
+            }
+
+            for (let i = honkWaves.length - 1; i >= 0; i--) {
+                const w = honkWaves[i];
+                w.life -= dt;
+                const progress = 1 - (w.life / w.maxLife);
+                const scale = 1 + progress * 16;
+                w.mesh.scale.setScalar(scale);
+                w.mesh.material.opacity = Math.max(0, (1 - progress) * 0.8);
+                if (w.life <= 0) {
+                    scene.remove(w.mesh);
+                    w.mesh.geometry.dispose();
+                    w.mesh.material.dispose();
+                    honkWaves.splice(i, 1);
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Start on window load
+        window.onload = function () {
+            loadSavedPlayerName();
+            initScene();
+            setupEventListeners();
+            animate();
+        };
+    </script>
+</body>
+</html>
