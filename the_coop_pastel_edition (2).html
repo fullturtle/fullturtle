@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>The Coop - Pastel Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #bfe8f2;
+            touch-action: none;
+            font-family: 'Nunito', sans-serif;
+            color: #334155;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            transition: filter 0.8s ease-in-out;
+        }
+        .blurred {
+            filter: blur(8px) brightness(1.06);
+        }
+    </style>
+    <!-- Import maps polyfill for older browsers -->
+    <script async src="https://unpkg.com/es-module-shims@1.6.3/dist/es-module-shims.js"></script>
+    <!-- Load Tone.js globally -->
+    <script src="https://unpkg.com/tone@14.7.77/build/Tone.js"></script>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "cannon-es": "https://unpkg.com/cannon-es@0.20.0/dist/cannon-es.js"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <!-- Minimalist Start Screen -->
+    <div id="start-screen" class="absolute inset-0 flex flex-col items-center justify-center z-20 transition-opacity duration-700 text-slate-800 bg-white/15">
+        <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight text-slate-800/90">Coop</h1>
+        <p id="rank-display" class="hidden text-sm mt-3 font-bold tracking-widest uppercase text-slate-700/80 bg-white/60 backdrop-blur-sm px-4 py-1 rounded-full">
+            Last Run: <span id="rank-value" class="text-slate-900"></span>
+        </p>
+        <button id="start-btn" class="mt-6 text-lg font-extrabold tracking-wider uppercase bg-white/85 hover:bg-white text-slate-800 px-8 py-3 rounded-full shadow-sm backdrop-blur-md transition-all hover:scale-105 active:scale-95 cursor-pointer">
+            Start
+        </button>
+    </div>
+
+    <!-- Minimalist In-Game HUD (Top Left) -->
+    <div id="hud" class="absolute top-5 left-5 z-10 hidden flex flex-col items-start pointer-events-none">
+        <div class="bg-white/65 backdrop-blur-md px-4 py-2 rounded-full shadow-sm flex items-center gap-3 text-base font-extrabold text-slate-800 tracking-wide">
+            <span>COOP <span id="level-text">1</span></span>
+            <span class="text-slate-400">|</span>
+            <span id="timer-text" class="w-11 text-center tabular-nums">30.0</span>
+        </div>
+    </div>
+
+    <!-- Minimalist Transition / Game Over Screen -->
+    <div id="transition-screen" class="absolute inset-0 flex items-center justify-center z-30 hidden bg-white/75 backdrop-blur-md text-slate-800 text-3xl md:text-4xl font-extrabold tracking-tight pointer-events-none">
+        <span id="transition-text" class="text-center px-4"></span>
+    </div>
+
+    <!-- Invisible YouTube Player (kept 1x1 opacity-0 rather than display:none so browsers allow playback) -->
+    <div id="yt-player" class="absolute top-0 left-0 w-[1px] h-[1px] opacity-0 pointer-events-none"></div>
+
+    <!-- WebGL Canvas -->
+    <canvas id="game-canvas" class="blurred"></canvas>
+
+    <!-- YouTube IFrame API -->
+    <script src="https://www.youtube.com/iframe_api"></script>
+
+    <!-- Main Game Script -->
+    <script type="module">
+        import * as THREE from 'three';
+        import * as CANNON from 'cannon-es';
+
+        // ==========================================
+        // 1. GAME STATE & CONFIGURATION
+        // ==========================================
+        let level = 1;
+        let boxSize = 8;
+        let ballCount = 15;
+        let isPlaying = false;
+        let currentNumSides = 4;
+        let currentOuterRadius = 4;
+        let currentInnerRadius = 2.8;
+        let currentBallRadius = 0.5;
+        let currentKeyRadius = 0.55;
+
+        // Timer State (30 seconds per coop)
+        const MAX_TIME = 30.0;
+        let timeLeft = MAX_TIME;
+
+        // Dragging & Rotation State
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let targetRotation = new THREE.Vector2(0, 0);
+        let currentRotation = new THREE.Vector2(0, 0);
+
+        // Three.js Variables
+        let scene, camera, renderer;
+        let instancedBalls, keyGroup, boxVisual;
+        const dummy = new THREE.Object3D();
+        const clock = new THREE.Clock();
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        const eggVisualScale = new THREE.Vector3(0.84, 1.0, 0.84); // Fits strictly inside physics sphere
+
+        // Cannon.js Variables
+        let world;
+        let boxBody, keyBody;
+        let ballBodies = [];
+        const invBoxQuat = new CANNON.Quaternion();
+        const localPos = new CANNON.Vec3();
+
+        // Audio Variables
+        let marioSynth, yoshiSynth, bounceSynth;
+        let audioInitialized = false;
+
+        // Musical Scales for Egg Bounces
+        const pentatonicScale = ['C4', 'D4', 'E4', 'G4', 'A4', 'C5', 'D5', 'E5', 'G5', 'A5'];
+        const hirajoshiScale = ['E4', 'F4', 'A4', 'B4', 'C5', 'E5', 'F5', 'A5', 'B5', 'C6'];
+        let pentIndex = 0;
+        let pentDirection = 1;
+        let hiraIndex = 0;
+        let hiraDirection = 1;
+        let lastBounceTime = 0;
+
+        // YouTube Background Music Integration
+        let ytPlayer = null;
+        let isYtReady = false;
+        let pendingMusicStart = false;
+
+        function createYouTubePlayer() {
+            if (ytPlayer || typeof YT === 'undefined' || !YT.Player) return;
+            ytPlayer = new YT.Player('yt-player', {
+                height: '1',
+                width: '1',
+                videoId: '8x8x-lr6wB0',
+                playerVars: {
+                    autoplay: 0,
+                    controls: 0,
+                    disablekb: 1,
+                    fs: 0,
+                    loop: 1,
+                    playlist: '8x8x-lr6wB0',
+                    playsinline: 1
+                },
+                events: {
+                    onReady: () => {
+                        isYtReady = true;
+                        if (pendingMusicStart && isPlaying) {
+                            try {
+                                ytPlayer.setVolume(35);
+                                ytPlayer.playVideo();
+                            } catch (err) {
+                                console.warn('YouTube playback blocked:', err);
+                            }
+                            pendingMusicStart = false;
+                        }
+                    }
+                }
+            });
+        }
+
+        window.onYouTubeIframeAPIReady = createYouTubePlayer;
+
+        // ==========================================
+        // 2. INITIALIZATION
+        // ==========================================
+        function init() {
+            const canvas = document.getElementById('game-canvas');
+
+            // Scene & Pastel Background
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color().setHSL(0.54, 0.52, 0.86);
+            scene.fog = new THREE.Fog(scene.background.clone(), 12, 48);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 250);
+            camera.position.set(0, 0, 20);
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            // Bright Pastel Lighting
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
+            scene.add(ambientLight);
+
+            const sunLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+            sunLight.position.set(12, 22, 14);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 1024;
+            sunLight.shadow.mapSize.height = 1024;
+            scene.add(sunLight);
+
+            const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.5);
+            fillLight.position.set(-12, -10, 8);
+            scene.add(fillLight);
+
+            // Physics World
+            world = new CANNON.World({
+                gravity: new CANNON.Vec3(0, -10.5, 0)
+            });
+            world.broadphase = new CANNON.SAPBroadphase(world);
+            world.solver.iterations = 25;
+
+            const physicsMaterial = new CANNON.Material('standard');
+            const contactMaterial = new CANNON.ContactMaterial(
+                physicsMaterial,
+                physicsMaterial,
+                { friction: 0.12, restitution: 0.45 }
+            );
+            world.addContactMaterial(contactMaterial);
+            world.defaultMaterial = physicsMaterial;
+
+            // Event Listeners
+            document.getElementById('start-btn').addEventListener('click', startGame);
+            window.addEventListener('resize', onWindowResize);
+            renderer.domElement.addEventListener('pointerdown', onPointerDown);
+            renderer.domElement.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp);
+            window.addEventListener('pointercancel', onPointerUp);
+
+            // If YouTube API already loaded before module ran
+            if (typeof YT !== 'undefined' && YT.Player) {
+                createYouTubePlayer();
+            }
+
+            // Build Level 1 immediately so the blurred coop rotates behind the start screen
+            buildLevel();
+        }
+
+        // ==========================================
+        // 3. AUDIO SETUP (TONE.JS)
+        // ==========================================
+        async function initAudio() {
+            try {
+                await Tone.start();
+            } catch (err) {
+                console.warn('Tone.start failed:', err);
+            }
+
+            if (audioInitialized) return;
+            audioInitialized = true;
+
+            // Super Mario World style square-wave synth for game over jingle
+            marioSynth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: 'square' },
+                envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.1 }
+            }).toDestination();
+            marioSynth.volume.value = -10;
+
+            // Pitch-bending Yoshi synth for finding the key
+            yoshiSynth = new Tone.Synth({
+                oscillator: { type: 'triangle' },
+                envelope: { attack: 0.01, decay: 0.14, sustain: 0.08, release: 0.12 }
+            }).toDestination();
+            yoshiSynth.volume.value = -5;
+
+            // Soft marimba/chime synth for egg collisions (Pentatonic + Hirajoshi)
+            bounceSynth = new Tone.PolySynth(Tone.Synth, {
+                maxPolyphony: 12,
+                oscillator: { type: 'sine' },
+                envelope: { attack: 0.008, decay: 0.18, sustain: 0, release: 0.1 }
+            }).toDestination();
+            bounceSynth.volume.value = -13;
+        }
+
+        function playYoshiSound() {
+            if (!yoshiSynth) return;
+            try {
+                const now = Tone.now();
+                // Classic "wah-ow" pitch glide inspired by Yoshi
+                yoshiSynth.triggerAttack('C5', now);
+                yoshiSynth.frequency.exponentialRampToValueAtTime(1046.5, now + 0.07); // Up to C6
+                yoshiSynth.frequency.exponentialRampToValueAtTime(783.99, now + 0.18); // Down to G5
+                yoshiSynth.triggerRelease(now + 0.22);
+            } catch (err) {
+                // Ignore audio scheduling glitches
+            }
+        }
+
+        function playEggBounceNote(scaleType) {
+            if (!bounceSynth || !isPlaying) return;
+            const nowMs = performance.now();
+            if (nowMs - lastBounceTime < 85) return;
+            lastBounceTime = nowMs;
+
+            let note;
+            if (scaleType === 'hirajoshi') {
+                note = hirajoshiScale[hiraIndex];
+                hiraIndex += hiraDirection;
+                if (hiraIndex >= hirajoshiScale.length - 1) {
+                    hiraIndex = hirajoshiScale.length - 1;
+                    hiraDirection = -1;
+                } else if (hiraIndex <= 0) {
+                    hiraIndex = 0;
+                    hiraDirection = 1;
+                }
+            } else {
+                note = pentatonicScale[pentIndex];
+                pentIndex += pentDirection;
+                if (pentIndex >= pentatonicScale.length - 1) {
+                    pentIndex = pentatonicScale.length - 1;
+                    pentDirection = -1;
+                } else if (pentIndex <= 0) {
+                    pentIndex = 0;
+                    pentDirection = 1;
+                }
+            }
+
+            try {
+                bounceSynth.triggerAttackRelease(note, '16n', Tone.now());
+            } catch (err) {
+                // Ignore rapid scheduling overlaps
+            }
+        }
+
+        // ==========================================
+        // 4. GAME FLOW
+        // ==========================================
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('game-canvas').classList.remove('blurred');
+
+            const timerText = document.getElementById('timer-text');
+            timerText.innerText = MAX_TIME.toFixed(1);
+            timerText.classList.remove('text-rose-500');
+
+            isPlaying = true;
+            isDragging = false;
+            timeLeft = MAX_TIME;
+
+            initAudio();
+
+            // Start YouTube background song (or queue until ready)
+            if (isYtReady && ytPlayer && typeof ytPlayer.playVideo === 'function') {
+                try {
+                    ytPlayer.setVolume(35);
+                    ytPlayer.playVideo();
+                    pendingMusicStart = false;
+                } catch (err) {
+                    pendingMusicStart = true;
+                }
+            } else {
+                pendingMusicStart = true;
+            }
+        }
+
+        function disposeObject(obj) {
+            if (!obj) return;
+            obj.traverse((child) => {
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) {
+                    if (Array.isArray(child.material)) {
+                        child.material.forEach((m) => m.dispose());
+                    } else {
+                        child.material.dispose();
+                    }
+                }
+            });
+        }
+
+        function buildLevel() {
+            // 1. Clean up previous level
+            if (boxBody) world.removeBody(boxBody);
+            if (boxVisual) {
+                scene.remove(boxVisual);
+                disposeObject(boxVisual);
+            }
+            if (keyBody) world.removeBody(keyBody);
+            if (keyGroup) {
+                scene.remove(keyGroup);
+                disposeObject(keyGroup);
+            }
+            if (instancedBalls) {
+                scene.remove(instancedBalls);
+                disposeObject(instancedBalls);
+            }
+            ballBodies.forEach((b) => world.removeBody(b));
+            ballBodies = [];
+
+            // 2. Scale container size & egg count
+            boxSize = 6 + (level * 2);
+
+            // Eggs strictly double each round (15 -> 30 -> 60 -> 120 ... up to safety cap 2000)
+            ballCount = Math.min(15 * Math.pow(2, level - 1), 2000);
+
+            // Level 1 is always a 4-sided coop; later levels vary polygon sides
+            currentNumSides = level === 1 ? 4 : [3, 4, 5, 6, 8][Math.floor(Math.random() * 5)];
+            currentOuterRadius = currentNumSides === 3 ? (boxSize / 2) * 1.45 : boxSize / 2;
+            currentInnerRadius = currentOuterRadius * Math.cos(Math.PI / currentNumSides);
+
+            // 3. Scale egg radius to fill ~15% of the coop's internal volume
+            const baseArea = currentNumSides * 0.5 * Math.pow(currentOuterRadius, 2) * Math.sin((Math.PI * 2) / currentNumSides);
+            const coopVolume = baseArea * boxSize;
+            const targetEggVolume = coopVolume * 0.15;
+            const singleEggVolume = targetEggVolume / ballCount;
+            currentBallRadius = Math.max(
+                0.12,
+                Math.min(Math.cbrt((3 * singleEggVolume) / (4 * Math.PI)), boxSize * 0.14)
+            );
+
+            // 4. Scale camera distance, far clip plane, and linear fog dynamically with boxSize
+            camera.position.z = boxSize * 2.25;
+            camera.far = Math.max(200, camera.position.z + boxSize * 6);
+            camera.updateProjectionMatrix();
+
+            scene.fog.near = Math.max(2, camera.position.z - boxSize * 0.9);
+            scene.fog.far = camera.position.z + boxSize * 2.4;
+
+            // 5. Build geometry & physics bodies
+            createBox(currentNumSides, currentOuterRadius);
+            createBalls();
+            createKey();
+
+            // Reset coop orientation cleanly
+            targetRotation.set(0.25, 0.4);
+            currentRotation.set(0.25, 0.4);
+        }
+
+        function createBox(numSides, R) {
+            const halfH = boxSize / 2;
+            const wallThickness = 2.0; // Thick invisible walls prevent high-speed tunneling
+            const apothem = R * Math.cos(Math.PI / numSides);
+            const sideWidth = 2 * R * Math.sin(Math.PI / numSides);
+
+            // Visual Wireframe Coop (Warm Wooden Brown)
+            const cylGeo = new THREE.CylinderGeometry(R, R, boxSize, numSides);
+            const edgesGeo = new THREE.EdgesGeometry(cylGeo);
+            cylGeo.dispose();
+
+            const lineMat = new THREE.LineBasicMaterial({
+                color: 0x8b5a2b,
+                transparent: true,
+                opacity: 0.9
+            });
+            boxVisual = new THREE.LineSegments(edgesGeo, lineMat);
+            scene.add(boxVisual);
+
+            // Physics Kinematic Container
+            boxBody = new CANNON.Body({
+                mass: 0,
+                type: CANNON.Body.KINEMATIC
+            });
+
+            // Top & Bottom Caps (inner faces sit at exact +/- halfH)
+            const capShape = new CANNON.Box(new CANNON.Vec3(R + wallThickness, wallThickness, R + wallThickness));
+            boxBody.addShape(capShape, new CANNON.Vec3(0, -halfH - wallThickness, 0));
+            boxBody.addShape(capShape, new CANNON.Vec3(0, halfH + wallThickness, 0));
+
+            // Side Walls matching exact CylinderGeometry face midpoints & normals
+            const sideShape = new CANNON.Box(new CANNON.Vec3(sideWidth / 2 + wallThickness, halfH + wallThickness, wallThickness));
+            for (let i = 0; i < numSides; i++) {
+                const midTheta = ((i + 0.5) / numSides) * Math.PI * 2;
+                const posX = Math.sin(midTheta) * (apothem + wallThickness);
+                const posZ = Math.cos(midTheta) * (apothem + wallThickness);
+                const wallQuat = new CANNON.Quaternion();
+                wallQuat.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), midTheta);
+                boxBody.addShape(sideShape, new CANNON.Vec3(posX, 0, posZ), wallQuat);
+            }
+
+            // Single collision listener on the coop triggers musical notes when eggs hit walls
+            boxBody.addEventListener('collide', (event) => {
+                const other = event.body;
+                if (!other || !other.isEgg) return;
+                const impactSpeed = Math.abs(event.contact.getImpactVelocityAlongNormal());
+                if (impactSpeed > 1.4) {
+                    playEggBounceNote(other.scaleType);
+                }
+            });
+
+            world.addBody(boxBody);
+        }
+
+        function createBalls() {
+            // Sphere geometry scaled into an oval inside the instance matrix
+            const segments = ballCount > 400 ? 12 : 20;
+            const eggGeo = new THREE.SphereGeometry(currentBallRadius, segments, segments);
+            const eggMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff, // Neutral white so per-instance colors render accurately
+                roughness: 0.35,
+                metalness: 0.05
+            });
+
+            instancedBalls = new THREE.InstancedMesh(eggGeo, eggMat, ballCount);
+            instancedBalls.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            instancedBalls.castShadow = true;
+            instancedBalls.receiveShadow = true;
+
+            // Natural white, cream, and warm brown egg palette
+            const eggPalette = [
+                new THREE.Color(0xfffcf5),
+                new THREE.Color(0xfef3e2),
+                new THREE.Color(0xf5d6b8),
+                new THREE.Color(0xe6b88a),
+                new THREE.Color(0xd2996c)
+            ];
+
+            const shape = new CANNON.Sphere(currentBallRadius);
+            const safeRadialLimit = Math.max(0.2, currentInnerRadius - currentBallRadius - 0.25);
+            const safeVerticalLimit = Math.max(0.2, (boxSize / 2) - currentBallRadius - 0.25);
+
+            for (let i = 0; i < ballCount; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = Math.sqrt(Math.random()) * safeRadialLimit;
+                const x = Math.cos(angle) * dist;
+                const z = Math.sin(angle) * dist;
+                const y = (Math.random() - 0.5) * 2 * safeVerticalLimit;
+
+                const body = new CANNON.Body({
+                    mass: 1,
+                    shape: shape,
+                    position: new CANNON.Vec3(x, y, z),
+                    linearDamping: 0.05,
+                    angularDamping: 0.05
+                });
+                body.isEgg = true;
+                // Half the eggs play the Hirajoshi scale, half play Pentatonic
+                body.scaleType = i % 2 === 0 ? 'pentatonic' : 'hirajoshi';
+
+                world.addBody(body);
+                ballBodies.push(body);
+
+                const color = eggPalette[Math.floor(Math.random() * eggPalette.length)];
+                instancedBalls.setColorAt(i, color);
+            }
+
+            if (instancedBalls.instanceColor) {
+                instancedBalls.instanceColor.needsUpdate = true;
+            }
+            scene.add(instancedBalls);
+        }
+
+        function createKey() {
+            keyGroup = new THREE.Group();
+
+            const goldMat = new THREE.MeshStandardMaterial({
+                color: 0xffd700,
+                roughness: 0.25,
+                metalness: 0.85,
+                emissive: 0x332200,
+                emissiveIntensity: 0.25
+            });
+
+            // Key Bow (Ring)
+            const bowGeo = new THREE.TorusGeometry(0.32, 0.09, 12, 24);
+            const bowMesh = new THREE.Mesh(bowGeo, goldMat);
+            bowMesh.position.set(-0.48, 0, 0);
+            bowMesh.castShadow = true;
+            keyGroup.add(bowMesh);
+
+            // Key Shaft
+            const shaftGeo = new THREE.CylinderGeometry(0.08, 0.08, 1.0, 12);
+            shaftGeo.rotateZ(Math.PI / 2);
+            const shaftMesh = new THREE.Mesh(shaftGeo, goldMat);
+            shaftMesh.position.set(0.22, 0, 0);
+            shaftMesh.castShadow = true;
+            keyGroup.add(shaftMesh);
+
+            // Key Teeth
+            const tooth1Geo = new THREE.BoxGeometry(0.14, 0.28, 0.1);
+            const tooth1 = new THREE.Mesh(tooth1Geo, goldMat);
+            tooth1.position.set(0.58, -0.16, 0);
+            tooth1.castShadow = true;
+            keyGroup.add(tooth1);
+
+            const tooth2Geo = new THREE.BoxGeometry(0.14, 0.2, 0.1);
+            const tooth2 = new THREE.Mesh(tooth2Geo, goldMat);
+            tooth2.position.set(0.34, -0.12, 0);
+            tooth2.castShadow = true;
+            keyGroup.add(tooth2);
+
+            // Generous invisible hitbox sphere so tapping/clicking the key feels responsive
+            const hitboxGeo = new THREE.SphereGeometry(1.05, 12, 12);
+            const hitboxMat = new THREE.MeshBasicMaterial({
+                transparent: true,
+                opacity: 0,
+                depthWrite: false
+            });
+            const hitboxMesh = new THREE.Mesh(hitboxGeo, hitboxMat);
+            keyGroup.add(hitboxMesh);
+
+            // Visible, balanced scale
+            const keyScale = 0.45;
+            keyGroup.scale.setScalar(keyScale);
+            scene.add(keyGroup);
+
+            // Physics Collider for the Key
+            currentKeyRadius = 0.52;
+            const safeRadial = Math.max(0.1, currentInnerRadius - currentKeyRadius - 0.35);
+            const spawnAngle = Math.random() * Math.PI * 2;
+            const spawnDist = Math.random() * safeRadial * 0.45;
+            const keySpawnY = Math.max(
+                -(boxSize / 2) + currentKeyRadius + 0.25,
+                -(boxSize * 0.28)
+            );
+
+            keyBody = new CANNON.Body({
+                mass: 1.5,
+                shape: new CANNON.Sphere(currentKeyRadius),
+                position: new CANNON.Vec3(
+                    Math.cos(spawnAngle) * spawnDist,
+                    keySpawnY,
+                    Math.sin(spawnAngle) * spawnDist
+                ),
+                linearDamping: 0.08,
+                angularDamping: 0.08
+            });
+            world.addBody(keyBody);
+        }
+
+        // ==========================================
+        // 5. INPUT HANDLERS (MOUSE & TOUCH)
+        // ==========================================
+        function onPointerDown(event) {
+            if (!isPlaying) return;
+
+            pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
+            pointer.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+
+            if (keyGroup) {
+                const intersects = raycaster.intersectObjects(keyGroup.children, true);
+                if (intersects.length > 0) {
+                    handleLevelUp();
+                    return;
+                }
+            }
+
+            isDragging = true;
+            previousMousePosition = { x: event.clientX, y: event.clientY };
+        }
+
+        function onPointerMove(event) {
+            // Smoothly shift pastel background hue based on horizontal pointer position
+            const mouseX = Math.max(0, Math.min(1, event.clientX / window.innerWidth));
+            scene.background.setHSL(mouseX, 0.52, 0.86);
+            scene.fog.color.copy(scene.background);
+
+            if (!isDragging || !isPlaying) return;
+
+            const deltaX = event.clientX - previousMousePosition.x;
+            const deltaY = event.clientY - previousMousePosition.y;
+
+            // Clamp per-event drag delta to avoid physics tunneling on sudden swipes
+            const clampedDX = Math.max(-60, Math.min(60, deltaX));
+            const clampedDY = Math.max(-60, Math.min(60, deltaY));
+
+            targetRotation.y += clampedDX * 0.01;
+            targetRotation.x += clampedDY * 0.01;
+
+            previousMousePosition = { x: event.clientX, y: event.clientY };
+        }
+
+        function onPointerUp() {
+            isDragging = false;
+        }
+
+        // ==========================================
+        // 6. LEVEL UP & GAME OVER
+        // ==========================================
+        function handleLevelUp() {
+            if (!isPlaying) return;
+            isPlaying = false;
+            isDragging = false;
+
+            playYoshiSound();
+
+            const transScreen = document.getElementById('transition-screen');
+            document.getElementById('transition-text').innerHTML =
+                `COOP ${level + 1}<br><span class="text-sm font-bold tracking-widest uppercase text-slate-500">Key found</span>`;
+            transScreen.classList.remove('hidden');
+
+            setTimeout(() => {
+                level++;
+                document.getElementById('level-text').innerText = level;
+                buildLevel();
+
+                timeLeft = MAX_TIME;
+                const timerText = document.getElementById('timer-text');
+                timerText.innerText = MAX_TIME.toFixed(1);
+                timerText.classList.remove('text-rose-500');
+
+                transScreen.classList.add('hidden');
+                isPlaying = true;
+            }, 1600);
+        }
+
+        function handleGameOver() {
+            if (!isPlaying) return;
+            isPlaying = false;
+            isDragging = false;
+            pendingMusicStart = false;
+
+            // Pause Background Music
+            if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
+                try {
+                    ytPlayer.pauseVideo();
+                } catch (err) {
+                    // Ignore YouTube pause errors
+                }
+            }
+
+            const transScreen = document.getElementById('transition-screen');
+            document.getElementById('transition-text').innerHTML =
+                `TIME'S UP<br><span class="text-sm font-bold tracking-widest uppercase text-rose-500">Run ended</span>`;
+            transScreen.classList.remove('hidden');
+
+            if (marioSynth) {
+                try {
+                    const now = Tone.now();
+                    marioSynth.triggerAttackRelease('C4', '8n', now);
+                    marioSynth.triggerAttackRelease('G3', '8n', now + 0.2);
+                    marioSynth.triggerAttackRelease('C3', '2n', now + 0.4);
+                } catch (err) {
+                    // Ignore audio scheduling errors
+                }
+            }
+
+            // Calculate rank based on levels completed
+            const completed = level - 1;
+            let rank = 'Hatchling';
+            if (completed >= 8) rank = 'Golden Goose';
+            else if (completed >= 5) rank = 'Coop Master';
+            else if (completed >= 3) rank = 'Egg Hunter';
+            else if (completed >= 1) rank = 'Chick';
+
+            setTimeout(() => {
+                document.getElementById('rank-value').innerText = `${rank} (Coop ${level})`;
+                document.getElementById('rank-display').classList.remove('hidden');
+
+                level = 1;
+                document.getElementById('level-text').innerText = level;
+                buildLevel();
+
+                transScreen.classList.add('hidden');
+                document.getElementById('hud').classList.add('hidden');
+                document.getElementById('start-screen').classList.remove('hidden');
+                document.getElementById('game-canvas').classList.add('blurred');
+            }, 2400);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // ==========================================
+        // 7. SAFETY CONTAINMENT & ANIMATION LOOP
+        // ==========================================
+        function keepBodyInsideCoop(body, radius) {
+            if (!boxBody || !body) return;
+            boxBody.quaternion.inverse(invBoxQuat);
+            invBoxQuat.vmult(body.position, localPos);
+
+            const maxY = (boxSize / 2) - radius - 0.05;
+            const maxR = Math.max(0.1, currentInnerRadius - radius - 0.05);
+            let clamped = false;
+
+            if (localPos.y > maxY) {
+                localPos.y = maxY;
+                clamped = true;
+            } else if (localPos.y < -maxY) {
+                localPos.y = -maxY;
+                clamped = true;
+            }
+
+            const radialDist = Math.hypot(localPos.x, localPos.z);
+            if (radialDist > maxR) {
+                const scale = maxR / radialDist;
+                localPos.x *= scale;
+                localPos.z *= scale;
+                clamped = true;
+            }
+
+            if (clamped) {
+                boxBody.quaternion.vmult(localPos, body.position);
+                body.velocity.scale(0.5, body.velocity);
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.05);
+
+            // Countdown Timer
+            if (isPlaying) {
+                timeLeft = Math.max(0, timeLeft - dt);
+                const timerText = document.getElementById('timer-text');
+                timerText.innerText = timeLeft.toFixed(1);
+                if (timeLeft <= 5.0) {
+                    timerText.classList.add('text-rose-500');
+                } else {
+                    timerText.classList.remove('text-rose-500');
+                }
+                if (timeLeft <= 0) {
+                    handleGameOver();
+                }
+            }
+
+            // Gentle idle rotation when not dragging
+            if (!isDragging) {
+                targetRotation.x += 0.18 * dt;
+                targetRotation.y += 0.28 * dt;
+            }
+
+            // Smoothly interpolate rotation
+            currentRotation.x += (targetRotation.x - currentRotation.x) * Math.min(1, 10 * dt);
+            currentRotation.y += (targetRotation.y - currentRotation.y) * Math.min(1, 10 * dt);
+
+            // Apply rotation to physics container & visual wireframe
+            if (boxBody) {
+                const qx = new CANNON.Quaternion();
+                qx.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), currentRotation.x);
+                const qy = new CANNON.Quaternion();
+                qy.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), currentRotation.y);
+                const qFinal = qy.mult(qx);
+
+                boxBody.quaternion.copy(qFinal);
+                if (boxVisual) {
+                    boxVisual.quaternion.copy(boxBody.quaternion);
+                }
+            }
+
+            // Step Physics Simulation
+            world.step(1 / 60, dt, 5);
+
+            // Sync Eggs & Guarantee Containment
+            if (instancedBalls && ballBodies.length > 0) {
+                const count = Math.min(ballCount, ballBodies.length);
+                for (let i = 0; i < count; i++) {
+                    const body = ballBodies[i];
+                    keepBodyInsideCoop(body, currentBallRadius);
+                    dummy.position.copy(body.position);
+                    dummy.quaternion.copy(body.quaternion);
+                    dummy.scale.copy(eggVisualScale);
+                    dummy.updateMatrix();
+                    instancedBalls.setMatrixAt(i, dummy.matrix);
+                }
+                instancedBalls.instanceMatrix.needsUpdate = true;
+            }
+
+            // Sync Golden Key & Guarantee Containment
+            if (keyGroup && keyBody) {
+                keepBodyInsideCoop(keyBody, currentKeyRadius);
+                keyGroup.position.copy(keyBody.position);
+                keyGroup.quaternion.copy(keyBody.quaternion);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Start after window loads
+        window.addEventListener('load', () => {
+            init();
+            animate();
+        });
+    </script>
+</body>
+</html>
