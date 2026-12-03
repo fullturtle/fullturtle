@@ -1,0 +1,2953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Making My Life Difficult Simulator</title>
+
+    <!-- Tailwind CSS for crisp, responsive UI overlays -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Three.js r128 for 3D WebGL rendering -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <!-- Tone.js for procedural game sound effects (no external audio URLs) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+
+    <!-- Google Font: Fredoka & Inter for playful yet clean typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* Base layout: full-viewport responsive canvas container */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Allow text selection inside player name input across mobile/Safari */
+        input, textarea {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        /* Allow vertical touch scrolling inside the leaderboard list */
+        #leaderboard-list {
+            touch-action: pan-y;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #f0f0f0;
+            font-family: 'Inter', sans-serif;
+            touch-action: none;
+        }
+
+        h1, h2, .game-font {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+
+        canvas.pointer-hover {
+            cursor: pointer;
+        }
+
+        canvas.dragging {
+            cursor: grabbing;
+        }
+
+        /* Tactile 3D game buttons */
+        .btn-game {
+            background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+            border: 2px solid #1d4ed8;
+            box-shadow: 0 4px 0 #1e40af, 0 8px 16px rgba(37, 99, 235, 0.25);
+            transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+        }
+
+        .btn-game:hover {
+            filter: brightness(1.06);
+        }
+
+        .btn-game:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #1e40af, 0 3px 6px rgba(37, 99, 235, 0.2);
+        }
+
+        .btn-green {
+            background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%);
+            border: 2px solid #15803d;
+            box-shadow: 0 4px 0 #166534, 0 8px 16px rgba(22, 163, 74, 0.25);
+            transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+        }
+
+        .btn-green:hover {
+            filter: brightness(1.06);
+        }
+
+        .btn-green:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #166534, 0 3px 6px rgba(22, 163, 74, 0.2);
+        }
+
+        .btn-amber {
+            background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+            border: 2px solid #b45309;
+            box-shadow: 0 4px 0 #92400e, 0 6px 12px rgba(217, 119, 6, 0.25);
+            transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+        }
+
+        .btn-amber:hover {
+            filter: brightness(1.06);
+        }
+
+        .btn-amber:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #92400e, 0 2px 5px rgba(217, 119, 6, 0.2);
+        }
+
+        /* Floating HUD glass card */
+        .hud-glass {
+            background: rgba(255, 255, 255, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+        }
+
+        /* Subtle pop animation for notifications & modals */
+        @keyframes popIn {
+            0% { transform: scale(0.85) translateY(8px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+
+        .animate-pop {
+            animation: popIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        @keyframes pulseUrgent {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.12); }
+        }
+
+        .timer-urgent {
+            color: #dc2626 !important;
+            animation: pulseUrgent 0.6s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body>
+    <!-- 3D WebGL Canvas Mount -->
+    <div id="canvas-container"></div>
+
+    <!-- Minimalistic Top HUD Bar -->
+    <div class="fixed top-4 left-4 right-4 z-20 pointer-events-none flex items-center justify-between gap-2">
+        <!-- Compact Status Pill: Level & Room | Phase | Timer | Found | Score -->
+        <div class="hud-glass rounded-full px-3.5 py-1.5 pointer-events-auto flex items-center gap-2 sm:gap-3 text-xs sm:text-sm font-bold text-slate-700">
+            <span id="level-badge" class="text-indigo-600 tracking-wide">L1 · Boys</span>
+            <span class="w-px h-3.5 bg-slate-300/80"></span>
+            <span id="phase-badge" class="text-amber-600">Ready</span>
+            <span class="w-px h-3.5 bg-slate-300/80"></span>
+            <span id="timer-display" class="tabular-nums text-slate-800">00:30</span>
+            <span class="w-px h-3.5 bg-slate-300/80"></span>
+            <span class="tabular-nums">
+                <span id="found-count" class="text-emerald-600">0</span><span class="text-slate-400">/</span><span id="total-count">8</span>
+            </span>
+            <span class="w-px h-3.5 bg-slate-300/80"></span>
+            <span class="tabular-nums text-amber-600" title="Total Run Score">
+                ⭐ <span id="score-display">0</span>
+            </span>
+        </div>
+
+        <!-- Minimal Icon Actions -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="hint-btn" class="hidden hud-glass hover:bg-amber-50 text-amber-600 w-9 h-9 rounded-full flex items-center justify-center text-sm cursor-pointer transition" title="Hint">
+                💡
+            </button>
+            <button id="leaderboard-btn" class="hud-glass hover:bg-amber-50 text-amber-600 w-9 h-9 rounded-full flex items-center justify-center text-sm cursor-pointer transition" title="Leaderboard">
+                🏆
+            </button>
+            <button id="sound-btn" class="hud-glass hover:bg-white text-slate-700 w-9 h-9 rounded-full flex items-center justify-center text-sm cursor-pointer transition" title="Toggle Sound">
+                🔊
+            </button>
+        </div>
+    </div>
+
+    <!-- Floating Minimal Toast -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex flex-col items-center gap-1.5"></div>
+
+    <!-- Start Modal -->
+    <div id="start-modal" class="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl max-w-xs w-full p-6 text-center border border-slate-100 animate-pop">
+            <div class="text-4xl mb-2">🚽</div>
+            <h1 class="game-font text-xl sm:text-2xl font-bold text-slate-800 mb-1.5 leading-tight">
+                Making My Life Difficult Simulator
+            </h1>
+            <p class="text-slate-500 text-xs mb-5 leading-relaxed">
+                Explore Boys, Girls, and Mixed restrooms! Wait for the walls &amp; roof to drop, find all trash bags fast, and unlock bonus stall hide-and-seek!
+            </p>
+            <button id="start-game-btn" class="btn-green text-white game-font text-base font-bold w-full py-3 rounded-2xl cursor-pointer mb-2">
+                Play
+            </button>
+            <button id="start-leaderboard-btn" class="w-full py-2 rounded-xl text-amber-600 hover:bg-amber-50 text-xs font-bold cursor-pointer transition flex items-center justify-center gap-1.5">
+                <span>🏆</span> Leaderboard
+            </button>
+        </div>
+    </div>
+
+    <!-- Victory Modal -->
+    <div id="victory-modal" class="hidden fixed inset-0 z-40 bg-slate-900/35 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl max-w-xs w-full p-6 text-center border border-emerald-100 animate-pop">
+            <div id="victory-emoji" class="text-4xl mb-2">🏆</div>
+            <h2 id="victory-title" class="game-font text-2xl font-bold text-slate-800 mb-0.5">
+                Level 1 Clear
+            </h2>
+            <p id="victory-subtitle" class="text-xs font-semibold text-emerald-600 mb-3">
+                Sparkling clean!
+            </p>
+
+            <!-- Round & Cumulative Score Summary -->
+            <div class="bg-slate-50 rounded-2xl p-3 mb-4 border border-slate-100">
+                <div class="flex items-center justify-between text-xs font-bold text-slate-500 mb-1.5">
+                    <span>⏱️ <span id="final-time" class="text-emerald-600">00:00</span> left</span>
+                    <span>💡 <span id="final-hints" class="text-blue-600">0</span> hints</span>
+                </div>
+                <div class="flex items-center justify-between text-xs font-bold text-slate-600 border-t border-slate-200/70 pt-1.5">
+                    <span>Round Bonus</span>
+                    <span id="victory-round-pts" class="text-emerald-600">+0</span>
+                </div>
+                <div class="flex items-center justify-between text-sm font-extrabold text-slate-800 mt-1">
+                    <span>Total Score</span>
+                    <span id="victory-total-pts" class="text-amber-600">0</span>
+                </div>
+                <div id="speed-bonus-badge" class="hidden mt-2 py-1 px-2.5 rounded-lg bg-amber-100/90 border border-amber-300 text-amber-800 text-[11px] font-extrabold">
+                    ⚡ Speed Clear! +5s added to next level!
+                </div>
+            </div>
+
+            <button id="play-again-btn" class="btn-green text-white game-font text-base font-bold w-full py-3 rounded-2xl cursor-pointer mb-2">
+                Next Level →
+            </button>
+            <button id="end-run-btn" class="text-amber-600 hover:text-amber-700 text-xs font-bold py-1.5 px-3 cursor-pointer">
+                🏆 End Run &amp; Leaderboard
+            </button>
+        </div>
+    </div>
+
+    <!-- Time's Up Modal -->
+    <div id="gameover-modal" class="hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl max-w-xs w-full p-6 text-center border border-rose-100 animate-pop">
+            <div class="text-4xl mb-2">⏰</div>
+            <h2 class="game-font text-2xl font-bold text-slate-800 mb-1">
+                Time's Up
+            </h2>
+            <p id="gameover-subtitle" class="text-slate-500 text-xs mb-2">
+                Out of time!
+            </p>
+            <div id="gameover-score" class="game-font text-xl font-bold text-rose-600 mb-1">0 / 8</div>
+            <div class="text-xs font-bold text-slate-600 mb-4">
+                Final Score: <span id="gameover-total-pts" class="text-amber-600 font-extrabold">0</span>
+            </div>
+            <button id="gameover-leaderboard-btn" class="btn-amber text-white game-font text-base font-bold w-full py-3 rounded-2xl cursor-pointer mb-2">
+                🏆 View Leaderboard
+            </button>
+            <button id="retry-level-btn" class="btn-game text-white game-font text-sm font-bold w-full py-2.5 rounded-2xl cursor-pointer">
+                Retry Level
+            </button>
+        </div>
+    </div>
+
+    <!-- End-of-Game Leaderboard Modal -->
+    <div id="leaderboard-modal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl max-w-sm w-full p-5 sm:p-6 text-center border border-amber-100 animate-pop">
+            <div class="flex items-center justify-center gap-2 mb-1">
+                <span class="text-2xl">🏆</span>
+                <h2 class="game-font text-2xl font-bold text-slate-800">Leaderboard</h2>
+            </div>
+            <p id="lb-subtitle" class="text-slate-500 text-xs mb-3">
+                Top Restroom Cleaners
+            </p>
+
+            <!-- Name Entry Form (Shown when a game run finishes with a score > 0) -->
+            <div id="lb-entry-box" class="hidden bg-amber-50/90 border border-amber-200 rounded-2xl p-3 mb-3 text-left">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Your Run</span>
+                    <span class="text-xs font-extrabold text-slate-800">
+                        ⭐ <span id="lb-final-score" class="text-amber-600">0</span> pts · <span id="lb-final-level" class="text-indigo-600">L1</span>
+                    </span>
+                </div>
+                <div class="flex gap-2">
+                    <input
+                        id="player-name-input"
+                        type="text"
+                        maxlength="14"
+                        placeholder="Enter your name..."
+                        class="flex-1 min-w-0 bg-white border border-amber-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                    <button id="save-score-btn" class="btn-green text-white game-font text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer shrink-0">
+                        Save
+                    </button>
+                </div>
+            </div>
+
+            <!-- Ranked Leaderboard List -->
+            <div id="leaderboard-list" class="max-h-56 overflow-y-auto space-y-1.5 mb-4 pr-0.5 text-left">
+                <!-- Populated dynamically via JS -->
+            </div>
+
+            <!-- Leaderboard Footer Actions -->
+            <div class="flex flex-col gap-2">
+                <button id="lb-play-again-btn" class="btn-green text-white game-font text-base font-bold w-full py-3 rounded-2xl cursor-pointer">
+                    Play New Run
+                </button>
+                <div class="flex items-center justify-center gap-4">
+                    <button id="lb-retry-btn" class="hidden text-blue-600 hover:text-blue-700 text-xs font-bold py-1 px-2 cursor-pointer">
+                        Retry Level
+                    </button>
+                    <button id="clear-lb-btn" class="text-slate-400 hover:text-rose-500 text-xs font-semibold py-1 px-2 cursor-pointer">
+                        Clear Scores
+                    </button>
+                    <button id="lb-close-btn" class="hidden text-slate-500 hover:text-slate-700 text-xs font-bold py-1 px-2 cursor-pointer">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =====================================================================
+         * MAKING MY LIFE DIFFICULT SIMULATOR
+         * Built on a Three.js Voxel Painter 1000x1000 (50-unit voxel) stage!
+         * Features:
+         * - Random Boys, Girls, or Mixed two-room restrooms each level
+         * - Boy NPC (Hirajōshi scale footsteps) & Girl NPC (Yo scale footsteps)
+         * - Suspenseful hiding timer before walls & roof collapse
+         * - Zelda treasure-chest fanfare on collecting trash bags
+         * - Escala Nordestina victory fanfare (C, D, E, F#, G, A, Bb, C)
+         * - Fast-clear Stall-Hide Mini-Game with covered toilet stalls,
+         *   collapsing walls/roof, and +2s timer reward!
+         * - +5s speed bonus & random mid-round kid sneak-ins
+         * - LocalStorage end-of-game Leaderboard
+         * =====================================================================
+         */
+
+        // --- Core Three.js Globals ---
+        let camera, scene, renderer, directionalLight;
+        let stageGroup;           // Parent group for the entire room (rotated by drag/keys)
+        let floorPlane;           // Raycast floor plane
+        let rollOverMesh;         // Voxel-painter inspired hover indicator
+        let raycaster, pointer;
+
+        // --- Game States ---
+        const GAME_STATE = {
+            MENU: 'MENU',
+            HIDING: 'HIDING',                           // Part 1: Walls & roof cover room while kid(s) hide trash
+            COLLAPSING: 'COLLAPSING',                   // Transition: Enclosing walls & roof crash down
+            SEARCH: 'SEARCH',                           // Part 2: Countdown to find & click tiny trash bags
+            MINIGAME_HIDING: 'MINIGAME_HIDING',         // Fast-clear bonus: Kid runs in & hides inside a covered stall
+            MINIGAME_COLLAPSING: 'MINIGAME_COLLAPSING', // Fast-clear bonus: Outer walls & roof collapse
+            MINIGAME_GUESS: 'MINIGAME_GUESS',           // Fast-clear bonus: Player picks which covered stall has the kid
+            VICTORY: 'VICTORY',
+            GAME_OVER: 'GAME_OVER'
+        };
+
+        // --- Room Theme Constants ---
+        const ROOM_THEMES = ['BOYS', 'GIRLS', 'MIXED'];
+
+        const ROUND_TIME_LIMIT = 30.0;
+        const SPEED_BONUS_THRESHOLD = 10.0;
+        const SPEED_BONUS_SECONDS = 5.0;
+        const FAST_MINIGAME_THRESHOLD = 14.0;
+        const MINIGAME_STALL_REWARD_SEC = 2.0;
+
+        let currentState = GAME_STATE.MENU;
+        let currentLevel = 1;
+        let currentRoomTheme = 'BOYS';
+        let recentThemes = [];
+        let stageSize = 1000;
+        let totalBags = 8;
+        let foundCount = 0;
+        let hintsUsed = 0;
+        let totalScore = 0;
+        let highestLevelReached = 1;
+        let pendingTimeBonus = 0;
+        let timeRemaining = ROUND_TIME_LIMIT;
+        let lastSecondTick = 30;
+        let soundEnabled = true;
+        let hidingSuspenseTimer = 0;
+
+        // --- Fast-Clear Stall Mini-Game State ---
+        let stageStalls = [];
+        let miniGameActor = null;
+        let miniGameGuessResolved = false;
+        let lastRoundSummary = null;
+
+        // --- Mid-Round Random Kid Sneak-In State ---
+        let sneakInScheduled = false;
+        let sneakInTriggerTime = 0;
+        let isSneakingIn = false;
+        let sneakActor = null;
+
+        // --- Leaderboard Storage & State ---
+        const LEADERBOARD_STORAGE_KEY = 'voxel_restroom_cleanup_leaderboard_v1';
+        const LAST_NAME_STORAGE_KEY = 'voxel_restroom_last_name_v1';
+        let scoreSubmittedForRun = false;
+        let lastSavedEntryId = null;
+
+        const DEFAULT_LEADERBOARD = [
+            { id: 'seed-1', name: 'JanitorPro', score: 4250, level: 5 },
+            { id: 'seed-2', name: 'SoapKing',   score: 3100, level: 4 },
+            { id: 'seed-3', name: 'MopMaster',  score: 2350, level: 3 },
+            { id: 'seed-4', name: 'TidyNinja',  score: 1600, level: 2 },
+            { id: 'seed-5', name: 'Rookie',     score: 950,  level: 1 }
+        ];
+
+        // --- Interactive Objects & Animation Lists ---
+        let activeNpcs = [];
+        let trashCanGroup = null;
+        let trashCanLid = null;
+        let trashCanBounce = 0;
+        let trashCanPos = new THREE.Vector3(345, 0, 365);
+
+        let hidingSpotsPool = [];
+        let collapsibleWalls = [];
+        let collapsibleRoofPanels = [];
+        let wallCollapseTimer = 0;
+
+        let trashBags = [];
+        let flyingBags = [];
+        let particles = [];
+        let hintRing = null;
+        let hintTimer = 0;
+
+        // --- Stage Movement / Camera Orbit Controls ---
+        const keysPressed = {
+            ArrowLeft: false,
+            ArrowRight: false,
+            ArrowUp: false,
+            ArrowDown: false
+        };
+
+        let targetStageRotY = 0;
+        let currentStageRotY = 0;
+        let targetCameraPitch = 0.62;
+        let currentCameraPitch = 0.62;
+        let cameraRadius = 1520;
+
+        let isDragging = false;
+        let dragDistance = 0;
+        let pointerDownPos = { x: 0, y: 0 };
+        let lastDragPos = { x: 0, y: 0 };
+        let lastFrameTime = 0;
+
+        // --- Musical Scales & Sound Effects (Tone.js) ---
+        let nesSquare, nesSquare2, nesTriangle, nesNoise, pluckSynth;
+        let audioInitialized = false;
+
+        // 1. 平調子 (Hirajōshi) koto pentatonic tuning (D, E, F, A, Bb) for the Boy character's footsteps
+        const HIRAJOSHI_SCALE = ['D3', 'E3', 'F3', 'A3', 'Bb3', 'D4', 'E4', 'F4', 'A4'];
+        const HIRAJOSHI_PATTERN = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 3, 2, 4, 6, 5, 3];
+        let hirajoshiStepIndex = 0;
+
+        // 2. Japanese Yo Scale (陽音階: D, E, G, A, C) for the Girl character's footsteps
+        const YO_SCALE = ['D4', 'E4', 'G4', 'A4', 'C5', 'D5', 'E5', 'G5', 'A5'];
+        const YO_PATTERN = [0, 1, 2, 3, 4, 3, 2, 1, 2, 4, 5, 4, 3, 2];
+        let yoStepIndex = 0;
+
+        function initAudio() {
+            if (audioInitialized) return;
+            try {
+                Tone.start();
+
+                nesSquare = new Tone.PolySynth(Tone.Synth, {
+                    maxPolyphony: 6,
+                    oscillator: { type: 'square' },
+                    envelope: { attack: 0.004, decay: 0.08, sustain: 0.25, release: 0.06 }
+                }).toDestination();
+                nesSquare.volume.value = -14;
+
+                nesSquare2 = new Tone.PolySynth(Tone.Synth, {
+                    maxPolyphony: 6,
+                    oscillator: { type: 'square' },
+                    envelope: { attack: 0.004, decay: 0.06, sustain: 0.15, release: 0.05 }
+                }).toDestination();
+                nesSquare2.volume.value = -16;
+
+                nesTriangle = new Tone.PolySynth(Tone.Synth, {
+                    maxPolyphony: 4,
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.005, decay: 0.14, sustain: 0.05, release: 0.08 }
+                }).toDestination();
+                nesTriangle.volume.value = -10;
+
+                pluckSynth = new Tone.PolySynth(Tone.Synth, {
+                    maxPolyphony: 6,
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.002, decay: 0.16, sustain: 0.02, release: 0.08 }
+                }).toDestination();
+                pluckSynth.volume.value = -8;
+
+                nesNoise = new Tone.NoiseSynth({
+                    noise: { type: 'white' },
+                    envelope: { attack: 0.005, decay: 0.28, sustain: 0, release: 0.12 }
+                }).toDestination();
+                nesNoise.volume.value = -14;
+
+                audioInitialized = true;
+            } catch (err) {
+                console.warn('Audio init skipped:', err);
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled || !audioInitialized) return;
+            try {
+                const now = Tone.now();
+
+                if (type === 'collect') {
+                    // Classic Legend of Zelda "Treasure Chest / Item Catch" Fanfare!
+                    nesSquare.triggerAttackRelease('F#5', '16n', now);
+                    nesSquare.triggerAttackRelease('G5',  '16n', now + 0.09);
+                    nesSquare.triggerAttackRelease('G#5', '16n', now + 0.18);
+                    nesSquare.triggerAttackRelease('A5',  '4n',  now + 0.27);
+                    nesSquare2.triggerAttackRelease('D5',  '4n', now + 0.27);
+                    nesSquare2.triggerAttackRelease('F#5', '4n', now + 0.27);
+                } else if (type === 'clank') {
+                    nesSquare2.triggerAttackRelease('A5', '32n', now);
+                    nesSquare2.triggerAttackRelease('Bb5', '32n', now + 0.045);
+                    nesSquare2.triggerAttackRelease('D6', '16n', now + 0.09);
+                } else if (type === 'drop') {
+                    nesSquare2.triggerAttackRelease('A4', '32n', now);
+                    nesSquare2.triggerAttackRelease('Bb4', '32n', now + 0.045);
+                } else if (type === 'step') {
+                    // 平調子 (Hirajōshi) koto-style melodic footstep (Boy)
+                    const scaleIdx = HIRAJOSHI_PATTERN[hirajoshiStepIndex % HIRAJOSHI_PATTERN.length];
+                    hirajoshiStepIndex++;
+                    const note = HIRAJOSHI_SCALE[scaleIdx];
+                    pluckSynth.triggerAttackRelease(note, '16n', now);
+                    nesSquare2.triggerAttackRelease(note, '64n', now);
+                } else if (type === 'yo_step') {
+                    // Japanese Yo Scale (陽音階: D, E, G, A, C) footsteps (Girl)
+                    const scaleIdx = YO_PATTERN[yoStepIndex % YO_PATTERN.length];
+                    yoStepIndex++;
+                    const note = YO_SCALE[scaleIdx];
+                    pluckSynth.triggerAttackRelease(note, '16n', now);
+                    nesSquare2.triggerAttackRelease(note, '64n', now);
+                } else if (type === 'yo_hide') {
+                    const yoArp = ['D5', 'E5', 'G5', 'A5', 'C6'];
+                    yoArp.forEach((n, idx) => {
+                        pluckSynth.triggerAttackRelease(n, '16n', now + idx * 0.055);
+                        nesSquare2.triggerAttackRelease(n, '32n', now + idx * 0.055);
+                    });
+                } else if (type === 'hint') {
+                    ['E5', 'G5', 'B5', 'E6'].forEach((n, idx) => {
+                        nesSquare2.triggerAttackRelease(n, '32n', now + idx * 0.045);
+                    });
+                } else if (type === 'crash') {
+                    nesNoise.triggerAttackRelease('8n', now);
+                    nesTriangle.triggerAttackRelease('G2', '16n', now);
+                    nesTriangle.triggerAttackRelease('D2', '16n', now + 0.07);
+                    nesTriangle.triggerAttackRelease('A1', '8n', now + 0.14);
+                } else if (type === 'tick') {
+                    nesSquare2.triggerAttackRelease('A5', '64n', now);
+                } else if (type === 'win') {
+                    // Victory Song using ESCALA NORDESTINA (C, D, E, F#, G, A, Bb, C)!
+                    const nordestinaMelody = [
+                        { note: 'C5',  time: 0.00, dur: '16n' },
+                        { note: 'E5',  time: 0.09, dur: '16n' },
+                        { note: 'F#5', time: 0.18, dur: '16n' },
+                        { note: 'G5',  time: 0.27, dur: '16n' },
+                        { note: 'A5',  time: 0.36, dur: '16n' },
+                        { note: 'Bb5', time: 0.45, dur: '16n' },
+                        { note: 'A5',  time: 0.54, dur: '16n' },
+                        { note: 'G5',  time: 0.63, dur: '16n' },
+                        { note: 'F#5', time: 0.72, dur: '16n' },
+                        { note: 'G5',  time: 0.81, dur: '16n' },
+                        { note: 'Bb5', time: 0.90, dur: '16n' },
+                        { note: 'C6',  time: 1.00, dur: '4n'  }
+                    ];
+                    nordestinaMelody.forEach(item => {
+                        nesSquare.triggerAttackRelease(item.note, item.dur, now + item.time);
+                    });
+
+                    nesTriangle.triggerAttackRelease('C3',  '8n', now + 0.00);
+                    nesTriangle.triggerAttackRelease('G3',  '8n', now + 0.27);
+                    nesTriangle.triggerAttackRelease('C3',  '8n', now + 0.54);
+                    nesTriangle.triggerAttackRelease('Bb2', '8n', now + 0.81);
+                    nesTriangle.triggerAttackRelease('C3',  '4n', now + 1.00);
+
+                    nesSquare2.triggerAttackRelease('E5',  '4n', now + 1.00);
+                    nesSquare2.triggerAttackRelease('F#5', '4n', now + 1.00);
+                    nesSquare2.triggerAttackRelease('G5',  '4n', now + 1.00);
+                } else if (type === 'lose') {
+                    const down = ['G5', 'E5', 'C5', 'A4', 'F4', 'D4'];
+                    down.forEach((n, idx) => {
+                        nesSquare.triggerAttackRelease(n, '16n', now + idx * 0.085);
+                    });
+                }
+            } catch (e) {
+                // Ignore rapid trigger timing errors
+            }
+        }
+
+        // --- Procedural Canvas Textures (No External URLs) ---
+        function createTileTexture(tilesRepeat = 10, colorA = '#e8eef5', colorB = '#dde6f0', grout = '#cbd5e1') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = colorA;
+            ctx.fillRect(0, 0, 128, 128);
+
+            ctx.fillStyle = colorB;
+            ctx.fillRect(0, 0, 64, 64);
+            ctx.fillRect(64, 64, 64, 64);
+
+            ctx.strokeStyle = grout;
+            ctx.lineWidth = 3;
+            ctx.strokeRect(0, 0, 64, 64);
+            ctx.strokeRect(64, 0, 64, 64);
+            ctx.strokeRect(0, 64, 64, 64);
+            ctx.strokeRect(64, 64, 64, 64);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(tilesRepeat, tilesRepeat);
+            return tex;
+        }
+
+        function createTrashCanSignTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#15803d';
+            ctx.fillRect(0, 0, 128, 128);
+            ctx.strokeStyle = '#86efac';
+            ctx.lineWidth = 8;
+            ctx.strokeRect(8, 8, 112, 112);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 26px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('TRASH', 64, 56);
+            ctx.font = 'bold 34px sans-serif';
+            ctx.fillText('♻️', 64, 98);
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function createRoomSignTexture(label, bgColor, borderColor) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 96;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, 256, 96);
+            ctx.strokeStyle = borderColor;
+            ctx.lineWidth = 8;
+            ctx.strokeRect(6, 6, 244, 84);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 38px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, 128, 50);
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // --- Pick Random Restroom Theme ('BOYS', 'GIRLS', or 'MIXED') ---
+        function pickRandomRoomTheme() {
+            let pool = [...ROOM_THEMES];
+            if (recentThemes.length >= 2 && recentThemes[recentThemes.length - 1] === recentThemes[recentThemes.length - 2]) {
+                pool = pool.filter(t => t !== recentThemes[recentThemes.length - 1]);
+            }
+            const chosen = pool[Math.floor(Math.random() * pool.length)];
+            recentThemes.push(chosen);
+            if (recentThemes.length > 6) recentThemes.shift();
+            return chosen;
+        }
+
+        // --- Shared Helper to Build Collapsible Outer Walls & 4-Quadrant Roof ---
+        function buildEnclosingWallsAndRoof(size, wallHeight = 300, trimHex = 0x93c5fd) {
+            const half = size / 2;
+            const wallThick = 36;
+
+            const addCollapsibleWall = (pivotX, pivotZ, axis, dir, buildFn) => {
+                const wallPivot = new THREE.Group();
+                wallPivot.position.set(pivotX, 0, pivotZ);
+                buildFn(wallPivot);
+                stageGroup.add(wallPivot);
+                collapsibleWalls.push({
+                    group: wallPivot,
+                    axis,
+                    dir,
+                    angle: 0,
+                    vel: 0,
+                    crashed: false
+                });
+            };
+
+            // North Wall (Back)
+            addCollapsibleWall(0, -half + 20, 'x', -1, (g) => {
+                makeBox(size, wallHeight, wallThick, 0xf8fafc, 0, wallHeight / 2, 0, g);
+                makeBox(size - 20, 110, wallThick + 6, trimHex, 0, 55, 2, g);
+            });
+
+            // South Wall (Front)
+            addCollapsibleWall(0, half - 20, 'x', 1, (g) => {
+                makeBox(size, wallHeight, wallThick, 0xf1f5f9, 0, wallHeight / 2, 0, g);
+                makeBox(size - 20, 110, wallThick + 6, trimHex, 0, 55, -2, g);
+                makeBox(size - 60, 26, wallThick + 10, 0xf59e0b, 0, 185, 0, g);
+            });
+
+            // East Wall (Right)
+            addCollapsibleWall(half - 20, 0, 'z', -1, (g) => {
+                makeBox(wallThick, wallHeight, size - 40, 0xf8fafc, 0, wallHeight / 2, 0, g);
+                makeBox(wallThick + 6, 110, size - 60, trimHex, -2, 55, 0, g);
+            });
+
+            // West Wall (Left) with Doorway Opening near South-West
+            const doorCenterZ = half - 210;
+            const doorWidth = 175;
+            const northSegLen = (doorCenterZ - doorWidth / 2) - (-half + 20);
+            const northSegCenter = (-half + 20) + northSegLen / 2;
+            const southSegLen = (half - 20) - (doorCenterZ + doorWidth / 2);
+            const southSegCenter = (doorCenterZ + doorWidth / 2) + southSegLen / 2;
+
+            addCollapsibleWall(-half + 20, 0, 'z', 1, (g) => {
+                if (northSegLen > 10) {
+                    makeBox(wallThick, wallHeight, northSegLen, 0xf8fafc, 0, wallHeight / 2, northSegCenter, g);
+                    makeBox(wallThick + 6, 110, northSegLen, trimHex, 2, 55, northSegCenter, g);
+                }
+                if (southSegLen > 10) {
+                    makeBox(wallThick, wallHeight, southSegLen, 0xf8fafc, 0, wallHeight / 2, southSegCenter, g);
+                    makeBox(wallThick + 6, 110, southSegLen, trimHex, 2, 55, southSegCenter, g);
+                }
+                makeBox(wallThick + 4, wallHeight - 200, doorWidth + 10, 0x92400e, 0, 200 + (wallHeight - 200) / 2, doorCenterZ, g);
+            });
+
+            // 4-Quadrant Collapsible Roof Panels
+            const quadSize = size / 2;
+            const roofQuads = [
+                { x: -quadSize / 2, z: -quadSize / 2, vx: -140, vz: -140, rx: -1.4, rz: 1.4 },
+                { x:  quadSize / 2, z: -quadSize / 2, vx:  140, vz: -140, rx: -1.4, rz: -1.4 },
+                { x: -quadSize / 2, z:  quadSize / 2, vx: -140, vz:  140, rx:  1.4, rz: 1.4 },
+                { x:  quadSize / 2, z:  quadSize / 2, vx:  140, vz:  140, rx:  1.4, rz: -1.4 }
+            ];
+            roofQuads.forEach((q, idx) => {
+                const roofPanel = new THREE.Group();
+                roofPanel.position.set(q.x, wallHeight + 12, q.z);
+                makeBox(quadSize + 4, 24, quadSize + 4, 0xe2e8f0, 0, 0, 0, roofPanel);
+                makeBox(quadSize - 24, 12, quadSize - 24, 0xcbd5e1, 0, 16, 0, roofPanel);
+                if (idx % 2 === 0) {
+                    makeBox(90, 28, 90, 0x94a3b8, 0, 28, 0, roofPanel);
+                    makeBox(70, 6, 70, 0x475569, 0, 44, 0, roofPanel);
+                } else {
+                    makeBox(110, 14, 70, 0x7dd3fc, 0, 22, 0, roofPanel);
+                }
+                stageGroup.add(roofPanel);
+                collapsibleRoofPanels.push({
+                    group: roofPanel,
+                    vel: new THREE.Vector3(q.vx, 220, q.vz),
+                    rotVel: new THREE.Vector3(q.rx, (idx % 2 ? 0.6 : -0.6), q.rz)
+                });
+            });
+
+            // Low permanent floor curb framing the stage after walls collapse
+            makeBox(size, 18, 22, 0x94a3b8, 0, 9, -half + 11);
+            makeBox(size, 18, 22, 0x94a3b8, 0, 9, half - 11);
+            makeBox(22, 18, size, 0x94a3b8, half - 11, 9, 0);
+            makeBox(22, 18, size, 0x94a3b8, -half + 11, 9, 0);
+        }
+
+        // --- Helper to Build a Complete Toilet Stall ---
+        function buildStallUnit(options) {
+            const {
+                index,
+                genderZone,
+                cx,
+                toiletZ,
+                stallWidth = 230,
+                dividerHex = 0x60a5fa,
+                doorHex = 0x3b82f6,
+                coverStallTop = false,
+                closeDoor = false,
+                openAngle = -0.6
+            } = options;
+
+            const halfW = stallWidth / 2;
+            const stallDepth = 255;
+
+            buildVoxelToilet(cx, toiletZ);
+
+            makeBox(18, 195, stallDepth, dividerHex, cx + halfW, 112, toiletZ + 62);
+            makeBox(14, 30, 14, 0x64748b, cx + halfW, 15, toiletZ + 180);
+            makeBox(18, 195, stallDepth, dividerHex, cx - halfW, 112, toiletZ + 62);
+            makeBox(14, 30, 14, 0x64748b, cx - halfW, 15, toiletZ + 180);
+            makeBox(stallWidth, 195, 14, dividerHex, cx, 112, toiletZ - 64);
+
+            const doorWidth = stallWidth - 20;
+            const doorGroup = new THREE.Group();
+            doorGroup.position.set(cx - halfW + 10, 0, toiletZ + 188);
+            doorGroup.rotation.y = closeDoor ? 0 : openAngle;
+            makeBox(doorWidth, 185, 14, doorHex, doorWidth / 2, 112, 0, doorGroup);
+            makeBox(18, 10, 20, 0xe2e8f0, doorWidth - 18, 108, 0, doorGroup);
+            stageGroup.add(doorGroup);
+
+            makeBox(22, 22, 26, 0xffffff, cx + halfW - 20, 82, toiletZ + 55);
+
+            let roofCover = null;
+            if (coverStallTop) {
+                roofCover = new THREE.Group();
+                roofCover.position.set(cx, 214, toiletZ + 62);
+                makeBox(stallWidth + 24, 18, stallDepth + 24, doorHex, 0, 0, 0, roofCover);
+                makeBox(stallWidth - 12, 10, stallDepth - 12, 0xf8fafc, 0, 12, 0, roofCover);
+                stageGroup.add(roofCover);
+            }
+
+            const hitbox = new THREE.Mesh(
+                new THREE.BoxGeometry(stallWidth + 10, 220, stallDepth + 16),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitbox.position.set(cx, 110, toiletZ + 62);
+            stageGroup.add(hitbox);
+
+            const stallRecord = {
+                index,
+                genderZone,
+                centerX: cx,
+                centerZ: toiletZ + 55,
+                doorGroup,
+                roofCover,
+                hitbox,
+                hovered: false,
+                opened: false
+            };
+            hitbox.userData.stallObj = stallRecord;
+            stageStalls.push(stallRecord);
+
+            hidingSpotsPool.push({
+                name: `Behind Toilet ${index + 1}`,
+                bagPos: new THREE.Vector3(cx - 56, 0, toiletZ - 18),
+                standPos: new THREE.Vector3(cx, 0, toiletZ + 105)
+            });
+            hidingSpotsPool.push({
+                name: `On Toilet ${index + 1} Tank`,
+                bagPos: new THREE.Vector3(cx, 108, toiletZ - 26),
+                standPos: new THREE.Vector3(cx, 0, toiletZ + 105)
+            });
+            hidingSpotsPool.push({
+                name: `Stall ${index + 1} Corner`,
+                bagPos: new THREE.Vector3(cx + 68, 0, toiletZ - 22),
+                standPos: new THREE.Vector3(cx, 0, toiletZ + 105)
+            });
+        }
+
+        // --- Build Restroom Stage for Any Theme ('BOYS', 'GIRLS', or 'MIXED') ---
+        function buildStageForTheme(theme, level = 1, coverStallsForMiniGame = false) {
+            if (stageGroup) {
+                scene.remove(stageGroup);
+            }
+
+            stageStalls = [];
+            hidingSpotsPool = [];
+            collapsibleWalls = [];
+            collapsibleRoofPanels = [];
+
+            if (theme === 'MIXED') {
+                buildMixedBoysAndGirlsStage(level, coverStallsForMiniGame);
+            } else {
+                buildSingleGenderStage(theme, level, coverStallsForMiniGame);
+            }
+        }
+
+        // --- Build Single-Gender Restroom ('BOYS' or 'GIRLS') ---
+        function buildSingleGenderStage(theme, level = 1, coverStallsForMiniGame = false) {
+            const isGirls = (theme === 'GIRLS');
+            stageSize = Math.min(2000, 1000 + (level - 1) * 180);
+            const half = stageSize / 2;
+            const gridDivisions = stageSize / 50;
+
+            cameraRadius = 1520 * (stageSize / 1000);
+            if (directionalLight) {
+                const d = stageSize * 0.78;
+                directionalLight.shadow.camera.left = -d;
+                directionalLight.shadow.camera.right = d;
+                directionalLight.shadow.camera.top = d;
+                directionalLight.shadow.camera.bottom = -d;
+                directionalLight.shadow.camera.updateProjectionMatrix();
+            }
+
+            stageGroup = new THREE.Group();
+            stageGroup.rotation.y = currentStageRotY;
+            scene.add(stageGroup);
+
+            const floorGeo = new THREE.BoxGeometry(stageSize, 20, stageSize);
+            const floorMat = new THREE.MeshLambertMaterial({
+                map: isGirls
+                    ? createTileTexture(gridDivisions / 2, '#fce7f3', '#fbcfe8', '#f9a8d4')
+                    : createTileTexture(gridDivisions / 2, '#e0f2fe', '#bae6fd', '#7dd3fc')
+            });
+            const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+            floorMesh.position.set(0, -10, 0);
+            floorMesh.receiveShadow = true;
+            stageGroup.add(floorMesh);
+
+            const gridHelper = new THREE.GridHelper(stageSize, gridDivisions, 0x94a3b8, 0xcbd5e1);
+            gridHelper.position.y = 0.8;
+            stageGroup.add(gridHelper);
+
+            const planeGeo = new THREE.PlaneGeometry(stageSize, stageSize);
+            planeGeo.rotateX(-Math.PI / 2);
+            floorPlane = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ visible: false }));
+            stageGroup.add(floorPlane);
+
+            const rollOverGeo = new THREE.BoxGeometry(50, 50, 50);
+            const rollOverMat = new THREE.MeshBasicMaterial({
+                color: isGirls ? 0xec4899 : 0x3b82f6,
+                opacity: 0.25,
+                transparent: true
+            });
+            rollOverMesh = new THREE.Mesh(rollOverGeo, rollOverMat);
+            rollOverMesh.visible = false;
+            stageGroup.add(rollOverMesh);
+
+            buildEnclosingWallsAndRoof(stageSize, 300, isGirls ? 0xf9a8d4 : 0x93c5fd);
+
+            const signGeo = new THREE.PlaneGeometry(190, 72);
+            const signMat = new THREE.MeshBasicMaterial({
+                map: isGirls
+                    ? createRoomSignTexture('👧 GIRLS', '#db2777', '#f9a8d4')
+                    : createRoomSignTexture('👦 BOYS', '#2563eb', '#93c5fd'),
+                side: THREE.DoubleSide
+            });
+            const signMesh = new THREE.Mesh(signGeo, signMat);
+            signMesh.position.set(0, 228, -half + 42);
+            stageGroup.add(signMesh);
+
+            const stallSpacing = 240;
+            const numStalls = Math.max(3, Math.floor((stageSize - 240) / stallSpacing));
+            const startStallX = -half + 190;
+            const toiletZ = -half + 105;
+
+            for (let i = 0; i < numStalls; i++) {
+                const cx = startStallX + i * stallSpacing;
+                if (cx + 120 > half - 140) break;
+
+                buildStallUnit({
+                    index: stageStalls.length,
+                    genderZone: isGirls ? 'girls' : 'boys',
+                    cx,
+                    toiletZ,
+                    stallWidth: 232,
+                    dividerHex: isGirls ? 0xf472b6 : 0x60a5fa,
+                    doorHex: isGirls ? 0xec4899 : 0x3b82f6,
+                    coverStallTop: coverStallsForMiniGame,
+                    closeDoor: coverStallsForMiniGame,
+                    openAngle: (i % 2 === 1) ? -0.9 : -0.45
+                });
+            }
+
+            const counterX = half - 95;
+            if (!isGirls) {
+                const urinalZs = [-170, -45];
+                urinalZs.forEach((uz, idx) => {
+                    buildVoxelUrinal(half - 44, uz);
+                    if (idx === 0) {
+                        makeBox(42, 95, 10, 0x93c5fd, half - 56, 82, uz + 62);
+                    }
+                    hidingSpotsPool.push({
+                        name: `Under Urinal ${idx + 1}`,
+                        bagPos: new THREE.Vector3(half - 68, 0, uz),
+                        standPos: new THREE.Vector3(half - 145, 0, uz)
+                    });
+                });
+
+                const sinkCenterZ = 140;
+                makeBox(110, 18, 250, 0xdbeafe, counterX, 95, sinkCenterZ);
+                makeBox(100, 16, 240, 0xbfdbfe, counterX, 78, sinkCenterZ);
+                makeBox(74, 10, 96, 0xffffff, counterX - 5, 106, sinkCenterZ - 55);
+                makeBox(54, 12, 74, 0x94a3b8, counterX - 5, 107, sinkCenterZ - 55);
+                makeBox(74, 10, 96, 0xffffff, counterX - 5, 106, sinkCenterZ + 55);
+                makeBox(54, 12, 74, 0x94a3b8, counterX - 5, 107, sinkCenterZ + 55);
+
+                hidingSpotsPool.push({
+                    name: 'Under Boys Sink 1',
+                    bagPos: new THREE.Vector3(counterX, 0, sinkCenterZ - 55),
+                    standPos: new THREE.Vector3(counterX - 115, 0, sinkCenterZ - 55)
+                });
+                hidingSpotsPool.push({
+                    name: 'Under Boys Sink 2',
+                    bagPos: new THREE.Vector3(counterX, 0, sinkCenterZ + 55),
+                    standPos: new THREE.Vector3(counterX - 115, 0, sinkCenterZ + 55)
+                });
+            } else {
+                const numSinks = Math.max(2, Math.floor((stageSize - 420) / 180));
+                const sinkSpacing = 175;
+                const counterLen = numSinks * sinkSpacing + 30;
+                const counterCenterZ = 40;
+
+                makeBox(110, 18, counterLen, 0xfce7f3, counterX, 95, counterCenterZ);
+                makeBox(100, 16, counterLen - 10, 0xfbcfe8, counterX, 78, counterCenterZ);
+                makeBox(18, 88, 18, 0x64748b, counterX - 42, 44, counterCenterZ - counterLen / 2 + 16);
+                makeBox(18, 88, 18, 0x64748b, counterX - 42, 44, counterCenterZ + counterLen / 2 - 16);
+
+                const firstSinkZ = counterCenterZ - ((numSinks - 1) * sinkSpacing) / 2;
+                for (let s = 0; s < numSinks; s++) {
+                    const sz = firstSinkZ + s * sinkSpacing;
+                    makeBox(74, 10, 96, 0xffffff, counterX - 5, 106, sz);
+                    makeBox(54, 12, 74, 0x94a3b8, counterX - 5, 107, sz);
+                    makeBox(12, 34, 12, 0xcbd5e1, counterX + 36, 122, sz);
+                    makeBox(28, 10, 10, 0xcbd5e1, counterX + 24, 134, sz);
+                    makeBox(18, 26, 18, 0xf472b6, counterX + 26, 116, sz + 52);
+
+                    hidingSpotsPool.push({
+                        name: `Under Vanity ${s + 1}`,
+                        bagPos: new THREE.Vector3(counterX, 0, sz),
+                        standPos: new THREE.Vector3(counterX - 115, 0, sz)
+                    });
+                }
+                hidingSpotsPool.push({
+                    name: 'On Vanity Counter',
+                    bagPos: new THREE.Vector3(counterX + 10, 104, counterCenterZ),
+                    standPos: new THREE.Vector3(counterX - 115, 0, counterCenterZ)
+                });
+            }
+
+            trashCanPos.set(half - 155, 0, half - 135);
+            buildTrashCan(trashCanPos.x, trashCanPos.z);
+            hidingSpotsPool.push({
+                name: 'Behind the Trash Can',
+                bagPos: new THREE.Vector3(trashCanPos.x + 68, 0, trashCanPos.z + 48),
+                standPos: new THREE.Vector3(trashCanPos.x - 95, 0, trashCanPos.z - 10),
+                priority: true
+            });
+
+            const plantPos = new THREE.Vector3(-half + 105, 0, half - 95);
+            buildPottedPlant(plantPos.x, plantPos.z);
+            hidingSpotsPool.push({
+                name: 'Beside Potted Plant',
+                bagPos: new THREE.Vector3(plantPos.x - 32, 0, plantPos.z + 36),
+                standPos: new THREE.Vector3(plantPos.x + 90, 0, plantPos.z - 20)
+            });
+
+            const signPos = new THREE.Vector3(-90, 0, 150);
+            buildWetFloorSign(signPos.x, signPos.z);
+            hidingSpotsPool.push({
+                name: 'Under Wet Floor Sign',
+                bagPos: new THREE.Vector3(signPos.x, 0, signPos.z),
+                standPos: new THREE.Vector3(signPos.x, 0, signPos.z + 80)
+            });
+
+            const bucketPos = new THREE.Vector3(-half + 105, 0, 30);
+            buildMopBucket(bucketPos.x, bucketPos.z);
+            hidingSpotsPool.push({
+                name: 'Behind Mop Bucket',
+                bagPos: new THREE.Vector3(bucketPos.x - 28, 0, bucketPos.z - 45),
+                standPos: new THREE.Vector3(bucketPos.x + 90, 0, bucketPos.z)
+            });
+
+            makeBox(70, 14, 110, 0xd97706, -half + 85, 90, -100);
+            makeBox(28, 30, 28, 0xffffff, -half + 85, 112, -125);
+            makeBox(28, 30, 28, 0xffffff, -half + 85, 112, -85);
+            makeBox(28, 30, 28, 0xffffff, -half + 85, 142, -105);
+            hidingSpotsPool.push({
+                name: 'Under Supply Shelf',
+                bagPos: new THREE.Vector3(-half + 85, 0, -100),
+                standPos: new THREE.Vector3(-half + 185, 0, -100)
+            });
+
+            if (level >= 2) {
+                const benchX = -120;
+                const benchZ = -20;
+                buildRestroomBench(benchX, benchZ);
+                hidingSpotsPool.push({
+                    name: 'Under Restroom Bench',
+                    bagPos: new THREE.Vector3(benchX, 0, benchZ),
+                    standPos: new THREE.Vector3(benchX, 0, benchZ + 95)
+                });
+
+                const extraPlant = new THREE.Vector3(120, 0, half - 110);
+                buildPottedPlant(extraPlant.x, extraPlant.z);
+                hidingSpotsPool.push({
+                    name: 'Behind South Plant',
+                    bagPos: new THREE.Vector3(extraPlant.x, 0, extraPlant.z + 44),
+                    standPos: new THREE.Vector3(extraPlant.x, 0, extraPlant.z - 85)
+                });
+
+                const hamperPos = new THREE.Vector3(counterX - 180, 0, -140);
+                buildTowelHamper(hamperPos.x, hamperPos.z);
+                hidingSpotsPool.push({
+                    name: 'Behind Towel Hamper',
+                    bagPos: new THREE.Vector3(hamperPos.x + 36, 0, hamperPos.z - 28),
+                    standPos: new THREE.Vector3(hamperPos.x - 85, 0, hamperPos.z)
+                });
+            }
+
+            if (level >= 3) {
+                const cartPos = new THREE.Vector3(80, 0, -150);
+                buildJanitorCart(cartPos.x, cartPos.z);
+                hidingSpotsPool.push({
+                    name: 'Under Janitor Cart',
+                    bagPos: new THREE.Vector3(cartPos.x, 0, cartPos.z + 42),
+                    standPos: new THREE.Vector3(cartPos.x, 0, cartPos.z + 115)
+                });
+
+                const lockerPos = new THREE.Vector3(-half + 90, 0, 175);
+                buildLockerBank(lockerPos.x, lockerPos.z);
+                hidingSpotsPool.push({
+                    name: 'Beside Lockers',
+                    bagPos: new THREE.Vector3(lockerPos.x + 12, 0, lockerPos.z + 92),
+                    standPos: new THREE.Vector3(lockerPos.x + 110, 0, lockerPos.z + 75)
+                });
+            }
+
+            const ringGeo = new THREE.RingGeometry(20, 32, 24);
+            ringGeo.rotateX(-Math.PI / 2);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: 0xf59e0b,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.9
+            });
+            hintRing = new THREE.Mesh(ringGeo, ringMat);
+            hintRing.visible = false;
+            stageGroup.add(hintRing);
+        }
+
+        // --- Build Mixed Two-Room Restroom (Left = BOYS Room, Right = GIRLS Room) ---
+        function buildMixedBoysAndGirlsStage(level = 1, coverStallsForMiniGame = false) {
+            stageSize = Math.min(2000, 1400 + Math.max(0, level - 2) * 150);
+            const half = stageSize / 2;
+            const gridDivisions = stageSize / 50;
+
+            cameraRadius = 1520 * (stageSize / 1000);
+            if (directionalLight) {
+                const d = stageSize * 0.78;
+                directionalLight.shadow.camera.left = -d;
+                directionalLight.shadow.camera.right = d;
+                directionalLight.shadow.camera.top = d;
+                directionalLight.shadow.camera.bottom = -d;
+                directionalLight.shadow.camera.updateProjectionMatrix();
+            }
+
+            stageGroup = new THREE.Group();
+            stageGroup.rotation.y = currentStageRotY;
+            scene.add(stageGroup);
+
+            const boysFloorGeo = new THREE.BoxGeometry(half, 20, stageSize);
+            const boysFloorMat = new THREE.MeshLambertMaterial({
+                map: createTileTexture(gridDivisions / 4, '#e0f2fe', '#bae6fd', '#7dd3fc')
+            });
+            const boysFloor = new THREE.Mesh(boysFloorGeo, boysFloorMat);
+            boysFloor.position.set(-half / 2, -10, 0);
+            boysFloor.receiveShadow = true;
+            stageGroup.add(boysFloor);
+
+            const girlsFloorGeo = new THREE.BoxGeometry(half, 20, stageSize);
+            const girlsFloorMat = new THREE.MeshLambertMaterial({
+                map: createTileTexture(gridDivisions / 4, '#fce7f3', '#fbcfe8', '#f9a8d4')
+            });
+            const girlsFloor = new THREE.Mesh(girlsFloorGeo, girlsFloorMat);
+            girlsFloor.position.set(half / 2, -10, 0);
+            girlsFloor.receiveShadow = true;
+            stageGroup.add(girlsFloor);
+
+            const gridHelper = new THREE.GridHelper(stageSize, gridDivisions, 0x94a3b8, 0xcbd5e1);
+            gridHelper.position.y = 0.8;
+            stageGroup.add(gridHelper);
+
+            const planeGeo = new THREE.PlaneGeometry(stageSize, stageSize);
+            planeGeo.rotateX(-Math.PI / 2);
+            floorPlane = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ visible: false }));
+            stageGroup.add(floorPlane);
+
+            const rollOverGeo = new THREE.BoxGeometry(50, 50, 50);
+            const rollOverMat = new THREE.MeshBasicMaterial({
+                color: 0x3b82f6,
+                opacity: 0.25,
+                transparent: true
+            });
+            rollOverMesh = new THREE.Mesh(rollOverGeo, rollOverMat);
+            rollOverMesh.visible = false;
+            stageGroup.add(rollOverMesh);
+
+            buildEnclosingWallsAndRoof(stageSize, 300, 0xc4b5fd);
+
+            const archZ = 180;
+            const archWidth = 220;
+            const northWallLen = (archZ - archWidth / 2) - (-half + 20);
+            const northWallCenterZ = (-half + 20) + northWallLen / 2;
+            const southWallLen = (half - 20) - (archZ + archWidth / 2);
+            const southWallCenterZ = (archZ + archWidth / 2) + southWallLen / 2;
+
+            makeBox(26, 210, northWallLen, 0xf8fafc, 0, 105, northWallCenterZ);
+            makeBox(26, 210, southWallLen, 0xf8fafc, 0, 105, southWallCenterZ);
+            makeBox(30, 44, archWidth + 20, 0x64748b, 0, 188, archZ);
+
+            const boysSignGeo = new THREE.PlaneGeometry(170, 64);
+            const boysSignMat = new THREE.MeshBasicMaterial({
+                map: createRoomSignTexture('👦 BOYS', '#2563eb', '#93c5fd'),
+                side: THREE.DoubleSide
+            });
+            const boysSignMesh = new THREE.Mesh(boysSignGeo, boysSignMat);
+            boysSignMesh.position.set(-220, 225, -half + 42);
+            stageGroup.add(boysSignMesh);
+
+            const girlsSignGeo = new THREE.PlaneGeometry(170, 64);
+            const girlsSignMat = new THREE.MeshBasicMaterial({
+                map: createRoomSignTexture('👧 GIRLS', '#db2777', '#f9a8d4'),
+                side: THREE.DoubleSide
+            });
+            const girlsSignMesh = new THREE.Mesh(girlsSignGeo, girlsSignMat);
+            girlsSignMesh.position.set(220, 225, -half + 42);
+            stageGroup.add(girlsSignMesh);
+
+            const toiletZ = -half + 105;
+            const boysStallXs = [-520, -280];
+            boysStallXs.forEach((cx, i) => {
+                buildStallUnit({
+                    index: stageStalls.length,
+                    genderZone: 'boys',
+                    cx,
+                    toiletZ,
+                    stallWidth: 222,
+                    dividerHex: 0x3b82f6,
+                    doorHex: 0x2563eb,
+                    coverStallTop: coverStallsForMiniGame,
+                    closeDoor: coverStallsForMiniGame,
+                    openAngle: i === 0 ? -0.55 : -0.85
+                });
+            });
+
+            const urinalZs = [-360, -220, -80];
+            urinalZs.forEach((uz, idx) => {
+                buildVoxelUrinal(-46, uz);
+                if (idx < 2) {
+                    makeBox(42, 95, 10, 0x93c5fd, -34, 82, uz + 70);
+                }
+                hidingSpotsPool.push({
+                    name: `Under Urinal ${idx + 1}`,
+                    bagPos: new THREE.Vector3(-42, 0, uz),
+                    standPos: new THREE.Vector3(-125, 0, uz)
+                });
+            });
+
+            const boysCounterX = -half + 90;
+            makeBox(105, 18, 280, 0xdbeafe, boysCounterX, 95, -80);
+            makeBox(70, 10, 90, 0xffffff, boysCounterX + 5, 106, -150);
+            makeBox(70, 10, 90, 0xffffff, boysCounterX + 5, 106, -10);
+            hidingSpotsPool.push({
+                name: 'Under Boys Sink',
+                bagPos: new THREE.Vector3(boysCounterX, 0, -80),
+                standPos: new THREE.Vector3(boysCounterX + 115, 0, -80)
+            });
+
+            buildWetFloorSign(-320, 220);
+            hidingSpotsPool.push({
+                name: 'Boys Wet Sign',
+                bagPos: new THREE.Vector3(-320, 0, 220),
+                standPos: new THREE.Vector3(-320, 0, 300)
+            });
+
+            const girlsStallXs = [150, 370, 580];
+            girlsStallXs.forEach((cx, i) => {
+                buildStallUnit({
+                    index: stageStalls.length,
+                    genderZone: 'girls',
+                    cx,
+                    toiletZ,
+                    stallWidth: 204,
+                    dividerHex: 0xf472b6,
+                    doorHex: 0xec4899,
+                    coverStallTop: coverStallsForMiniGame,
+                    closeDoor: coverStallsForMiniGame,
+                    openAngle: i % 2 === 0 ? -0.5 : -0.85
+                });
+            });
+
+            const girlsCounterX = half - 95;
+            makeBox(110, 18, 360, 0xfce7f3, girlsCounterX, 95, -40);
+            makeBox(74, 10, 96, 0xffffff, girlsCounterX - 5, 106, -140);
+            makeBox(74, 10, 96, 0xffffff, girlsCounterX - 5, 106, 60);
+            hidingSpotsPool.push({
+                name: 'Under Girls Vanity 1',
+                bagPos: new THREE.Vector3(girlsCounterX, 0, -140),
+                standPos: new THREE.Vector3(girlsCounterX - 115, 0, -140)
+            });
+            hidingSpotsPool.push({
+                name: 'Under Girls Vanity 2',
+                bagPos: new THREE.Vector3(girlsCounterX, 0, 60),
+                standPos: new THREE.Vector3(girlsCounterX - 115, 0, 60)
+            });
+
+            buildPottedPlant(120, -240);
+            hidingSpotsPool.push({
+                name: 'Behind Girls Plant',
+                bagPos: new THREE.Vector3(120, 0, -284),
+                standPos: new THREE.Vector3(210, 0, -240)
+            });
+
+            buildRestroomBench(320, 180);
+            hidingSpotsPool.push({
+                name: 'Under Girls Bench',
+                bagPos: new THREE.Vector3(320, 0, 180),
+                standPos: new THREE.Vector3(320, 0, 275)
+            });
+
+            trashCanPos.set(half - 155, 0, half - 135);
+            buildTrashCan(trashCanPos.x, trashCanPos.z);
+            hidingSpotsPool.push({
+                name: 'Behind the Trash Can',
+                bagPos: new THREE.Vector3(trashCanPos.x + 68, 0, trashCanPos.z + 48),
+                standPos: new THREE.Vector3(trashCanPos.x - 95, 0, trashCanPos.z - 10),
+                priority: true
+            });
+
+            const ringGeo = new THREE.RingGeometry(20, 32, 24);
+            ringGeo.rotateX(-Math.PI / 2);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: 0xf59e0b,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.9
+            });
+            hintRing = new THREE.Mesh(ringGeo, ringMat);
+            hintRing.visible = false;
+            stageGroup.add(hintRing);
+        }
+
+        // --- Helper to create shadow-casting voxel boxes ---
+        function makeBox(w, h, d, color, x, y, z, parent = stageGroup, extraMat = {}) {
+            const geo = new THREE.BoxGeometry(w, h, d);
+            const mat = new THREE.MeshLambertMaterial(Object.assign({ color }, extraMat));
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(x, y, z);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            parent.add(mesh);
+            return mesh;
+        }
+
+        function buildVoxelToilet(x, z) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+            makeBox(48, 36, 56, 0xffffff, 0, 18, 10, g);
+            makeBox(62, 26, 70, 0xf8fafc, 0, 44, 14, g);
+            makeBox(42, 4, 48, 0x38bdf8, 0, 56, 16, g);
+            makeBox(66, 8, 72, 0xe2e8f0, 0, 60, 14, g);
+            makeBox(66, 62, 30, 0xffffff, 0, 74, -26, g);
+            makeBox(72, 8, 34, 0xf1f5f9, 0, 106, -26, g);
+            makeBox(16, 6, 6, 0x94a3b8, -36, 92, -18, g);
+            stageGroup.add(g);
+        }
+
+        function buildVoxelUrinal(x, z) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+            makeBox(26, 66, 44, 0xffffff, 18, 74, 0, g);
+            makeBox(22, 44, 30, 0xe2e8f0, 8, 72, 0, g);
+            makeBox(16, 12, 36, 0xf8fafc, 10, 46, 0, g);
+            makeBox(10, 22, 10, 0x94a3b8, 18, 114, 0, g);
+            stageGroup.add(g);
+        }
+
+        function buildTrashCan(x, z) {
+            trashCanGroup = new THREE.Group();
+            trashCanGroup.position.set(x, 0, z);
+
+            makeBox(76, 88, 76, 0x16a34a, 0, 44, 0, trashCanGroup);
+            const labelGeo = new THREE.PlaneGeometry(54, 54);
+            const labelMat = new THREE.MeshBasicMaterial({ map: createTrashCanSignTexture() });
+            const labelFront = new THREE.Mesh(labelGeo, labelMat);
+            labelFront.position.set(0, 46, 39);
+            trashCanGroup.add(labelFront);
+
+            const labelLeft = new THREE.Mesh(labelGeo, labelMat);
+            labelLeft.rotation.y = -Math.PI / 2;
+            labelLeft.position.set(-39, 46, 0);
+            trashCanGroup.add(labelLeft);
+
+            makeBox(64, 6, 64, 0x1e293b, 0, 88, 0, trashCanGroup);
+
+            trashCanLid = new THREE.Group();
+            trashCanLid.position.set(0, 90, -38);
+            makeBox(84, 14, 84, 0x15803d, 0, 7, 38, trashCanLid);
+            makeBox(26, 10, 12, 0x86efac, 0, 18, 38, trashCanLid);
+            trashCanGroup.add(trashCanLid);
+
+            stageGroup.add(trashCanGroup);
+        }
+
+        function buildPottedPlant(x, z) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+            makeBox(56, 48, 56, 0xc2410c, 0, 24, 0, g);
+            makeBox(64, 10, 64, 0xea580c, 0, 50, 0, g);
+            makeBox(48, 6, 48, 0x451a03, 0, 54, 0, g);
+            makeBox(16, 40, 16, 0x15803d, 0, 74, 0, g);
+            makeBox(58, 44, 58, 0x22c55e, 0, 104, 0, g);
+            makeBox(38, 34, 38, 0x4ade80, 0, 136, 0, g);
+            stageGroup.add(g);
+        }
+
+        function buildWetFloorSign(x, z) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+            const panel1 = makeBox(46, 72, 6, 0xfacc15, 0, 34, -14, g);
+            panel1.rotation.x = 0.25;
+            const panel2 = makeBox(46, 72, 6, 0xeab308, 0, 34, 14, g);
+            panel2.rotation.x = -0.25;
+            makeBox(16, 16, 8, 0x1e293b, 0, 38, 16, g);
+            stageGroup.add(g);
+        }
+
+        function buildMopBucket(x, z) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+            makeBox(54, 46, 54, 0xf59e0b, 0, 23, 0, g);
+            makeBox(44, 4, 44, 0x38bdf8, 0, 42, 0, g);
+            const mop = makeBox(10, 130, 10, 0xd97706, 10, 74, 8, g);
+            mop.rotation.z = -0.22;
+            stageGroup.add(g);
+        }
+
+        function buildRestroomBench(x, z) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+            makeBox(150, 16, 62, 0xd97706, 0, 46, 0, g);
+            makeBox(16, 46, 52, 0x475569, -58, 23, 0, g);
+            makeBox(16, 46, 52, 0x475569, 58, 23, 0, g);
+            stageGroup.add(g);
+        }
+
+        function buildTowelHamper(x, z) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+            makeBox(62, 74, 54, 0x3b82f6, 0, 37, 0, g);
+            makeBox(68, 10, 60, 0x2563eb, 0, 76, 0, g);
+            makeBox(42, 14, 34, 0xffffff, -4, 84, 0, g);
+            makeBox(36, 12, 30, 0xf1f5f9, 6, 94, -2, g);
+            stageGroup.add(g);
+        }
+
+        function buildJanitorCart(x, z) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+            makeBox(14, 14, 14, 0x1e293b, -38, 7, -22, g);
+            makeBox(14, 14, 14, 0x1e293b,  38, 7, -22, g);
+            makeBox(14, 14, 14, 0x1e293b, -38, 7,  22, g);
+            makeBox(14, 14, 14, 0x1e293b,  38, 7,  22, g);
+            makeBox(96, 10, 56, 0x0284c7, 0, 20, 0, g);
+            makeBox(96, 10, 56, 0x0ea5e9, 0, 62, 0, g);
+            makeBox(8, 66, 8, 0x475569, -42, 46, -22, g);
+            makeBox(8, 66, 8, 0x475569,  42, 46, -22, g);
+            makeBox(8, 66, 8, 0x475569, -42, 46,  22, g);
+            makeBox(8, 66, 8, 0x475569,  42, 46,  22, g);
+            makeBox(14, 24, 14, 0x22c55e, -18, 79, 0, g);
+            makeBox(14, 28, 14, 0xfacc15,  14, 81, -4, g);
+            stageGroup.add(g);
+        }
+
+        function buildLockerBank(x, z) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+            makeBox(56, 168, 140, 0x14b8a6, 0, 84, 0, g);
+            makeBox(4, 152, 4, 0x0f766e, 29, 84, -22, g);
+            makeBox(4, 152, 4, 0x0f766e, 29, 84,  24, g);
+            makeBox(4, 14, 28, 0x0f766e, 29, 138, -46, g);
+            makeBox(4, 14, 28, 0x0f766e, 29, 138,   0, g);
+            makeBox(4, 14, 28, 0x0f766e, 29, 138,  46, g);
+            stageGroup.add(g);
+        }
+
+        // --- Build Voxel NPC Kid ('boy' or 'girl') ---
+        function buildNpcKid(gender = 'boy') {
+            const kid = new THREE.Group();
+            const isGirl = (gender === 'girl');
+
+            const leftLeg = new THREE.Group();
+            leftLeg.position.set(-11, 34, 0);
+            makeBox(15, 34, 17, isGirl ? 0x6d28d9 : 0x1e3a8a, 0, -17, 0, leftLeg);
+            makeBox(18, 10, 24, isGirl ? 0xec4899 : 0xef4444, 0, -32, 4, leftLeg);
+            kid.add(leftLeg);
+
+            const rightLeg = new THREE.Group();
+            rightLeg.position.set(11, 34, 0);
+            makeBox(15, 34, 17, isGirl ? 0x6d28d9 : 0x1e3a8a, 0, -17, 0, rightLeg);
+            makeBox(18, 10, 24, isGirl ? 0xec4899 : 0xef4444, 0, -32, 4, rightLeg);
+            kid.add(rightLeg);
+
+            if (isGirl) {
+                makeBox(38, 34, 24, 0xf472b6, 0, 60, 0, kid);
+                makeBox(42, 16, 28, 0xdb2777, 0, 38, 0, kid);
+                makeBox(30, 32, 16, 0xfef08a, 0, 60, -18, kid);
+            } else {
+                makeBox(40, 42, 24, 0xf97316, 0, 56, 0, kid);
+                makeBox(42, 10, 26, 0xffffff, 0, 56, 0, kid);
+                makeBox(30, 32, 16, 0x334155, 0, 58, -18, kid);
+            }
+
+            const leftArm = new THREE.Group();
+            leftArm.position.set(-26, 70, 0);
+            makeBox(12, 34, 14, 0xfdba74, 0, -14, 0, leftArm);
+            kid.add(leftArm);
+
+            const rightArm = new THREE.Group();
+            rightArm.position.set(26, 70, 0);
+            makeBox(12, 34, 14, 0xfdba74, 0, -14, 0, rightArm);
+            kid.add(rightArm);
+
+            makeBox(38, 38, 38, 0xfed7aa, 0, 96, 0, kid);
+            makeBox(6, 6, 4, 0x1e293b, -9, 98, 19, kid);
+            makeBox(6, 6, 4, 0x1e293b, 9, 98, 19, kid);
+            makeBox(14, 4, 4, 0x9a3412, 0, 86, 19, kid);
+
+            if (isGirl) {
+                makeBox(6, 4, 3, 0xfb7185, -13, 91, 19, kid);
+                makeBox(6, 4, 3, 0xfb7185, 13, 91, 19, kid);
+                makeBox(42, 16, 42, 0x451a03, 0, 114, -2, kid);
+                makeBox(42, 24, 12, 0x451a03, 0, 100, -16, kid);
+                makeBox(12, 28, 12, 0x451a03, -24, 98, -4, kid);
+                makeBox(12, 28, 12, 0x451a03, 24, 98, -4, kid);
+                makeBox(16, 8, 8, 0xec4899, 0, 124, 4, kid);
+            } else {
+                makeBox(42, 14, 42, 0xef4444, 0, 117, 0, kid);
+                makeBox(30, 6, 18, 0xdc2626, 0, 113, -24, kid);
+            }
+
+            kid.userData = { leftLeg, rightLeg, leftArm, rightArm, gender };
+            kid.visible = false;
+            stageGroup.add(kid);
+            return kid;
+        }
+
+        // --- Create a Tiny Voxel Trash Bag ---
+        function createTrashBag(pos) {
+            const group = new THREE.Group();
+            group.position.copy(pos);
+
+            const bagMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+            const bagMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(10.5, 0), bagMat);
+            bagMesh.scale.set(1.05, 0.9, 1.05);
+            bagMesh.position.y = 8.5;
+            bagMesh.castShadow = true;
+            bagMesh.receiveShadow = true;
+            group.add(bagMesh);
+
+            const tieMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(4, 5.2, 3.5, 8),
+                new THREE.MeshLambertMaterial({ color: 0xef4444 })
+            );
+            tieMesh.position.y = 17;
+            group.add(tieMesh);
+
+            const topMesh = new THREE.Mesh(
+                new THREE.ConeGeometry(6, 7.5, 6),
+                new THREE.MeshLambertMaterial({ color: 0x334155 })
+            );
+            topMesh.rotation.x = Math.PI;
+            topMesh.position.y = 20.5;
+            group.add(topMesh);
+
+            const hitbox = new THREE.Mesh(
+                new THREE.SphereGeometry(22, 10, 10),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitbox.position.y = 12;
+            group.add(hitbox);
+
+            stageGroup.add(group);
+
+            const bagObj = {
+                group,
+                hitbox,
+                bagMesh,
+                found: false,
+                baseY: pos.y,
+                popScale: 0.01
+            };
+            hitbox.userData.bagObj = bagObj;
+            return bagObj;
+        }
+
+        // --- Particle Effects (Dust Puffs & Victory Confetti) ---
+        function spawnBurst(pos, color, count = 8, isConfetti = false) {
+            for (let i = 0; i < count; i++) {
+                const size = isConfetti ? 12 : 8;
+                const geo = new THREE.BoxGeometry(size, size, size);
+                const mat = new THREE.MeshBasicMaterial({
+                    color: isConfetti
+                        ? [0xef4444, 0xf59e0b, 0x22c55e, 0x3b82f6, 0xa855f7][i % 5]
+                        : color,
+                    transparent: true,
+                    opacity: 1
+                });
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.copy(pos);
+                stageGroup.add(mesh);
+
+                const vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * (isConfetti ? 280 : 120),
+                    Math.random() * (isConfetti ? 320 : 110) + 40,
+                    (Math.random() - 0.5) * (isConfetti ? 280 : 120)
+                );
+
+                particles.push({
+                    mesh,
+                    vel,
+                    life: isConfetti ? 2.4 : 0.6,
+                    maxLife: isConfetti ? 2.4 : 0.6,
+                    gravity: isConfetti ? 220 : 180
+                });
+            }
+        }
+
+        // --- UI Helper Functions ---
+        function showToast(message, bgClass = 'bg-slate-800') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            el.className = `${bgClass} text-white text-xs sm:text-sm font-bold px-4 py-2 rounded-full shadow-lg animate-pop`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(-8px)';
+                setTimeout(() => el.remove(), 320);
+            }, 2000);
+        }
+
+        function updateHUD() {
+            document.getElementById('found-count').textContent = foundCount;
+            document.getElementById('total-count').textContent = totalBags;
+            document.getElementById('score-display').textContent = totalScore.toLocaleString();
+
+            const themeLabel = currentRoomTheme === 'BOYS'
+                ? 'Boys'
+                : currentRoomTheme === 'GIRLS'
+                    ? 'Girls'
+                    : 'Mixed';
+
+            const lvlBadge = document.getElementById('level-badge');
+            lvlBadge.textContent = `L${currentLevel} · ${themeLabel}`;
+            lvlBadge.className = currentRoomTheme === 'GIRLS'
+                ? 'text-pink-600 tracking-wide'
+                : currentRoomTheme === 'MIXED'
+                    ? 'text-purple-600 tracking-wide'
+                    : 'text-indigo-600 tracking-wide';
+
+            const badge = document.getElementById('phase-badge');
+            const hintBtn = document.getElementById('hint-btn');
+            const timerEl = document.getElementById('timer-display');
+
+            if (currentState !== GAME_STATE.SEARCH || timeRemaining > 10) {
+                timerEl.classList.remove('timer-urgent');
+            }
+
+            if (currentState === GAME_STATE.HIDING || currentState === GAME_STATE.MINIGAME_HIDING) {
+                badge.textContent = 'Hiding...';
+                badge.className = 'text-amber-600';
+                hintBtn.classList.add('hidden');
+            } else if (currentState === GAME_STATE.COLLAPSING || currentState === GAME_STATE.MINIGAME_COLLAPSING) {
+                badge.textContent = 'Opening!';
+                badge.className = 'text-orange-600';
+                hintBtn.classList.add('hidden');
+            } else if (currentState === GAME_STATE.SEARCH) {
+                badge.textContent = 'Find!';
+                badge.className = 'text-emerald-600';
+                hintBtn.classList.remove('hidden');
+            } else if (currentState === GAME_STATE.MINIGAME_GUESS) {
+                badge.textContent = 'Pick Stall!';
+                badge.className = 'text-amber-600';
+                hintBtn.classList.add('hidden');
+            } else if (currentState === GAME_STATE.VICTORY) {
+                badge.textContent = 'Clear';
+                badge.className = 'text-blue-600';
+                hintBtn.classList.add('hidden');
+            } else if (currentState === GAME_STATE.GAME_OVER) {
+                badge.textContent = 'Time Up';
+                badge.className = 'text-rose-600';
+                hintBtn.classList.add('hidden');
+            }
+        }
+
+        function formatTime(sec) {
+            const clamped = Math.max(0, Math.ceil(sec));
+            const m = Math.floor(clamped / 60).toString().padStart(2, '0');
+            const s = (clamped % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        // --- Leaderboard Functions (LocalStorage Persistence) ---
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function loadLeaderboard() {
+            try {
+                const raw = localStorage.getItem(LEADERBOARD_STORAGE_KEY);
+                if (!raw) {
+                    localStorage.setItem(LEADERBOARD_STORAGE_KEY, JSON.stringify(DEFAULT_LEADERBOARD));
+                    return [...DEFAULT_LEADERBOARD];
+                }
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) return parsed;
+            } catch (e) {
+                console.warn('Could not read leaderboard storage:', e);
+            }
+            return [...DEFAULT_LEADERBOARD];
+        }
+
+        function saveLeaderboard(entries) {
+            try {
+                localStorage.setItem(LEADERBOARD_STORAGE_KEY, JSON.stringify(entries));
+            } catch (e) {
+                console.warn('Could not save leaderboard storage:', e);
+            }
+        }
+
+        function renderLeaderboard() {
+            const listEl = document.getElementById('leaderboard-list');
+            const entries = loadLeaderboard()
+                .sort((a, b) => b.score - a.score || b.level - a.level)
+                .slice(0, 10);
+
+            if (entries.length === 0) {
+                listEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-6">No scores yet. Play a round!</div>`;
+                return;
+            }
+
+            const medals = ['🥇', '🥈', '🥉'];
+            listEl.innerHTML = entries.map((entry, idx) => {
+                const isCurrent = lastSavedEntryId && entry.id === lastSavedEntryId;
+                const rankBadge = idx < 3
+                    ? `<span class="text-base leading-none">${medals[idx]}</span>`
+                    : `<span class="w-5 text-center text-xs font-extrabold text-slate-400">#${idx + 1}</span>`;
+
+                return `
+                    <div ${isCurrent ? 'data-current-entry="true"' : ''} class="flex items-center justify-between px-3 py-2 rounded-xl border ${isCurrent ? 'bg-amber-100/90 border-amber-300 shadow-xs' : 'bg-slate-50/90 border-slate-100'}">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            ${rankBadge}
+                            <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(entry.name)}</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-100 text-indigo-700 shrink-0">L${entry.level}</span>
+                        </div>
+                        <span class="text-xs font-extrabold tabular-nums text-amber-600 shrink-0">⭐ ${Number(entry.score).toLocaleString()}</span>
+                    </div>
+                `;
+            }).join('');
+
+            const highlightedEl = listEl.querySelector('[data-current-entry="true"]');
+            if (highlightedEl) {
+                highlightedEl.scrollIntoView({ block: 'nearest' });
+            }
+        }
+
+        function openLeaderboardModal(isGameEnd = false) {
+            document.getElementById('start-modal').classList.add('hidden');
+            document.getElementById('victory-modal').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.add('hidden');
+
+            const entryBox = document.getElementById('lb-entry-box');
+            const retryBtn = document.getElementById('lb-retry-btn');
+            const closeBtn = document.getElementById('lb-close-btn');
+            const subtitle = document.getElementById('lb-subtitle');
+
+            if (isGameEnd && totalScore > 0 && !scoreSubmittedForRun) {
+                entryBox.classList.remove('hidden');
+                document.getElementById('lb-final-score').textContent = totalScore.toLocaleString();
+                document.getElementById('lb-final-level').textContent = `L${highestLevelReached}`;
+                const savedName = localStorage.getItem(LAST_NAME_STORAGE_KEY) || '';
+                const inputEl = document.getElementById('player-name-input');
+                inputEl.value = savedName;
+                subtitle.textContent = 'Save your score to the leaderboard!';
+                setTimeout(() => inputEl.focus(), 120);
+            } else {
+                entryBox.classList.add('hidden');
+                subtitle.textContent = isGameEnd ? 'Run Complete — Top Cleaners' : 'Top Restroom Cleaners';
+            }
+
+            if (currentState === GAME_STATE.GAME_OVER) {
+                retryBtn.classList.remove('hidden');
+            } else {
+                retryBtn.classList.add('hidden');
+            }
+
+            if (!isGameEnd) {
+                closeBtn.classList.remove('hidden');
+            } else {
+                closeBtn.classList.add('hidden');
+            }
+
+            renderLeaderboard();
+            document.getElementById('leaderboard-modal').classList.remove('hidden');
+        }
+
+        function saveCurrentScoreToLeaderboard() {
+            if (scoreSubmittedForRun || totalScore <= 0) return;
+
+            const inputEl = document.getElementById('player-name-input');
+            const cleanName = (inputEl.value || '').trim().slice(0, 14) || 'Cleaner';
+            localStorage.setItem(LAST_NAME_STORAGE_KEY, cleanName);
+
+            const entryId = `run-${Date.now()}`;
+            const entries = loadLeaderboard();
+            entries.push({
+                id: entryId,
+                name: cleanName,
+                score: totalScore,
+                level: highestLevelReached
+            });
+            entries.sort((a, b) => b.score - a.score || b.level - a.level);
+            saveLeaderboard(entries.slice(0, 10));
+
+            scoreSubmittedForRun = true;
+            lastSavedEntryId = entryId;
+            document.getElementById('lb-entry-box').classList.add('hidden');
+            document.getElementById('lb-subtitle').textContent = 'Score saved!';
+            playSound('win');
+            renderLeaderboard();
+        }
+
+        // --- Helper to Build Waypoints for NPC Kid ---
+        function buildNpcWaypointsForSpots(spotsList, startOffsetZ = 0) {
+            const half = stageSize / 2;
+            const doorZ = half - 210 + startOffsetZ;
+            const archZ = 180;
+            const waypoints = [
+                { pos: new THREE.Vector3(-half - 80 - Math.abs(startOffsetZ), 0, doorZ), action: 'walk' },
+                { pos: new THREE.Vector3(-half + 160, 0, doorZ), action: 'walk' }
+            ];
+
+            let currentlyInGirlsRoom = false;
+
+            spotsList.forEach(spot => {
+                if (currentRoomTheme === 'MIXED') {
+                    const targetInGirlsRoom = spot.standPos.x > 0;
+                    if (targetInGirlsRoom !== currentlyInGirlsRoom) {
+                        waypoints.push({ pos: new THREE.Vector3(currentlyInGirlsRoom ? 130 : -130, 0, archZ), action: 'walk' });
+                        waypoints.push({ pos: new THREE.Vector3(targetInGirlsRoom ? 130 : -130, 0, archZ), action: 'walk' });
+                        currentlyInGirlsRoom = targetInGirlsRoom;
+                    }
+                }
+
+                waypoints.push({
+                    pos: new THREE.Vector3(spot.standPos.x, 0, Math.max(spot.standPos.z, -half + 360)),
+                    action: 'walk'
+                });
+                waypoints.push({ pos: spot.standPos.clone(), action: 'hide', spot });
+
+                if (spot.standPos.z < -half + 310) {
+                    waypoints.push({
+                        pos: new THREE.Vector3(spot.standPos.x, 0, -half + 380),
+                        action: 'walk'
+                    });
+                }
+            });
+
+            if (currentRoomTheme === 'MIXED' && currentlyInGirlsRoom) {
+                waypoints.push({ pos: new THREE.Vector3(130, 0, archZ), action: 'walk' });
+                waypoints.push({ pos: new THREE.Vector3(-130, 0, archZ), action: 'walk' });
+            }
+
+            waypoints.push({ pos: new THREE.Vector3(-half + 160, 0, doorZ), action: 'walk' });
+            waypoints.push({ pos: new THREE.Vector3(-half - 130, 0, doorZ), action: 'exit' });
+            return waypoints;
+        }
+
+        // --- Start / Reset Game Round (Random Boys, Girls, or Mixed Restroom!) ---
+        function startNewGame(levelToStart = currentLevel, preserveRunScore = false, forcedTheme = null) {
+            initAudio();
+            currentLevel = levelToStart;
+
+            if (!preserveRunScore) {
+                totalScore = 0;
+                highestLevelReached = currentLevel;
+                scoreSubmittedForRun = false;
+                lastSavedEntryId = null;
+                pendingTimeBonus = 0;
+            } else {
+                highestLevelReached = Math.max(highestLevelReached, currentLevel);
+            }
+
+            currentRoomTheme = forcedTheme || pickRandomRoomTheme();
+
+            document.getElementById('start-modal').classList.add('hidden');
+            document.getElementById('victory-modal').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('leaderboard-modal').classList.add('hidden');
+
+            buildStageForTheme(currentRoomTheme, currentLevel, false);
+
+            trashBags = [];
+            flyingBags = [];
+            particles = [];
+            activeNpcs = [];
+            miniGameActor = null;
+            sneakActor = null;
+            isSneakingIn = false;
+            hidingSuspenseTimer = 0;
+            hintRing.visible = false;
+
+            totalBags = Math.min(hidingSpotsPool.length, 7 + currentLevel);
+            foundCount = 0;
+            hintsUsed = 0;
+            hirajoshiStepIndex = 0;
+            yoStepIndex = 0;
+
+            const appliedBonus = pendingTimeBonus > 0 ? pendingTimeBonus : 0;
+            timeRemaining = ROUND_TIME_LIMIT + appliedBonus;
+            pendingTimeBonus = 0;
+            lastSecondTick = Math.ceil(timeRemaining);
+
+            sneakInScheduled = Math.random() < 0.6;
+            sneakInTriggerTime = timeRemaining * (0.45 + Math.random() * 0.25);
+
+            const timerEl = document.getElementById('timer-display');
+            timerEl.textContent = formatTime(timeRemaining);
+            timerEl.classList.remove('timer-urgent');
+
+            const prioritySpots = hidingSpotsPool.filter(s => s.priority);
+            const otherSpots = hidingSpotsPool.filter(s => !s.priority)
+                .sort(() => Math.random() - 0.5);
+            const chosenSpots = [...prioritySpots, ...otherSpots.slice(0, totalBags - prioritySpots.length)];
+
+            if (currentRoomTheme === 'BOYS') {
+                const boyMesh = buildNpcKid('boy');
+                const spots = chosenSpots.sort(() => Math.random() - 0.5);
+                const waypoints = buildNpcWaypointsForSpots(spots, 0);
+                boyMesh.position.copy(waypoints[0].pos);
+                boyMesh.visible = true;
+                activeNpcs.push({
+                    mesh: boyMesh,
+                    waypoints,
+                    waypointIndex: 1,
+                    waitTimer: 0,
+                    walkCycle: 0,
+                    prevStrideCount: 0,
+                    done: false
+                });
+            } else if (currentRoomTheme === 'GIRLS') {
+                const girlMesh = buildNpcKid('girl');
+                const spots = chosenSpots.sort(() => Math.random() - 0.5);
+                const waypoints = buildNpcWaypointsForSpots(spots, 0);
+                girlMesh.position.copy(waypoints[0].pos);
+                girlMesh.visible = true;
+                activeNpcs.push({
+                    mesh: girlMesh,
+                    waypoints,
+                    waypointIndex: 1,
+                    waitTimer: 0,
+                    walkCycle: 0,
+                    prevStrideCount: 0,
+                    done: false
+                });
+            } else {
+                const boySpots = chosenSpots.filter(s => s.standPos.x <= 0).sort(() => Math.random() - 0.5);
+                const girlSpots = chosenSpots.filter(s => s.standPos.x > 0).sort(() => Math.random() - 0.5);
+
+                if (boySpots.length === 0 && girlSpots.length > 1) boySpots.push(girlSpots.pop());
+                if (girlSpots.length === 0 && boySpots.length > 1) girlSpots.push(boySpots.pop());
+
+                const boyMesh = buildNpcKid('boy');
+                const boyWaypoints = buildNpcWaypointsForSpots(boySpots, -22);
+                boyMesh.position.copy(boyWaypoints[0].pos);
+                boyMesh.visible = true;
+                activeNpcs.push({
+                    mesh: boyMesh,
+                    waypoints: boyWaypoints,
+                    waypointIndex: 1,
+                    waitTimer: 0,
+                    walkCycle: 0,
+                    prevStrideCount: 0,
+                    done: false
+                });
+
+                const girlMesh = buildNpcKid('girl');
+                const girlWaypoints = buildNpcWaypointsForSpots(girlSpots, 24);
+                girlMesh.position.copy(girlWaypoints[0].pos);
+                girlMesh.visible = true;
+                activeNpcs.push({
+                    mesh: girlMesh,
+                    waypoints: girlWaypoints,
+                    waypointIndex: 1,
+                    waitTimer: 0,
+                    walkCycle: 0,
+                    prevStrideCount: 0,
+                    done: false
+                });
+            }
+
+            currentState = GAME_STATE.HIDING;
+            updateHUD();
+
+            const whoText = currentRoomTheme === 'BOYS'
+                ? 'Boys Room — Boy is sneaking inside...'
+                : currentRoomTheme === 'GIRLS'
+                    ? 'Girls Room — Girl is sneaking inside...'
+                    : 'Mixed Rooms — Boy & Girl are sneaking inside...';
+
+            if (appliedBonus > 0) {
+                showToast(`L${currentLevel} (+${appliedBonus}s Bonus!) · ${whoText}`, 'bg-amber-600/95');
+            } else {
+                showToast(`L${currentLevel} · ${whoText}`, 'bg-slate-800/90');
+            }
+        }
+
+        // --- Animate an NPC Actor Along Waypoints ---
+        function stepNpcActor(actor, dt, soundType = null, speedMult = 1.0) {
+            if (!actor || actor.done || !actor.mesh.visible) return;
+
+            const isGirl = actor.mesh.userData && actor.mesh.userData.gender === 'girl';
+            const stepAudio = soundType || (isGirl ? 'yo_step' : 'step');
+
+            if (actor.waitTimer > 0) {
+                actor.waitTimer -= dt;
+                actor.mesh.rotation.x = Math.sin(actor.waitTimer * Math.PI * 3) * 0.25;
+                return;
+            }
+            actor.mesh.rotation.x = 0;
+
+            if (actor.waypointIndex >= actor.waypoints.length) {
+                actor.mesh.visible = false;
+                actor.done = true;
+                return;
+            }
+
+            const targetNode = actor.waypoints[actor.waypointIndex];
+            const toTarget = new THREE.Vector3().subVectors(targetNode.pos, actor.mesh.position);
+            const dist = toTarget.length();
+            const speed = 540 * speedMult * (stageSize / 1000);
+
+            if (dist < speed * dt + 10) {
+                actor.mesh.position.copy(targetNode.pos);
+
+                if (targetNode.action === 'hide' && targetNode.spot) {
+                    const lookDir = new THREE.Vector3().subVectors(targetNode.spot.bagPos, actor.mesh.position);
+                    actor.mesh.rotation.y = Math.atan2(lookDir.x, lookDir.z);
+
+                    const bag = createTrashBag(targetNode.spot.bagPos);
+                    trashBags.push(bag);
+                    spawnBurst(targetNode.spot.bagPos.clone().add(new THREE.Vector3(0, 12, 0)), 0x94a3b8, 5);
+                    playSound('drop');
+                    actor.waitTimer = 0.52;
+                } else if (targetNode.action === 'hide_extra' && targetNode.spot) {
+                    const lookDir = new THREE.Vector3().subVectors(targetNode.spot.bagPos, actor.mesh.position);
+                    actor.mesh.rotation.y = Math.atan2(lookDir.x, lookDir.z);
+
+                    const extraBag = createTrashBag(targetNode.spot.bagPos);
+                    trashBags.push(extraBag);
+                    totalBags++;
+                    updateHUD();
+                    spawnBurst(targetNode.spot.bagPos.clone().add(new THREE.Vector3(0, 12, 0)), 0xf97316, 8);
+                    playSound('drop');
+                    showToast('🗑️ +1 Extra Trash Bag Hidden!', 'bg-amber-600/95');
+                    actor.waitTimer = 0.35;
+                } else if (targetNode.action === 'peek' && targetNode.stall) {
+                    actor.mesh.rotation.y = Math.PI;
+                    playSound(stepAudio);
+                    actor.waitTimer = 0.65;
+                } else if (targetNode.action === 'hide_in_stall') {
+                    playSound('yo_hide');
+                    spawnBurst(new THREE.Vector3(targetNode.stall.centerX, 40, targetNode.stall.centerZ + 90), 0xfbbf24, 10);
+                    actor.mesh.visible = false;
+                    actor.done = true;
+                    return;
+                } else if (targetNode.action === 'exit') {
+                    actor.mesh.visible = false;
+                    actor.done = true;
+                    return;
+                }
+
+                actor.waypointIndex++;
+            } else {
+                toTarget.normalize();
+                actor.mesh.position.addScaledVector(toTarget, speed * dt);
+                actor.mesh.rotation.y = Math.atan2(toTarget.x, toTarget.z);
+
+                actor.walkCycle += dt * (15 * Math.max(0.72, speedMult));
+                const swing = Math.sin(actor.walkCycle) * 0.75;
+                actor.mesh.userData.leftLeg.rotation.x = swing;
+                actor.mesh.userData.rightLeg.rotation.x = -swing;
+                actor.mesh.userData.leftArm.rotation.x = -swing * 0.8;
+                actor.mesh.userData.rightArm.rotation.x = swing * 0.8;
+                actor.mesh.position.y = Math.abs(Math.sin(actor.walkCycle)) * 8;
+
+                const strideCount = Math.floor(actor.walkCycle / Math.PI);
+                if (strideCount !== actor.prevStrideCount) {
+                    actor.prevStrideCount = strideCount;
+                    playSound(stepAudio);
+                }
+            }
+        }
+
+        // --- Update Part 1: Kid(s) Hiding Trash (Suspenseful Pace) ---
+        function updateNpcHiding(dt) {
+            if (currentState !== GAME_STATE.HIDING) return;
+
+            activeNpcs.forEach(actor => stepNpcActor(actor, dt, null, 0.58));
+
+            if (activeNpcs.length > 0 && activeNpcs.every(a => a.done)) {
+                hidingSuspenseTimer += dt;
+                if (hidingSuspenseTimer >= 0.9) {
+                    hidingSuspenseTimer = 0;
+                    startWallCollapse(GAME_STATE.COLLAPSING);
+                }
+            }
+        }
+
+        // --- Random Mid-Round Kid Sneak-In ---
+        function triggerKidSneakIn() {
+            if (isSneakingIn || currentState !== GAME_STATE.SEARCH) return;
+
+            const unusedSpots = hidingSpotsPool.filter(spot => {
+                return !trashBags.some(b => b.group.position.distanceTo(spot.bagPos) < 25);
+            });
+            if (unusedSpots.length === 0) return;
+
+            const chosenSpot = unusedSpots[Math.floor(Math.random() * unusedSpots.length)];
+            const sneakGender = currentRoomTheme === 'GIRLS'
+                ? 'girl'
+                : currentRoomTheme === 'BOYS'
+                    ? 'boy'
+                    : (chosenSpot.standPos.x > 0 ? 'girl' : 'boy');
+
+            const mesh = buildNpcKid(sneakGender);
+            const waypoints = buildNpcWaypointsForSpots([chosenSpot], 0).map(wp => {
+                if (wp.action === 'hide') return { ...wp, action: 'hide_extra' };
+                return wp;
+            });
+
+            mesh.position.copy(waypoints[0].pos);
+            mesh.visible = true;
+            sneakActor = {
+                mesh,
+                waypoints,
+                waypointIndex: 1,
+                waitTimer: 0,
+                walkCycle: 0,
+                prevStrideCount: 0,
+                done: false
+            };
+            isSneakingIn = true;
+
+            showToast(sneakGender === 'girl' ? '👀 The girl snuck back in!' : '👀 The boy snuck back in!', 'bg-orange-600/95');
+        }
+
+        function updateNpcSneakIn(dt) {
+            if (!isSneakingIn || !sneakActor) return;
+            stepNpcActor(sneakActor, dt, null, 1.08);
+            if (sneakActor.done) {
+                stageGroup.remove(sneakActor.mesh);
+                sneakActor = null;
+                isSneakingIn = false;
+            }
+        }
+
+        // --- Wall & Roof Collapse Sequence ---
+        function startWallCollapse(nextCollapseState = GAME_STATE.COLLAPSING) {
+            currentState = nextCollapseState;
+            wallCollapseTimer = 0;
+            updateHUD();
+            playSound('crash');
+        }
+
+        function updateWallCollapse(dt) {
+            if (currentState !== GAME_STATE.COLLAPSING && currentState !== GAME_STATE.MINIGAME_COLLAPSING) return;
+
+            wallCollapseTimer += dt;
+
+            collapsibleRoofPanels.forEach(rp => {
+                rp.vel.y -= dt * 680;
+                rp.group.position.addScaledVector(rp.vel, dt);
+                rp.group.rotation.x += rp.rotVel.x * dt;
+                rp.group.rotation.y += rp.rotVel.y * dt;
+                rp.group.rotation.z += rp.rotVel.z * dt;
+            });
+
+            collapsibleWalls.forEach(w => {
+                if (!w.crashed) {
+                    w.vel += dt * 6.5;
+                    w.angle += w.vel * dt;
+                    if (w.angle >= Math.PI / 2) {
+                        w.angle = Math.PI / 2;
+                        w.crashed = true;
+                        const dustPos = w.group.position.clone();
+                        if (w.axis === 'x') dustPos.z += w.dir * 160;
+                        else dustPos.x -= w.dir * 160;
+                        dustPos.y = 15;
+                        spawnBurst(dustPos, 0xcbd5e1, 10);
+                    }
+                    w.group.rotation[w.axis] = w.dir * w.angle;
+                } else {
+                    w.group.position.y -= dt * 95;
+                }
+            });
+
+            if (wallCollapseTimer >= 1.15) {
+                collapsibleWalls.forEach(w => { w.group.visible = false; });
+                collapsibleRoofPanels.forEach(rp => { rp.group.visible = false; });
+
+                if (currentState === GAME_STATE.MINIGAME_COLLAPSING) {
+                    finishMiniGameHidingPhase();
+                } else {
+                    finishHidingPhase();
+                }
+            }
+        }
+
+        function finishHidingPhase() {
+            currentState = GAME_STATE.SEARCH;
+            lastSecondTick = Math.ceil(timeRemaining);
+            updateHUD();
+            const secInt = Math.ceil(timeRemaining);
+            showToast(`Find ${totalBags} bags in ${secInt}s!`, 'bg-emerald-600/90');
+        }
+
+        // --- FAST-CLEAR BONUS MINI-GAME: Kid Hides Inside a Covered Toilet Stall ---
+        function startStallMiniGame() {
+            buildStageForTheme(currentRoomTheme, currentLevel, true);
+
+            trashBags = [];
+            flyingBags = [];
+            particles = [];
+            activeNpcs = [];
+            sneakActor = null;
+            isSneakingIn = false;
+            hidingSuspenseTimer = 0;
+            hintRing.visible = false;
+            miniGameGuessResolved = false;
+            yoStepIndex = 0;
+
+            const runnerGender = currentRoomTheme === 'GIRLS'
+                ? 'girl'
+                : currentRoomTheme === 'BOYS'
+                    ? 'boy'
+                    : (Math.random() < 0.5 ? 'boy' : 'girl');
+
+            const candidateStalls = currentRoomTheme === 'MIXED'
+                ? stageStalls.filter(s => s.genderZone === (runnerGender === 'girl' ? 'girls' : 'boys'))
+                : stageStalls;
+            const chosenStall = candidateStalls[Math.floor(Math.random() * candidateStalls.length)];
+
+            const decoyStalls = candidateStalls.filter(s => s.index !== chosenStall.index);
+            const decoyStall = decoyStalls.length > 0
+                ? decoyStalls[Math.floor(Math.random() * decoyStalls.length)]
+                : null;
+
+            const half = stageSize / 2;
+            const doorZ = half - 210;
+            const archZ = 180;
+            const waypoints = [
+                { pos: new THREE.Vector3(-half - 80, 0, doorZ), action: 'walk' },
+                { pos: new THREE.Vector3(-half + 160, 0, doorZ), action: 'walk' }
+            ];
+
+            if (currentRoomTheme === 'MIXED' && chosenStall.centerX > 0) {
+                waypoints.push({ pos: new THREE.Vector3(-130, 0, archZ), action: 'walk' });
+                waypoints.push({ pos: new THREE.Vector3(130, 0, archZ), action: 'walk' });
+            }
+
+            if (decoyStall) {
+                waypoints.push({ pos: new THREE.Vector3(decoyStall.centerX, 0, -half + 360), action: 'peek', stall: decoyStall });
+            }
+
+            waypoints.push({ pos: new THREE.Vector3(chosenStall.centerX, 0, -half + 360), action: 'walk' });
+            waypoints.push({ pos: new THREE.Vector3(chosenStall.centerX, 0, chosenStall.centerZ + 95), action: 'hide_in_stall', stall: chosenStall });
+
+            const runnerMesh = buildNpcKid(runnerGender);
+            runnerMesh.position.copy(waypoints[0].pos);
+            runnerMesh.visible = true;
+
+            miniGameActor = {
+                mesh: runnerMesh,
+                gender: runnerGender,
+                waypoints,
+                waypointIndex: 1,
+                waitTimer: 0,
+                walkCycle: 0,
+                prevStrideCount: 0,
+                targetStallIndex: chosenStall.index,
+                done: false
+            };
+
+            currentState = GAME_STATE.MINIGAME_HIDING;
+            updateHUD();
+            showToast(`⚡ FAST BONUS! Watch where the ${runnerGender} hides!`, 'bg-amber-600/95');
+        }
+
+        function updateMiniGameHiding(dt) {
+            if (currentState !== GAME_STATE.MINIGAME_HIDING || !miniGameActor) return;
+
+            stepNpcActor(miniGameActor, dt, null, 0.62);
+
+            if (miniGameActor.done) {
+                hidingSuspenseTimer += dt;
+                if (hidingSuspenseTimer >= 0.9) {
+                    hidingSuspenseTimer = 0;
+                    startWallCollapse(GAME_STATE.MINIGAME_COLLAPSING);
+                }
+            }
+        }
+
+        function finishMiniGameHidingPhase() {
+            currentState = GAME_STATE.MINIGAME_GUESS;
+            updateHUD();
+            showToast('🚽 Which covered stall is the kid in? (+2s)', 'bg-indigo-600/95');
+        }
+
+        function handleMiniGameStallClick(stall) {
+            if (currentState !== GAME_STATE.MINIGAME_GUESS || miniGameGuessResolved || !miniGameActor) return;
+            miniGameGuessResolved = true;
+            stall.opened = true;
+            rollOverMesh.visible = false;
+
+            stall.doorGroup.rotation.y = -1.25;
+            if (stall.roofCover) {
+                stall.roofCover.visible = false;
+            }
+            spawnBurst(new THREE.Vector3(stall.centerX, 180, stall.centerZ), 0xfbbf24, 14);
+
+            const isCorrect = (stall.index === miniGameActor.targetStallIndex);
+            if (isCorrect) {
+                miniGameActor.mesh.position.set(stall.centerX, 0, stall.centerZ + 12);
+                miniGameActor.mesh.rotation.set(0, 0, 0);
+                miniGameActor.mesh.visible = true;
+
+                pendingTimeBonus += MINIGAME_STALL_REWARD_SEC;
+                totalScore += 300;
+                if (lastRoundSummary) {
+                    lastRoundSummary.roundBonusPts += 300;
+                    lastRoundSummary.miniGameWon = true;
+                }
+                updateHUD();
+
+                playSound('win');
+                spawnBurst(new THREE.Vector3(stall.centerX, 130, stall.centerZ + 20), 0xffffff, 26, true);
+                showToast('🎉 FOUND! +2s added to timer!', 'bg-emerald-600/95');
+            } else {
+                playSound('lose');
+                showToast('😅 Empty stall!', 'bg-slate-700/95');
+            }
+
+            setTimeout(() => {
+                showVictoryModalFromSummary();
+            }, 1350);
+        }
+
+        // --- Handle Clicking a Trash Bag ---
+        function collectTrashBag(bagObj) {
+            if (bagObj.found || currentState !== GAME_STATE.SEARCH) return;
+            bagObj.found = true;
+            foundCount++;
+            totalScore += 100;
+            hintRing.visible = false;
+
+            playSound('collect');
+            spawnBurst(bagObj.group.position.clone().add(new THREE.Vector3(0, 14, 0)), 0x4ade80, 10);
+
+            flyingBags.push({
+                group: bagObj.group,
+                startPos: bagObj.group.position.clone(),
+                endPos: trashCanPos.clone().add(new THREE.Vector3(0, 88, 0)),
+                t: 0
+            });
+
+            updateHUD();
+
+            if (foundCount >= totalBags) {
+                showToast('All found!', 'bg-blue-600/90');
+            }
+        }
+
+        function triggerVictory() {
+            const timeBonus = Math.ceil(timeRemaining) * 20;
+            const levelClearBonus = currentLevel * 250;
+            const hintPenalty = hintsUsed * 50;
+            const roundBonusPts = Math.max(0, timeBonus + levelClearBonus - hintPenalty);
+            totalScore += roundBonusPts;
+
+            const earnedSpeedBonus = timeRemaining >= SPEED_BONUS_THRESHOLD;
+            if (earnedSpeedBonus) {
+                pendingTimeBonus += SPEED_BONUS_SECONDS;
+            }
+
+            const unlockedFastMiniGame = timeRemaining >= FAST_MINIGAME_THRESHOLD;
+
+            lastRoundSummary = {
+                level: currentLevel,
+                theme: currentRoomTheme,
+                timeRemaining,
+                hintsUsed,
+                roundBonusPts,
+                miniGameWon: false
+            };
+
+            updateHUD();
+            playSound('win');
+
+            spawnBurst(new THREE.Vector3(0, 140, 0), 0xffffff, 28, true);
+            spawnBurst(trashCanPos.clone().add(new THREE.Vector3(0, 110, 0)), 0xffffff, 22, true);
+
+            if (unlockedFastMiniGame) {
+                currentState = GAME_STATE.VICTORY;
+                updateHUD();
+                showToast('⚡ SUPER FAST! Bonus Stall Mini-Game!', 'bg-amber-600/95');
+                setTimeout(() => {
+                    startStallMiniGame();
+                }, 900);
+            } else {
+                currentState = GAME_STATE.VICTORY;
+                updateHUD();
+                setTimeout(() => {
+                    showVictoryModalFromSummary();
+                }, 650);
+            }
+        }
+
+        function showVictoryModalFromSummary() {
+            currentState = GAME_STATE.VICTORY;
+            updateHUD();
+
+            const summary = lastRoundSummary || {
+                level: currentLevel,
+                timeRemaining: 0,
+                hintsUsed: 0,
+                roundBonusPts: 0,
+                miniGameWon: false
+            };
+
+            document.getElementById('victory-emoji').textContent = summary.miniGameWon ? '🌟' : '🏆';
+            document.getElementById('victory-title').textContent = `Level ${summary.level} Clear`;
+            document.getElementById('victory-subtitle').textContent = summary.miniGameWon
+                ? 'Super fast + Stall bonus found!'
+                : 'Sparkling clean!';
+
+            document.getElementById('final-time').textContent = formatTime(summary.timeRemaining);
+            document.getElementById('final-hints').textContent = summary.hintsUsed;
+            document.getElementById('victory-round-pts').textContent = `+${summary.roundBonusPts.toLocaleString()}`;
+            document.getElementById('victory-total-pts').textContent = totalScore.toLocaleString();
+
+            const speedBadge = document.getElementById('speed-bonus-badge');
+            if (pendingTimeBonus > 0) {
+                speedBadge.textContent = `⚡ +${pendingTimeBonus}s added to next level timer!`;
+                speedBadge.classList.remove('hidden');
+            } else {
+                speedBadge.classList.add('hidden');
+            }
+
+            document.getElementById('victory-modal').classList.remove('hidden');
+        }
+
+        function triggerGameOver() {
+            currentState = GAME_STATE.GAME_OVER;
+            isSneakingIn = false;
+            if (sneakActor) {
+                stageGroup.remove(sneakActor.mesh);
+                sneakActor = null;
+            }
+            pendingTimeBonus = 0;
+            updateHUD();
+            playSound('lose');
+
+            document.getElementById('gameover-score').textContent = `${foundCount} / ${totalBags}`;
+            document.getElementById('gameover-total-pts').textContent = totalScore.toLocaleString();
+            document.getElementById('gameover-subtitle').textContent = `Level ${currentLevel} — out of time`;
+            document.getElementById('gameover-modal').classList.remove('hidden');
+        }
+
+        // --- Hint System ---
+        function useHint() {
+            if (currentState !== GAME_STATE.SEARCH) return;
+            const remaining = trashBags.filter(b => !b.found);
+            if (remaining.length === 0) return;
+
+            const target = remaining[0];
+            hintsUsed++;
+            hintRing.position.set(target.group.position.x, target.group.position.y + 4, target.group.position.z);
+            hintRing.visible = true;
+            hintTimer = 4.0;
+            playSound('hint');
+        }
+
+        // --- Raycasting for Hover & Click ---
+        function isAnyModalOpen() {
+            return !document.getElementById('start-modal').classList.contains('hidden') ||
+                   !document.getElementById('victory-modal').classList.contains('hidden') ||
+                   !document.getElementById('gameover-modal').classList.contains('hidden') ||
+                   !document.getElementById('leaderboard-modal').classList.contains('hidden');
+        }
+
+        function updatePointerCoords(clientX, clientY) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        }
+
+        function checkHover(clientX, clientY) {
+            if (isDragging || isAnyModalOpen()) {
+                rollOverMesh.visible = false;
+                renderer.domElement.classList.remove('pointer-hover');
+                return;
+            }
+
+            if (currentState === GAME_STATE.MINIGAME_GUESS && !miniGameGuessResolved) {
+                updatePointerCoords(clientX, clientY);
+                raycaster.setFromCamera(pointer, camera);
+
+                const stallHitboxes = stageStalls.map(s => s.hitbox);
+                const hits = raycaster.intersectObjects(stallHitboxes, false);
+                stageStalls.forEach(s => { s.hovered = false; });
+
+                if (hits.length > 0) {
+                    const stall = hits[0].object.userData.stallObj;
+                    stall.hovered = true;
+                    renderer.domElement.classList.add('pointer-hover');
+                    rollOverMesh.visible = true;
+                    rollOverMesh.material.color.setHex(0xf59e0b);
+                    rollOverMesh.position.set(stall.centerX, 25, stall.centerZ + 60);
+                } else {
+                    renderer.domElement.classList.remove('pointer-hover');
+                    rollOverMesh.visible = false;
+                }
+                return;
+            }
+
+            if (currentState !== GAME_STATE.SEARCH) {
+                rollOverMesh.visible = false;
+                renderer.domElement.classList.remove('pointer-hover');
+                return;
+            }
+
+            updatePointerCoords(clientX, clientY);
+            raycaster.setFromCamera(pointer, camera);
+
+            const activeHitboxes = trashBags.filter(b => !b.found).map(b => b.hitbox);
+            const bagHits = raycaster.intersectObjects(activeHitboxes, false);
+
+            trashBags.forEach(b => {
+                if (!b.found) b.hovered = false;
+            });
+
+            if (bagHits.length > 0) {
+                const bagObj = bagHits[0].object.userData.bagObj;
+                bagObj.hovered = true;
+                renderer.domElement.classList.add('pointer-hover');
+                rollOverMesh.visible = true;
+                rollOverMesh.material.color.setHex(0x22c55e);
+                rollOverMesh.position.copy(bagObj.group.position).add(new THREE.Vector3(0, 25, 0));
+                return;
+            }
+
+            renderer.domElement.classList.remove('pointer-hover');
+
+            const floorHits = raycaster.intersectObject(floorPlane, false);
+            if (floorHits.length > 0) {
+                const localPt = stageGroup.worldToLocal(floorHits[0].point.clone());
+                rollOverMesh.visible = true;
+                rollOverMesh.material.color.setHex(0x3b82f6);
+                rollOverMesh.position.copy(localPt);
+                rollOverMesh.position.divideScalar(50).floor().multiplyScalar(50).addScalar(25);
+                rollOverMesh.position.y = 25;
+            } else {
+                rollOverMesh.visible = false;
+            }
+        }
+
+        function handleStageClick(clientX, clientY) {
+            if (isAnyModalOpen()) return;
+
+            if (currentState === GAME_STATE.MINIGAME_GUESS && !miniGameGuessResolved) {
+                updatePointerCoords(clientX, clientY);
+                raycaster.setFromCamera(pointer, camera);
+                const stallHitboxes = stageStalls.map(s => s.hitbox);
+                const hits = raycaster.intersectObjects(stallHitboxes, false);
+                if (hits.length > 0) {
+                    handleMiniGameStallClick(hits[0].object.userData.stallObj);
+                }
+                return;
+            }
+
+            if (currentState !== GAME_STATE.SEARCH) return;
+
+            updatePointerCoords(clientX, clientY);
+            raycaster.setFromCamera(pointer, camera);
+
+            const activeHitboxes = trashBags.filter(b => !b.found).map(b => b.hitbox);
+            const bagHits = raycaster.intersectObjects(activeHitboxes, false);
+
+            if (bagHits.length > 0) {
+                const bagObj = bagHits[0].object.userData.bagObj;
+                collectTrashBag(bagObj);
+                return;
+            }
+
+            const canHits = raycaster.intersectObject(trashCanGroup, true);
+            if (canHits.length > 0) {
+                trashCanBounce = 1.0;
+                playSound('clank');
+                showToast('Trash Can!', 'bg-emerald-700/90');
+            }
+        }
+
+        // --- Input Listeners (Keyboard Arrow Keys, Mouse Drag, Touch) ---
+        function setupControls() {
+            const dom = renderer.domElement;
+
+            window.addEventListener('keydown', (e) => {
+                const activeEl = document.activeElement;
+                if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+                    return;
+                }
+
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                    keysPressed.ArrowLeft = true;
+                } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                    keysPressed.ArrowRight = true;
+                } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+                    keysPressed.ArrowUp = true;
+                } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+                    keysPressed.ArrowDown = true;
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                    keysPressed.ArrowLeft = false;
+                } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                    keysPressed.ArrowRight = false;
+                } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+                    keysPressed.ArrowUp = false;
+                } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+                    keysPressed.ArrowDown = false;
+                }
+            });
+
+            dom.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                dragDistance = 0;
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+                lastDragPos = { x: e.clientX, y: e.clientY };
+                dom.classList.add('dragging');
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (isDragging) {
+                    const dx = e.clientX - lastDragPos.x;
+                    const dy = e.clientY - lastDragPos.y;
+                    dragDistance += Math.hypot(dx, dy);
+                    targetStageRotY += dx * 0.007;
+                    targetCameraPitch = Math.max(0.24, Math.min(1.25, targetCameraPitch + dy * 0.005));
+                    lastDragPos = { x: e.clientX, y: e.clientY };
+                } else {
+                    checkHover(e.clientX, e.clientY);
+                }
+            });
+
+            window.addEventListener('mouseup', (e) => {
+                if (!isDragging) return;
+                isDragging = false;
+                dom.classList.remove('dragging');
+                if (dragDistance < 8) {
+                    handleStageClick(e.clientX, e.clientY);
+                }
+            });
+
+            dom.addEventListener('touchstart', (e) => {
+                if (e.touches.length !== 1) return;
+                const t = e.touches[0];
+                isDragging = true;
+                dragDistance = 0;
+                pointerDownPos = { x: t.clientX, y: t.clientY };
+                lastDragPos = { x: t.clientX, y: t.clientY };
+            }, { passive: true });
+
+            dom.addEventListener('touchmove', (e) => {
+                if (!isDragging || e.touches.length !== 1) return;
+                const t = e.touches[0];
+                const dx = t.clientX - lastDragPos.x;
+                const dy = t.clientY - lastDragPos.y;
+                dragDistance += Math.hypot(dx, dy);
+                targetStageRotY += dx * 0.008;
+                targetCameraPitch = Math.max(0.24, Math.min(1.25, targetCameraPitch + dy * 0.006));
+                lastDragPos = { x: t.clientX, y: t.clientY };
+            }, { passive: true });
+
+            dom.addEventListener('touchend', (e) => {
+                if (!isDragging) return;
+                isDragging = false;
+                if (dragDistance < 12 && e.changedTouches.length > 0) {
+                    const t = e.changedTouches[0];
+                    handleStageClick(t.clientX, t.clientY);
+                }
+            });
+
+            // UI Buttons
+            document.getElementById('start-game-btn').addEventListener('click', () => startNewGame(1, false));
+            document.getElementById('start-leaderboard-btn').addEventListener('click', () => openLeaderboardModal(false));
+            document.getElementById('play-again-btn').addEventListener('click', () => startNewGame(currentLevel + 1, true));
+            document.getElementById('end-run-btn').addEventListener('click', () => openLeaderboardModal(true));
+            document.getElementById('retry-level-btn').addEventListener('click', () => startNewGame(currentLevel, true, currentRoomTheme));
+            document.getElementById('gameover-leaderboard-btn').addEventListener('click', () => openLeaderboardModal(true));
+            document.getElementById('leaderboard-btn').addEventListener('click', () => {
+                const ended = currentState === GAME_STATE.VICTORY || currentState === GAME_STATE.GAME_OVER;
+                openLeaderboardModal(ended);
+            });
+            document.getElementById('save-score-btn').addEventListener('click', saveCurrentScoreToLeaderboard);
+            document.getElementById('player-name-input').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    saveCurrentScoreToLeaderboard();
+                }
+            });
+            document.getElementById('lb-play-again-btn').addEventListener('click', () => startNewGame(1, false));
+            document.getElementById('lb-retry-btn').addEventListener('click', () => startNewGame(currentLevel, true, currentRoomTheme));
+            document.getElementById('lb-close-btn').addEventListener('click', () => {
+                document.getElementById('leaderboard-modal').classList.add('hidden');
+                if (currentState === GAME_STATE.MENU || currentState === GAME_STATE.GAME_OVER || currentState === GAME_STATE.VICTORY) {
+                    currentState = GAME_STATE.MENU;
+                    document.getElementById('start-modal').classList.remove('hidden');
+                }
+            });
+            document.getElementById('clear-lb-btn').addEventListener('click', () => {
+                saveLeaderboard([]);
+                lastSavedEntryId = null;
+                renderLeaderboard();
+                showToast('Leaderboard cleared', 'bg-slate-700');
+            });
+
+            document.getElementById('hint-btn').addEventListener('click', useHint);
+            document.getElementById('sound-btn').addEventListener('click', () => {
+                soundEnabled = !soundEnabled;
+                document.getElementById('sound-btn').textContent = soundEnabled ? '🔊' : '🔇';
+            });
+        }
+
+        // --- Scene Initialization ---
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 10000);
+            camera.position.set(500, 800, 1300);
+            camera.lookAt(0, 60, 0);
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xf0f0f0);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+            scene.add(ambientLight);
+
+            directionalLight = new THREE.DirectionalLight(0xffffff, 0.78);
+            directionalLight.position.set(600, 1100, 700);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            directionalLight.shadow.camera.near = 200;
+            directionalLight.shadow.camera.far = 3600;
+            const d = 780;
+            directionalLight.shadow.camera.left = -d;
+            directionalLight.shadow.camera.right = d;
+            directionalLight.shadow.camera.top = d;
+            directionalLight.shadow.camera.bottom = -d;
+            scene.add(directionalLight);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            raycaster = new THREE.Raycaster();
+            pointer = new THREE.Vector2();
+
+            currentRoomTheme = pickRandomRoomTheme();
+            buildStageForTheme(currentRoomTheme, 1, false);
+            setupControls();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- Main Animation Loop ---
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min((now - lastFrameTime) / 1000 || 0.016, 0.05);
+            lastFrameTime = now;
+
+            // 1. Keyboard / Drag Stage Movement
+            const rotSpeed = 1.9;
+            const pitchSpeed = 1.25;
+            if (keysPressed.ArrowLeft)  targetStageRotY += rotSpeed * dt;
+            if (keysPressed.ArrowRight) targetStageRotY -= rotSpeed * dt;
+            if (keysPressed.ArrowUp)    targetCameraPitch = Math.min(1.25, targetCameraPitch + pitchSpeed * dt);
+            if (keysPressed.ArrowDown)  targetCameraPitch = Math.max(0.24, targetCameraPitch - pitchSpeed * dt);
+
+            currentStageRotY += (targetStageRotY - currentStageRotY) * Math.min(1, dt * 10);
+            currentCameraPitch += (targetCameraPitch - currentCameraPitch) * Math.min(1, dt * 10);
+
+            stageGroup.rotation.y = currentStageRotY;
+
+            const horizDist = Math.cos(currentCameraPitch) * cameraRadius;
+            const camY = Math.sin(currentCameraPitch) * cameraRadius;
+            camera.position.set(0, camY, horizDist);
+            camera.lookAt(0, 60, 0);
+
+            // 2. Update NPC Kid Cutscenes, Mini-Game Hiding, & Wall/Roof Collapse
+            updateNpcHiding(dt);
+            updateMiniGameHiding(dt);
+            updateWallCollapse(dt);
+            updateNpcSneakIn(dt);
+
+            // 3. Update Countdown Timer during Part 2 (paused if leaderboard modal is open)
+            const lbOpen = !document.getElementById('leaderboard-modal').classList.contains('hidden');
+            if (currentState === GAME_STATE.SEARCH && !lbOpen) {
+                timeRemaining = Math.max(0, timeRemaining - dt);
+                const timerEl = document.getElementById('timer-display');
+                timerEl.textContent = formatTime(timeRemaining);
+
+                if (sneakInScheduled && !isSneakingIn && timeRemaining <= sneakInTriggerTime && timeRemaining > 7 && foundCount < totalBags) {
+                    sneakInScheduled = false;
+                    triggerKidSneakIn();
+                }
+
+                if (timeRemaining <= 10) {
+                    timerEl.classList.add('timer-urgent');
+                    const secNow = Math.ceil(timeRemaining);
+                    if (secNow < lastSecondTick && secNow > 0 && secNow <= 5) {
+                        playSound('tick');
+                    }
+                    lastSecondTick = secNow;
+                }
+
+                if (timeRemaining <= 0 && foundCount < totalBags) {
+                    triggerGameOver();
+                }
+            }
+
+            // 4. Animate Trash Bags (pop-in & hover bounce)
+            trashBags.forEach(b => {
+                if (!b.found) {
+                    const targetScale = b.hovered ? 1.28 : 1.0;
+                    b.popScale += (targetScale - b.popScale) * Math.min(1, dt * 12);
+                    b.group.scale.setScalar(b.popScale);
+                    if (b.hovered) {
+                        b.group.rotation.y += dt * 4;
+                    }
+                }
+            });
+
+            // 5. Animate Flying Bags arcing into the Trash Can
+            for (let i = flyingBags.length - 1; i >= 0; i--) {
+                const fb = flyingBags[i];
+                fb.t += dt * 2.1;
+                const t = Math.min(1, fb.t);
+
+                const pos = new THREE.Vector3().lerpVectors(fb.startPos, fb.endPos, t);
+                pos.y += Math.sin(t * Math.PI) * 260;
+                fb.group.position.copy(pos);
+                fb.group.rotation.x += dt * 10;
+                fb.group.rotation.z += dt * 8;
+                fb.group.scale.setScalar(1 - t * 0.45);
+
+                if (t > 0.45) {
+                    trashCanLid.rotation.x += (-1.25 - trashCanLid.rotation.x) * Math.min(1, dt * 14);
+                }
+
+                if (t >= 1) {
+                    stageGroup.remove(fb.group);
+                    flyingBags.splice(i, 1);
+                    trashCanBounce = 1.0;
+                    playSound('clank');
+                    spawnBurst(trashCanPos.clone().add(new THREE.Vector3(0, 95, 0)), 0x22c55e, 8);
+
+                    if (foundCount >= totalBags && flyingBags.length === 0 && currentState === GAME_STATE.SEARCH) {
+                        triggerVictory();
+                    }
+                }
+            }
+
+            // 6. Animate Trash Can Lid & Squash-Stretch Bounce
+            if (flyingBags.length === 0) {
+                trashCanLid.rotation.x += (0 - trashCanLid.rotation.x) * Math.min(1, dt * 9);
+            }
+            if (trashCanBounce > 0) {
+                trashCanBounce = Math.max(0, trashCanBounce - dt * 4);
+                const s = 1 + Math.sin(trashCanBounce * Math.PI) * 0.14;
+                trashCanGroup.scale.set(s, 1 / s, s);
+            } else {
+                trashCanGroup.scale.set(1, 1, 1);
+            }
+
+            // 7. Animate Hint Ring Pulse
+            if (hintRing.visible) {
+                hintTimer -= dt;
+                const pulse = 1 + Math.sin(now * 0.01) * 0.18;
+                hintRing.scale.setScalar(pulse);
+                if (hintTimer <= 0) {
+                    hintRing.visible = false;
+                }
+            }
+
+            // 8. Update Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                p.vel.y -= p.gravity * dt;
+                p.mesh.position.addScaledVector(p.vel, dt);
+                p.mesh.rotation.x += dt * 6;
+                p.mesh.rotation.y += dt * 5;
+                p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
+                if (p.life <= 0) {
+                    stageGroup.remove(p.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Start initialization and animation loop on window load
+        window.onload = function () {
+            init();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
