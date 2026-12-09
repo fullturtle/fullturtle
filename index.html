@@ -2,117 +2,193 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Full Turtle Games</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
     <style>
-        /* Gradient background and black text */
-        body { 
-            font-family: sans-serif; 
-            padding: 2rem; 
-            max-width: 800px; 
-            color: black; /* Changed to black text */
-            background: linear-gradient(to bottom, white, #8fbc8f); /* White to green gradient */
-            min-height: 100vh; /* Ensures the gradient covers the entire screen height */
-            margin: 0; /* Removes default browser margins for a seamless background */
-        }
-        li { margin-bottom: 10px; }
-        
-        /* Dark green links for readability against the gradient */
-        a { text-decoration: none; color: #006400; font-weight: bold; }
-        a:hover { text-decoration: underline; color: #003300; }
-        
-        /* Right-aligned video styling */
-        .right-image {
-            float: right;
-            max-width: 300px;
-            border-radius: 10px;
-            margin-left: 20px;
+        * {
+            box-sizing: border-box;
         }
 
-        /* Bouncing logo setup */
-        #bouncing-logo {
-            position: fixed;
-            width: 150px;
-            top: 0;
-            left: 0;
-            z-index: 9999;
-            pointer-events: none; /* Prevents the image from blocking clicks */
+        body { 
+            font-family: 'Fredoka', sans-serif; 
+            padding: 2rem 3rem; 
+            color: black; 
+            background: linear-gradient(to bottom, white, #8fbc8f); 
+            min-height: 100vh; 
+            margin: 0; 
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+        }
+
+        /* Main container: game columns on left, upper-right text + TV on right */
+        .main-layout {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 3.5rem;
+            width: 100%;
+            max-width: 1350px;
+        }
+
+        /* Left side: Multi-column game list */
+        .games-section {
+            flex: 1.25;
+            padding-top: 0.5rem;
+        }
+
+        /* Arranges the game links into 2 clean columns */
+        ul.game-list {
+            list-style-type: none;
+            padding: 0;
+            margin: 0;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(210px, 1fr));
+            gap: 12px 24px;
+        }
+
+        li { 
+            margin: 0; 
+        }
+        
+        /* Funky bold dark green links */
+        a { 
+            text-decoration: none; 
+            color: #006400; 
+            font-weight: 700; 
+            font-size: 1.08rem;
+            letter-spacing: 0.02em;
+            display: inline-block;
+            padding: 4px 0;
+            transition: transform 0.15s ease, color 0.15s ease;
+        }
+
+        a:hover { 
+            text-decoration: underline; 
+            color: #003300; 
+            transform: translateX(4px);
+        }
+        
+        /* Right side: Bold funky text in upper right + TV below */
+        .right-column {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            text-align: right;
+            gap: 1.5rem;
+        }
+
+        .upper-right-text {
+            max-width: 560px;
+        }
+
+        h1 {
+            font-family: 'Bungee', cursive;
+            margin: 0 0 0.4rem 0;
+            font-size: 2.4rem;
+            line-height: 1.1;
+            letter-spacing: 0.04em;
+            color: #0b2e0b;
+            text-shadow: 2px 2px 0px rgba(255, 255, 255, 0.75);
+        }
+
+        .subtitle {
+            font-family: 'Fredoka', sans-serif;
+            font-weight: 700;
+            font-size: 1.2rem;
+            margin: 0;
+            color: #111;
+            letter-spacing: 0.02em;
+        }
+
+        /* Bigger TV-like frame for the video */
+        .tv-video {
+            width: 100%;
+            max-width: 560px;
+            border-radius: 18px;
+            border: 12px solid #1e1e1e;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+            background-color: #000;
+            display: block;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 980px) {
+            .main-layout {
+                flex-direction: column-reverse;
+                align-items: stretch;
+                gap: 2.5rem;
+            }
+            .right-column {
+                align-items: flex-start;
+                text-align: left;
+            }
+            .upper-right-text,
+            .tv-video {
+                max-width: 100%;
+            }
+        }
+
+        @media (max-width: 550px) {
+            body {
+                padding: 1.5rem;
+            }
+            ul.game-list {
+                grid-template-columns: 1fr;
+            }
+            h1 {
+                font-size: 1.9rem;
+            }
         }
     </style>
 </head>
 <body>
-    <!-- The video on the right side -->
-    <video class="right-image" autoplay loop muted playsinline>
-        <source src="gemini_generated_video_53cd4597.mp4" type="video/mp4">
-    </video>
 
-    <h1>Full Turtle Games</h1>
-    <p>Always go full turtle. Choose a game to play:</p>
-    
-    <!-- Your updated game list -->
-    <ul>
-        <li><a href="banana_peeler.html">Fruit Peeler 3D</a></li>
-        <li><a href="math_timber.html">Beaver Control</a></li>
-        <li><a href="retro_rhythm_typing_game.html">Gyaru Penguin</a></li>
-        <li><a href="whack_a_foot_fpv.html">Whack-a-Foot FPV</a></li>
-        <li><a href="bunny_barrel_run_3d (1).html">Funny Little Bunnies</a></li>
-        <li><a href="gator_math_game (4).html">Gator Math</a></li>
-        <li><a href="puyo_spheres (17).html">Pressure Pattern</a></li>
-        <li><a href="randoseru_catch_hand_tracking (1).html">Randoseru Catcher</a></li>
-        <li><a href="salmon_type_up (3).html">Salmon Type</a></li>
-        <li><a href="sanrio_beaver_dam_battle_3d (5).html">Beyblade That</a></li>
-        <li><a href="retro_maze_escaper_horror_update (3).html">Horror Game</a></li>
-        <li><a href="muji_rider_98_complete (1).html">Bull Rider</a></li>
-        <li><a href="school_simulator_3d_retro_fps_edition (3).html">Flynexia School Simulator </a></li>
-        <li><a href="swamp_turtle_builder_expansive_update (1).html">Swamp Turtle Builder</a></li>
-        <li><a href="tapir_para_para_challenge (12).html">Tapir Dance</a></li>
-        <li><a href="turtle_snake_8_bit_roguelike (10).html">Snake But No Snake</a></li>
-        <li><a href="carnival_mini_game (9).html">Throw that Fruit</a></li>
-        <li><a href="ps1_egg_runner (7).html">Run Egg Run</a></li>
-        <li><a href="3d_christmas_heart_o_scope (5).html">Heart</a></li>
-        <li><a href="making_my_life_difficult_simulator.html">Making My Life Difficult Simulator</a></li>
-         <li><a href="the_coop_pastel_edition.html">Egg and Keys</a></li>
-        <li><a href="sky_cage_3d_voxel_bird_trapper (5)"> bird traps</a></li>
-    </ul>
+    <div class="main-layout">
+        <!-- Left Side: Columns of Games -->
+        <div class="games-section">
+            <ul class="game-list">
+                <li><a href="banana_peeler.html">Fruit Peeler 3D</a></li>
+                <li><a href="math_timber.html">Beaver Control</a></li>
+                <li><a href="retro_rhythm_typing_game.html">Gyaru Penguin</a></li>
+                <li><a href="whack_a_foot_fpv.html">Whack-a-Foot FPV</a></li>
+                <li><a href="bunny_barrel_run_3d (1).html">Funny Little Bunnies</a></li>
+                <li><a href="gator_math_game (4).html">Gator Math</a></li>
+                <li><a href="puyo_spheres (17).html">Pressure Pattern</a></li>
+                <li><a href="randoseru_catch_hand_tracking (1).html">Randoseru Catcher</a></li>
+                <li><a href="salmon_type_up (3).html">Salmon Type</a></li>
+                <li><a href="sanrio_beaver_dam_battle_3d (5).html">Beyblade That</a></li>
+                <li><a href="retro_maze_escaper_horror_update (3).html">Horror Game</a></li>
+                <li><a href="muji_rider_98_complete (1).html">Bull Rider</a></li>
+                <li><a href="school_simulator_3d_retro_fps_edition (3).html">Flynexia School Simulator</a></li>
+                <li><a href="swamp_turtle_builder_expansive_update (1).html">Swamp Turtle Builder</a></li>
+                <li><a href="tapir_para_para_challenge (12).html">Tapir Dance</a></li>
+                <li><a href="turtle_snake_8_bit_roguelike (10).html">Snake But No Snake</a></li>
+                <li><a href="carnival_mini_game (9).html">Throw that Fruit</a></li>
+                <li><a href="ps1_egg_runner (7).html">Run Egg Run</a></li>
+                <li><a href="3d_christmas_heart_o_scope (5).html">Heart</a></li>
+                <li><a href="making_my_life_difficult_simulator.html">Making My Life Difficult Simulator</a></li>
+                <li><a href="the_coop_pastel_edition.html">Egg and Keys</a></li>
+                <li><a href="sky_cage_3d_voxel_bird_trapper (5)">Bird Traps</a></li>
+            </ul>
+        </div>
 
-    <!-- The bouncing turtle gif -->
-    <img src="8d9e7a1139cb1be89ccf808dfc1e21ba.gif" alt="Bouncing Turtle" id="bouncing-logo">
+        <!-- Right Side: Funky Bold Text on Upper Right + Larger TV Video -->
+        <div class="right-column">
+            <div class="upper-right-text">
+                <h1>Full Turtle Games</h1>
+                <p class="subtitle">Always go full turtle. Choose a game to play:</p>
+            </div>
 
-    <!-- The JavaScript for the DVD-style bounce -->
-    <script>
-        const logo = document.getElementById('bouncing-logo');
-        let x = 50;
-        let y = 50;
-        let dx = 3; // Horizontal speed 
-        let dy = 3; // Vertical speed
+            <video class="tv-video" autoplay loop muted playsinline>
+                <source src="gemini_generated_video_53cd4597.mp4" type="video/mp4">
+            </video>
+        </div>
+    </div>
 
-        function animate() {
-            const screenWidth = window.innerWidth;
-            const screenHeight = window.innerHeight;
-            const logoWidth = logo.offsetWidth || 150;
-            const logoHeight = logo.offsetHeight || 150;
-
-            x += dx;
-            y += dy;
-
-            // Reverse direction if it hits the side walls
-            if (x + logoWidth >= screenWidth || x <= 0) {
-                dx = -dx;
-            }
-
-            // Reverse direction if it hits the top or bottom walls
-            if (y + logoHeight >= screenHeight || y <= 0) {
-                dy = -dy;
-            }
-
-            logo.style.left = x + 'px';
-            logo.style.top = y + 'px';
-
-            requestAnimationFrame(animate);
-        }
-
-        // Start animation when image loads
-        logo.onload = () => { animate(); };
-        if (logo.complete) { animate(); }
-    </script>
 </body>
 </html>
