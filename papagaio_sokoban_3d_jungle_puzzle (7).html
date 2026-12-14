@@ -1,0 +1,4709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Papagaio Sokoban — 3D Jungle Puzzle</title>
+
+	<!-- Tailwind CSS for responsive UI styling -->
+	<script src="https://cdn.tailwindcss.com"></script>
+
+	<!-- Three.js r128 & Tone.js for 3D WebGL stage and procedural jungle sound effects -->
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+	<!-- Google Fonts: Fredoka (playful jungle headers) & Inter (crisp UI) -->
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+	<style>
+		* {
+			box-sizing: border-box;
+			user-select: none;
+			-webkit-user-select: none;
+			-webkit-tap-highlight-color: transparent;
+		}
+
+		html, body {
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			font-family: 'Inter', system-ui, -apple-system, sans-serif;
+			background: #0d2b1d;
+			color: #f0fdf4;
+		}
+
+		.font-display {
+			font-family: 'Fredoka', 'Inter', sans-serif;
+		}
+
+		/* Full-bleed responsive WebGL canvas container */
+		#game-stage {
+			position: fixed;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			z-index: 1;
+			cursor: grab;
+			touch-action: none;
+		}
+
+		#game-stage:active {
+			cursor: grabbing;
+		}
+
+		#game-stage canvas {
+			display: block;
+			width: 100% !important;
+			height: 100% !important;
+		}
+
+		/* Jungle glassmorphism HUD panels */
+		.jungle-panel {
+			background: linear-gradient(145deg, rgba(14, 48, 32, 0.86), rgba(9, 32, 21, 0.92));
+			border: 2px solid rgba(110, 231, 183, 0.28);
+			box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+			backdrop-filter: blur(10px);
+			-webkit-backdrop-filter: blur(10px);
+		}
+
+		/* Tactile game buttons with glossy bevels & shadows */
+		.btn-jungle {
+			background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
+			border: 2px solid #86efac;
+			box-shadow: 0 4px 0 #0f5132, 0 8px 18px rgba(0, 0, 0, 0.35);
+			transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+		}
+		.btn-jungle:hover {
+			filter: brightness(1.08);
+		}
+		.btn-jungle:active {
+			transform: translateY(3px);
+			box-shadow: 0 1px 0 #0f5132, 0 3px 8px rgba(0, 0, 0, 0.35);
+		}
+
+		.btn-amber {
+			background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+			border: 2px solid #fde68a;
+			color: #291502;
+			box-shadow: 0 4px 0 #92400e, 0 8px 18px rgba(0, 0, 0, 0.35);
+			transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+		}
+		.btn-amber:hover {
+			filter: brightness(1.08);
+		}
+		.btn-amber:active {
+			transform: translateY(3px);
+			box-shadow: 0 1px 0 #92400e, 0 3px 8px rgba(0, 0, 0, 0.35);
+		}
+
+		.btn-wood {
+			background: linear-gradient(180deg, #2b593f 0%, #1b3b29 100%);
+			border: 1.5px solid rgba(134, 239, 172, 0.35);
+			box-shadow: 0 3px 0 #0b1f14, 0 5px 12px rgba(0, 0, 0, 0.3);
+			transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.15s ease;
+		}
+		.btn-wood:hover {
+			background: linear-gradient(180deg, #356e4e 0%, #214933 100%);
+		}
+		.btn-wood:active {
+			transform: translateY(2px);
+			box-shadow: 0 1px 0 #0b1f14;
+		}
+
+		/* Animated toast / banner */
+		@keyframes popIn {
+			0% { transform: translate(-50%, -16px) scale(0.92); opacity: 0; }
+			100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+		}
+		.toast-banner {
+			animation: popIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+		}
+
+		@keyframes pulseGlow {
+			0%, 100% { box-shadow: 0 4px 0 #92400e, 0 0 14px rgba(251, 191, 36, 0.5); }
+			50% { box-shadow: 0 4px 0 #92400e, 0 0 28px rgba(251, 191, 36, 0.95); }
+		}
+		.push-ready {
+			animation: pulseGlow 1.1s ease-in-out infinite;
+		}
+
+		/* Keyboard badge styling */
+		.kbd {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			padding: 2px 7px;
+			border-radius: 6px;
+			font-size: 0.72rem;
+			font-weight: 700;
+			background: rgba(255, 255, 255, 0.14);
+			border: 1px solid rgba(255, 255, 255, 0.28);
+			box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+			color: #fef08a;
+		}
+	</style>
+</head>
+<body>
+
+	<!-- 3D WebGL Voxel Jungle Stage -->
+	<div id="game-stage" aria-label="3D Jungle Sokoban Game Stage"></div>
+
+	<!-- Top HUD Bar -->
+	<header class="fixed top-0 left-0 right-0 z-20 pointer-events-none p-2 sm:p-4">
+		<div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+
+			<!-- Title & Level Info -->
+			<div class="jungle-panel pointer-events-auto rounded-2xl px-3.5 py-2 sm:px-4 sm:py-2.5 flex items-center gap-3">
+				<div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 via-green-500 to-yellow-400 flex items-center justify-center shadow-md shrink-0 border border-yellow-200/60">
+					<!-- Inline SVG Papagaio Emblem -->
+					<svg viewBox="0 0 36 36" class="w-7 h-7" fill="none" xmlns="http://www.w3.org/2000/svg">
+						<circle cx="17" cy="18" r="11" fill="#16a34a"/>
+						<path d="M12 10C15 7 21 7 23 11C19 10 15 11 12 10Z" fill="#facc15"/>
+						<path d="M25 14C30 14 32 18 29 22C27 19 25 19 24 19L25 14Z" fill="#1e293b"/>
+						<path d="M25 14C28 14 29 16 27 18L24 17L25 14Z" fill="#fde68a"/>
+						<circle cx="21" cy="14.5" r="2.6" fill="#ffffff"/>
+						<circle cx="21.7" cy="14.5" r="1.3" fill="#0f172a"/>
+						<path d="M8 19C7 24 10 28 15 28C14 24 13 20 8 19Z" fill="#ef4444"/>
+						<path d="M10 26L7 32L14 29L10 26Z" fill="#2563eb"/>
+					</svg>
+				</div>
+				<div class="leading-tight">
+					<h1 class="font-display text-base sm:text-lg font-bold text-amber-300 tracking-wide">Papagaio Sokoban</h1>
+					<div class="flex items-center gap-2 text-xs text-emerald-100/90">
+						<span id="hud-level-badge" class="font-semibold text-emerald-300">Level 1/17</span>
+						<span class="opacity-40">&bull;</span>
+						<span id="hud-level-name" class="truncate max-w-[140px] sm:max-w-[200px]">Jungle Awakening</span>
+					</div>
+				</div>
+			</div>
+
+			<!-- Live Puzzle Telemetry -->
+			<div class="jungle-panel pointer-events-auto rounded-2xl px-3 py-2 flex items-center gap-3 sm:gap-4 text-xs sm:text-sm">
+				<div class="flex items-center gap-1.5" title="Switches Activated">
+					<span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]" id="hud-switch-dot"></span>
+					<span class="text-emerald-200/80 hidden sm:inline">Switches:</span>
+					<span id="hud-switches" class="font-display font-bold text-amber-300">0/1</span>
+				</div>
+				<div class="h-4 w-px bg-emerald-400/25"></div>
+				<div class="flex items-center gap-1.5" title="Gate Status">
+					<span id="hud-gate-status" class="font-semibold px-2 py-0.5 rounded-full text-[11px] bg-rose-500/25 text-rose-200 border border-rose-400/30">
+						GATE LOCKED
+					</span>
+				</div>
+				<div class="h-4 w-px bg-emerald-400/25 hidden md:block"></div>
+				<div class="hidden md:flex items-center gap-3 text-emerald-100/90">
+					<span>Steps: <strong id="hud-moves" class="text-white">0</strong></span>
+					<span>Pushes: <strong id="hud-pushes" class="text-amber-200">0</strong></span>
+				</div>
+			</div>
+
+			<!-- Quick Utility Buttons -->
+			<div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+				<button id="btn-undo" class="btn-wood rounded-xl px-2.5 py-2 text-xs sm:text-sm font-semibold text-emerald-100 flex items-center gap-1.5" title="Undo Move (Z)">
+					<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/></svg>
+					<span class="hidden sm:inline">Undo</span>
+				</button>
+				<button id="btn-reset" class="btn-wood rounded-xl px-2.5 py-2 text-xs sm:text-sm font-semibold text-emerald-100 flex items-center gap-1.5" title="Restart Level (R)">
+					<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+					<span class="hidden sm:inline">Reset</span>
+				</button>
+				<button id="btn-levels" class="btn-wood rounded-xl px-2.5 py-2 text-xs sm:text-sm font-semibold text-emerald-100 flex items-center gap-1.5" title="Select Level">
+					<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+					<span class="hidden sm:inline">Levels</span>
+				</button>
+				<button id="btn-cam" class="btn-wood rounded-xl p-2 text-emerald-100" title="Reset Camera View">
+					<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+				</button>
+				<button id="btn-sound" class="btn-wood rounded-xl p-2 text-emerald-100" title="Toggle Sound (Tico-Tico no Fubá)">
+					<svg id="icon-sound-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+					<svg id="icon-sound-off" class="w-4 h-4 hidden text-rose-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
+				</button>
+			</div>
+		</div>
+	</header>
+
+	<!-- Dynamic Status / Hint Toast (Non-blocking) -->
+	<div id="status-toast" class="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-20 pointer-events-none hidden">
+		<div class="jungle-panel toast-banner rounded-full px-5 py-2 text-xs sm:text-sm font-semibold text-amber-200 flex items-center gap-2 shadow-xl whitespace-nowrap max-w-[92vw] overflow-hidden text-ellipsis">
+			<span id="status-toast-icon">🦜</span>
+			<span id="status-toast-text" class="truncate">Boxes are falling from the sky!</span>
+		</div>
+	</div>
+
+	<!-- Bottom Controls Bar: Ergonomic Touch D-Pad + Push Button + Desktop Key Legend -->
+	<footer class="fixed bottom-0 left-0 right-0 z-20 pointer-events-none p-3 sm:p-4">
+		<div class="max-w-5xl mx-auto flex items-end justify-between gap-3">
+
+			<!-- Desktop Key Legend -->
+			<div class="jungle-panel pointer-events-auto hidden md:flex items-center gap-4 rounded-2xl px-4 py-2.5 text-xs text-emerald-100/90">
+				<div class="flex items-center gap-1.5">
+					<span class="kbd">&uarr;</span><span class="kbd">&darr;</span><span class="kbd">&larr;</span><span class="kbd">&rarr;</span>
+					<span>Move &amp; Face</span>
+				</div>
+				<div class="h-4 w-px bg-emerald-400/25"></div>
+				<div class="flex items-center gap-1.5">
+					<span class="kbd px-2.5">SPACE</span>
+					<span class="text-amber-200 font-semibold">Push Cage</span>
+				</div>
+				<div class="h-4 w-px bg-emerald-400/25"></div>
+				<div class="flex items-center gap-1.5">
+					<span class="kbd">Z</span><span>Undo</span>
+					<span class="kbd ml-1">R</span><span>Reset</span>
+				</div>
+				<div class="h-4 w-px bg-emerald-400/25"></div>
+				<span class="text-emerald-300/80">Drag to Rotate &bull; Scroll to Zoom</span>
+			</div>
+
+			<!-- Tactile Action Controls (Always accessible on Mobile & clickable on Desktop) -->
+			<div class="pointer-events-auto flex items-end justify-between w-full md:w-auto gap-4">
+				<!-- Directional Pad -->
+				<div class="jungle-panel rounded-2xl p-2 grid grid-cols-3 gap-1.5 w-[138px] sm:w-[150px]">
+					<div></div>
+					<button data-dir="up" class="dpad-btn btn-wood rounded-xl h-10 flex items-center justify-center text-emerald-100 active:scale-95" aria-label="Move Up">
+						<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+					</button>
+					<div></div>
+					<button data-dir="left" class="dpad-btn btn-wood rounded-xl h-10 flex items-center justify-center text-emerald-100 active:scale-95" aria-label="Move Left">
+						<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+					</button>
+					<button data-dir="down" class="dpad-btn btn-wood rounded-xl h-10 flex items-center justify-center text-emerald-100 active:scale-95" aria-label="Move Down">
+						<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+					</button>
+					<button data-dir="right" class="dpad-btn btn-wood rounded-xl h-10 flex items-center justify-center text-emerald-100 active:scale-95" aria-label="Move Right">
+						<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+					</button>
+				</div>
+
+				<!-- Big Tactile PUSH (Space) Button -->
+				<button id="btn-push" class="btn-amber rounded-2xl px-5 sm:px-6 py-4 font-display font-bold text-sm sm:text-base tracking-wide flex flex-col items-center justify-center min-w-[96px] sm:min-w-[116px]">
+					<span class="text-lg leading-none">PUSH</span>
+					<span class="text-[10px] font-sans font-bold uppercase tracking-wider opacity-80 mt-1">SPACE BAR</span>
+				</button>
+			</div>
+		</div>
+	</footer>
+
+	<!-- Intro / Start Screen Modal -->
+	<div id="modal-start" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
+		<div class="jungle-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-center relative overflow-hidden">
+			<div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 via-green-500 to-yellow-400 shadow-lg mb-4 border-2 border-yellow-200/70">
+				<span class="text-4xl">🦜</span>
+			</div>
+			<h2 class="font-display text-3xl font-bold text-amber-300 mb-2">Papagaio Sokoban</h2>
+			<p class="text-sm text-emerald-100/90 leading-relaxed mb-5">
+				Deep in the emerald jungle, falling temple walls and wooden bird cages are about to rain from the sky and trap our brave <strong class="text-amber-200">Papagaio</strong>!
+			</p>
+
+			<div class="bg-black/30 rounded-2xl p-4 text-left text-xs sm:text-sm space-y-2.5 mb-6 border border-emerald-400/20">
+				<div class="flex items-start gap-2.5">
+					<span class="text-base">🌿</span>
+					<span>Use <strong class="text-amber-200">Arrow Keys</strong> (or WASD / D-Pad) to hop around and face a cage.</span>
+				</div>
+				<div class="flex items-start gap-2.5">
+					<span class="text-base">📦</span>
+					<span>Press the <strong class="text-amber-200">SPACE BAR</strong> to push the bird cage directly in front of you.</span>
+				</div>
+				<div class="flex items-start gap-2.5">
+					<span class="text-base">✨</span>
+					<span>Slide every cage onto a glowing <strong class="text-emerald-300">Jungle Switch</strong> to open the <strong class="text-amber-300">Temple Gate</strong> and escape!</span>
+				</div>
+			</div>
+
+			<button id="btn-start-game" class="btn-jungle w-full rounded-2xl py-3.5 font-display text-lg font-bold text-white tracking-wide">
+				ENTER THE JUNGLE
+			</button>
+		</div>
+	</div>
+
+	<!-- Level Complete Modal -->
+	<div id="modal-victory" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
+		<div class="jungle-panel rounded-3xl max-w-sm w-full p-6 text-center">
+			<div class="text-5xl mb-3">🎉🦜🌴</div>
+			<h2 id="victory-title" class="font-display text-2xl sm:text-3xl font-bold text-amber-300 mb-1">Gate Escaped!</h2>
+			<p id="victory-subtitle" class="text-sm text-emerald-100/85 mb-5">The Papagaio and its feathered friends are free!</p>
+
+			<div class="grid grid-cols-2 gap-3 mb-6">
+				<div class="bg-black/30 rounded-2xl p-3 border border-emerald-400/20">
+					<div class="text-xs text-emerald-300/80 uppercase tracking-wider">Steps</div>
+					<div id="victory-moves" class="font-display text-2xl font-bold text-white mt-0.5">0</div>
+				</div>
+				<div class="bg-black/30 rounded-2xl p-3 border border-emerald-400/20">
+					<div class="text-xs text-amber-300/80 uppercase tracking-wider">Pushes</div>
+					<div id="victory-pushes" class="font-display text-2xl font-bold text-amber-300 mt-0.5">0</div>
+				</div>
+			</div>
+
+			<div class="flex gap-3">
+				<button id="btn-replay-level" class="btn-wood flex-1 rounded-2xl py-3 font-display font-semibold text-emerald-100">
+					Replay
+				</button>
+				<button id="btn-next-level" class="btn-jungle flex-[1.6] rounded-2xl py-3 font-display font-bold text-white text-base">
+					Next Level &rarr;
+				</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- Level Select Modal -->
+	<div id="modal-levels" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
+		<div class="jungle-panel rounded-3xl max-w-md w-full p-6">
+			<div class="flex items-center justify-between mb-4">
+				<h2 class="font-display text-2xl font-bold text-amber-300">Jungle Puzzles</h2>
+				<button id="btn-close-levels" class="btn-wood rounded-xl p-2 text-emerald-100" aria-label="Close Level Select">
+					<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+				</button>
+			</div>
+			<div id="level-list" class="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1"></div>
+		</div>
+	</div>
+
+	<script>
+		/**
+		 * =========================================================================
+		 * PAPAGAIO SOKOBAN — 3D JUNGLE PUZZLE GAME
+		 * Built on the Three.js 50-unit Voxel Painter Stage (1000x1000 GridHelper)
+		 * =========================================================================
+		 */
+
+		// -------------------------------------------------------------------------
+		// 1. CONSTANTS & 17 HANDCRAFTED, SOLVABILITY-VERIFIED PUZZLE LEVELS
+		// -------------------------------------------------------------------------
+		// Map legend:
+		//   # = Mossy Jungle Temple Wall (1st floor, drops from sky during intro)
+		//   . = Walkable Sandstone Jungle Floor (1st floor)
+		//   P = Papagaio Start Position (1st floor)
+		//   C = Pushable Bird Cage (1st floor, drops from sky during intro)
+		//   S = Jungle Pressure Switch (place a cage here)
+		//   G = Jungle Temple Gate (opens when ALL switches have a cage on them!)
+		//   ^ v < > = Flowing Jungle River Rapid (sweeps both cages AND the Papagaio!)
+		//   2 = 2nd-Floor Elevated Temple Terrace (elevation +1)
+		//   W = 2nd-Floor Temple Pillar Wall
+		//   B = Pushable Bird Cage starting on 2nd Floor (push off ledge to drop to 1st floor!)
+		//   Q = Papagaio Start Position on 2nd Floor
+		//   H = Stone Stairs connecting 1st Floor & 2nd Floor
+		//   X = Cracked Jungle Barrier (smashed open when a Mico-Leão-Dourado bumps a cage into it!)
+		//   A = Jacaré (Alligator) Guard Post (bait away with a Watermelon!)
+		//   M = Pushable Watermelon on a Melon Vine (lures Alligators; regrows after being eaten!)
+		const TILE_SIZE = 50; // Preserves the 50-unit voxel grid from the provided Three.js stage
+
+		const LEVELS = [
+			{
+				name: "Jungle Awakening",
+				hint: "Face a cage with Arrow Keys, then press SPACE to push it onto the glowing switch!",
+				map: [
+					"###G###",
+					"#...S.#",
+					"#..#..#",
+					"#..C..#",
+					"#..P..#",
+					"#.....#",
+					"#######"
+				]
+			},
+			{
+				name: "Twin Canopy",
+				hint: "Push both cages into the top alcove, then slide each one onto a switch!",
+				map: [
+					"####G###",
+					"#.S..S.#",
+					"#.#..#.#",
+					"#..CC..#",
+					"#..P...#",
+					"#......#",
+					"########"
+				]
+			},
+			{
+				name: "Temple Corridor",
+				hint: "Clear the right cage upward first to make room, then loop around the mossy ruins.",
+				map: [
+					"#####G##",
+					"#...#..#",
+					"#S...S.#",
+					"#..#.#.#",
+					"#..CC..#",
+					"#...P..#",
+					"#......#",
+					"########"
+				]
+			},
+			{
+				name: "Ruins of the Macaw",
+				hint: "Pillars block pushing straight up—use the side lanes to route all 3 cages!",
+				map: [
+					"####G####",
+					"##.....##",
+					"#.S.S.S.#",
+					"#.......#",
+					"#.C.C.C.#",
+					"#.#.#.#.#",
+					"#...P...#",
+					"#########"
+				]
+			},
+			{
+				name: "Golden Sanctuary",
+				hint: "Funnel the cages up the central temple shaft and drop them into the side shrines!",
+				map: [
+					"####G####",
+					"#.......#",
+					"#.......#",
+					"#.S#.#S.#",
+					"#...S...#",
+					"#.#.C.#.#",
+					"#.C...C.#",
+					"#...P...#",
+					"#########"
+				]
+			},
+			// --- EXPANDED JUNGLE MAPS (Levels 6–10: River Currents & 2nd-Floor Drops!) ---
+			{
+				name: "Emerald Rapids",
+				tag: "River Rapids",
+				hint: "Rapids sweep both cages AND you! Ride the upstream current and send cages downstream.",
+				map: [
+					"#####G####",
+					"#...S....#",
+					"#..C..C..#",
+					"##v#^.#v##",
+					"##v#^.#v##",
+					"##v#^.#v##",
+					"#.S#..#v##",
+					"#....C.S.#",
+					"#...P....#",
+					"##########"
+				]
+			},
+			{
+				name: "Upstream Cascades",
+				tag: "River Rapids",
+				hint: "Follow the river bends! Both cages and the Papagaio ride the rushing currents.",
+				map: [
+					"#####G####",
+					"#S<<<..S.#",
+					"#...^.#^.#",
+					"#.C.^..^.#",
+					"#...#.C^.#",
+					"#.C.v..^.#",
+					"#...v..#.#",
+					"#.C#v..#.#",
+					"#.S.>>>SP#",
+					"##########"
+				]
+			},
+			{
+				name: "Canopy Overlook",
+				tag: "2nd Floor",
+				hint: "Push the bird cages off the 2nd-floor ledges down to the 1st floor, then take the stairs down!",
+				map: [
+					"#####G####",
+					"#........#",
+					"#.S....S.#",
+					"#..##.#..#",
+					"#..#S##..#",
+					"#..2222..#",
+					"#..2B22..#",
+					"#..B2B2..#",
+					"#..2Q2H..#",
+					"##########"
+				]
+			},
+			{
+				name: "Toucan Vault",
+				tag: "Big Map",
+				hint: "Five cages! Clear the center column first, then guide the side cages into the four corner vaults.",
+				map: [
+					"#####G#####",
+					"#.........#",
+					"#.S#.S.#S.#",
+					"#..#...#..#",
+					"#....C....#",
+					"#..#C.C#..#",
+					"#..C...C..#",
+					"#..#...#..#",
+					"#.S#...#S.#",
+					"#....P....#",
+					"###########"
+				]
+			},
+			{
+				name: "Waterfall Citadel",
+				tag: "2nd Floor + Rapids",
+				hint: "Drop cages off the 2nd-floor balcony into the river currents, then take the north stairs to escape!",
+				map: [
+					"######G#####",
+					"#S<<....>>S#",
+					"###^....^###",
+					"#..^.#..^..#",
+					"#..^#SH#^..#",
+					"#..^2222^..#",
+					"#..^2B2W^..#",
+					"#..^2BB2^..#",
+					"#..#2QB2#..#",
+					"#...H.>>>S.#",
+					"############"
+				]
+			},
+			// --- NEW JUNGLE MECHANICS (Levels 11–17: Tamarin, Barriers, Alligators & Complex Rapids + 2nd Floor) ---
+			{
+				name: "Tamarin Crossing",
+				tag: "Mico-Leão Timing",
+				hint: "Watch the swinging Mico-Leão-Dourado! Dash and push cages across during its brief perch rest.",
+				map: [
+					"####G#####",
+					"#..S..S..#",
+					"#........#",
+					"#..#..#..#",
+					"#........#",
+					"#..#..#..#",
+					"#..C..C..#",
+					"#....P...#",
+					"##########"
+				],
+				monkeys: [
+					{ axis: "x", row: 4, minCol: 1, maxCol: 8, restDuration: 2.1, swingDuration: 1.35, startEnd: 0 }
+				]
+			},
+			{
+				name: "Tamarin Battering Ram",
+				tag: "Mico-Leão Bump",
+				hint: "Place a cage in the Tamarin's path so it kicks the box into the cracked barriers (X) to smash them open!",
+				map: [
+					"#####G#####",
+					"#..#...#..#",
+					"#S.X...X.S#",
+					"#.##...##.#",
+					"#....C....#",
+					"#..#...#..#",
+					"#....C....#",
+					"#....P....#",
+					"###########"
+				],
+				monkeys: [
+					{ axis: "x", row: 2, minCol: 4, maxCol: 6, restDuration: 1.65, swingDuration: 0.95, startEnd: 0 }
+				]
+			},
+			{
+				name: "Jacaré Ambush",
+				tag: "Alligator Bait",
+				hint: "Push a watermelon near the Jacaré to lure it away — rush your cages through before it finishes eating!",
+				map: [
+					"#####G####",
+					"#..S..S..#",
+					"#.......M#",
+					"####A#####",
+					"#........#",
+					"#..C..C..#",
+					"#M.......#",
+					"#....P...#",
+					"##########"
+				],
+				alligators: [
+					{ col: 4, row: 3, faceCol: 0, faceRow: 1, eatDuration: 8.5, lureRadius: 3 }
+				]
+			},
+			{
+				name: "Twin Caiman Bayou",
+				tag: "2× Alligators",
+				hint: "Two hungry Jacarés guard the bayou! Bait each alligator with a watermelon and slip all 3 cages past.",
+				map: [
+					"#####G#####",
+					"#.S.....S.#",
+					"#M...S....#",
+					"#....#....#",
+					"###A###A###",
+					"#.........#",
+					"#..C...C..#",
+					"#.M..C..M.#",
+					"#....P....#",
+					"###########"
+				],
+				alligators: [
+					{ col: 3, row: 4, faceCol: 0, faceRow: 1, eatDuration: 8.0, lureRadius: 3 },
+					{ col: 7, row: 4, faceCol: 0, faceRow: 1, eatDuration: 8.0, lureRadius: 3 }
+				]
+			},
+			{
+				name: "Cascade Overlook",
+				tag: "2nd Floor + Rapids",
+				hint: "Clear the lower terrace cages first, drop all four off the ledges, then descend the stairs to route them!",
+				map: [
+					"#####G#####",
+					"#S<.....>S#",
+					"#.^.....^.#",
+					"#.^.#.#.^.#",
+					"#.^..H..^.#",
+					"#..22222..#",
+					"#..2BWB2..#",
+					"#..2B2B2..#",
+					"#..#2Q2#..#",
+					"#.S.H#H.S.#",
+					"###########"
+				]
+			},
+			{
+				name: "Sunken Aqueduct",
+				tag: "2nd Floor + Rapids",
+				hint: "Unpack the 2nd-floor island puzzle carefully — drop each cage into the surrounding aqueduct channels!",
+				map: [
+					"#####G#####",
+					"#S<<<.>>>S#",
+					"#..^.H.^..#",
+					"#..^222^..#",
+					"#..W2B22..#",
+					"#S<BBQB2#.#",
+					"#..22B2W..#",
+					"#..v222v..#",
+					"#..v.H.v..#",
+					"#..>S.S<..#",
+					"###########"
+				]
+			},
+			{
+				name: "Grand Amazonia Citadel",
+				tag: "2nd Floor + Rapids",
+				hint: "Ultimate temple! Drop cages from both balconies into the rapids and push the central shrines into place!",
+				map: [
+					"######G#####",
+					"#S<<<..>>>S#",
+					"#..^....^..#",
+					"#..^....^..#",
+					"#22^S..S^22#",
+					"#2B2#..#2B2#",
+					"#2B2>..<2B2#",
+					"#2Q2#..#222#",
+					"#..H....H..#",
+					"#S<<C..C>>S#",
+					"############"
+				]
+			}
+		];
+
+		// -------------------------------------------------------------------------
+		// 2. PROCEDURAL JUNGLE AUDIO ENGINE (Tone.js, no external sound files)
+		// -------------------------------------------------------------------------
+		// Note-by-note transcription of "Tico-Tico no Fubá" (Zequinha Abreu, A minor, 2/4)
+		// matching the provided piano sheet music (Intro mm.1–4 + Main Theme mm.5–20).
+		// Each bird step plays the next note (`n` = treble note/dyad, `d` = duration, `b` = bass clef pluck).
+		const TICO_TICO_SEGNO_INDEX = 11; // Pickup at end of m.4 leading into Segno (m.5)
+		const TICO_TICO_SCORE = [
+			// Measure 1 (f, descending octaves: E - D - C - B - A)
+			{ n: ["E4", "E5"], d: "16n", b: "E3", v: 0.85 },
+			{ n: ["D4", "D5"], d: "16n", v: 0.78 },
+			{ n: ["C4", "C5"], d: "16n", v: 0.78 },
+			{ n: ["B3", "B4"], d: "16n", b: "B2", v: 0.78 },
+			{ n: ["A3", "A4"], d: "8n",  b: "A2", v: 0.82 },
+
+			// Measure 2 (rising octaves: G# - A - B - C)
+			{ n: ["G#4", "G#5"], d: "8n", b: "G#2", v: 0.80 },
+			{ n: ["A4", "A5"],   d: "8n", b: "A2",  v: 0.80 },
+			{ n: ["B4", "B5"],   d: "8n", b: "G#2", v: 0.82 },
+			{ n: ["C5", "C6"],   d: "8n", b: "A2",  v: 0.85 },
+
+			// Measure 3 (D peak -> E7 chord hit)
+			{ n: ["D5", "D6"], d: "8n", b: "E2", v: 0.88 },
+			{ n: ["G#4", "B4", "D5", "E5"], d: "4n", b: "E2", v: 0.90 },
+
+			// Measure 4 Pickup (3 sixteenth notes leading into Segno) — SEGNO_INDEX = 11
+			{ n: "E4",  d: "16n", v: 0.68 },
+			{ n: "D#4", d: "16n", v: 0.68 },
+			{ n: "E4",  d: "16n", v: 0.72 },
+
+			// Measure 5 (Segno, p — Am)
+			{ n: "F4", d: "16n", b: "A2", v: 0.72 },
+			{ n: "E4", d: "16n", v: 0.70 },
+			{ n: ["E4", "C5"], d: "8n", b: "E3", v: 0.82 },
+			{ n: "E4",  d: "16n", v: 0.68 },
+			{ n: "D#4", d: "16n", v: 0.68 },
+			{ n: "E4",  d: "16n", b: "C3", v: 0.72 },
+
+			// Measure 6 (E7)
+			{ n: "F4", d: "16n", b: "E2", v: 0.72 },
+			{ n: "E4", d: "16n", v: 0.70 },
+			{ n: ["G#4", "D5"], d: "8n", b: "B2", v: 0.82 },
+			{ n: "E4",  d: "16n", v: 0.68 },
+			{ n: "D#4", d: "16n", v: 0.68 },
+			{ n: "E4",  d: "16n", b: "E3", v: 0.72 },
+
+			// Measure 7 (E7 descending flourish)
+			{ n: "F4",  d: "16n", b: "E2", v: 0.72 },
+			{ n: "E4",  d: "16n", v: 0.72 },
+			{ n: "D5",  d: "16n", b: "B2", v: 0.82 },
+			{ n: "B4",  d: "16n", v: 0.76 },
+			{ n: "G#4", d: "16n", b: "E3", v: 0.74 },
+			{ n: "F4",  d: "16n", v: 0.72 },
+			{ n: "D4",  d: "16n", v: 0.70 },
+			{ n: "Db4", d: "16n", v: 0.70 },
+
+			// Measure 8 (Am -> A7 chromatic turn)
+			{ n: "C4", d: "16n", b: "A2", v: 0.78 },
+			{ n: ["E4", "A4"], d: "16n", v: 0.74 },
+			{ n: ["E4", "A4"], d: "16n", b: "E3", v: 0.74 },
+			{ n: "C4",  d: "16n", v: 0.72 },
+			{ n: "A4",  d: "16n", b: "A2", v: 0.76 },
+			{ n: "Bb4", d: "16n", v: 0.78 },
+			{ n: "A4",  d: "16n", b: "G3", v: 0.76 },
+			{ n: "G4",  d: "16n", v: 0.74 },
+
+			// Measure 9 (Dm)
+			{ n: "F4", d: "16n", b: "D3", v: 0.76 },
+			{ n: "A4", d: "16n", v: 0.78 },
+			{ n: "D5", d: "8n",  b: "A3", v: 0.84 },
+			{ n: "C5", d: "16n", v: 0.76 },
+			{ n: "A4", d: "16n", b: "C#3", v: 0.74 },
+			{ n: "F4", d: "16n", v: 0.72 },
+
+			// Measure 10 (Am)
+			{ n: "E4",  d: "16n", b: "C3", v: 0.74 },
+			{ n: "A4",  d: "16n", v: 0.76 },
+			{ n: "C5",  d: "8n",  b: "E3", v: 0.82 },
+			{ n: "B4",  d: "16n", v: 0.76 },
+			{ n: "A4",  d: "16n", b: "A2", v: 0.74 },
+			{ n: "G#4", d: "16n", v: 0.74 },
+
+			// Measure 11 (B7 rising arpeggio)
+			{ n: "B4",  d: "16n", b: "B2",  v: 0.76 },
+			{ n: "B3",  d: "16n", v: 0.68 },
+			{ n: "D#4", d: "16n", v: 0.72 },
+			{ n: "F#4", d: "16n", b: "F#2", v: 0.76 },
+			{ n: "A4",  d: "16n", b: "B2",  v: 0.78 },
+			{ n: "B4",  d: "16n", v: 0.80 },
+			{ n: "A5",  d: "16n", b: "D#3", v: 0.86 },
+			{ n: "F#5", d: "16n", b: "F#3", v: 0.82 },
+
+			// Measure 12 (E7 cadence flourish + pickup into repeat)
+			{ n: ["G#4", "G#5"], d: "16n", b: "E3", v: 0.84 },
+			{ n: ["B4", "E5", "B5"], d: "16n", v: 0.86 },
+			{ n: ["G#4", "G#5"], d: "16n", b: "B2", v: 0.84 },
+			{ n: ["B4", "E5", "B5"], d: "8n", b: "E2", v: 0.88 },
+			{ n: "E4",  d: "16n", v: 0.70 },
+			{ n: "D#4", d: "16n", v: 0.70 },
+			{ n: "E4",  d: "16n", v: 0.74 },
+
+			// Measure 13 (f — Am repeat)
+			{ n: "F4", d: "16n", b: "A2", v: 0.78 },
+			{ n: "E4", d: "16n", v: 0.76 },
+			{ n: ["E4", "C5"], d: "8n", b: "E3", v: 0.86 },
+			{ n: "E4",  d: "16n", v: 0.74 },
+			{ n: "D#4", d: "16n", v: 0.74 },
+			{ n: "E4",  d: "16n", b: "C3", v: 0.76 },
+
+			// Measure 14 (E7 repeat)
+			{ n: "F4", d: "16n", b: "E2", v: 0.78 },
+			{ n: "E4", d: "16n", v: 0.76 },
+			{ n: ["G#4", "D5"], d: "8n", b: "B2", v: 0.86 },
+			{ n: "E4",  d: "16n", v: 0.74 },
+			{ n: "D#4", d: "16n", v: 0.74 },
+			{ n: "E4",  d: "16n", b: "E3", v: 0.76 },
+
+			// Measure 15 (E7 descending flourish repeat)
+			{ n: "F4",  d: "16n", b: "E2", v: 0.78 },
+			{ n: "E4",  d: "16n", v: 0.76 },
+			{ n: "D5",  d: "16n", b: "B2", v: 0.86 },
+			{ n: "B4",  d: "16n", v: 0.80 },
+			{ n: "G#4", d: "16n", b: "E3", v: 0.78 },
+			{ n: "F4",  d: "16n", v: 0.76 },
+			{ n: "D4",  d: "16n", v: 0.74 },
+			{ n: "Db4", d: "16n", v: 0.74 },
+
+			// Measure 16 (Am -> A7 repeat)
+			{ n: "C4", d: "16n", b: "A2", v: 0.80 },
+			{ n: ["E4", "A4"], d: "16n", v: 0.76 },
+			{ n: ["E4", "A4"], d: "16n", b: "E3", v: 0.76 },
+			{ n: "C4",  d: "16n", v: 0.74 },
+			{ n: "A4",  d: "16n", b: "A2", v: 0.78 },
+			{ n: "Bb4", d: "16n", v: 0.80 },
+			{ n: "A4",  d: "16n", b: "G3", v: 0.78 },
+			{ n: "G4",  d: "16n", v: 0.76 },
+
+			// Measure 17 (Dm climb)
+			{ n: "F4", d: "16n", b: "D3", v: 0.78 },
+			{ n: "A4", d: "16n", v: 0.80 },
+			{ n: ["A4", "D5"], d: "8n", b: "A3", v: 0.86 },
+			{ n: ["B4", "E5"], d: "16n", v: 0.82 },
+			{ n: "A4", d: "16n", b: "F2", v: 0.76 },
+			{ n: ["A4", "D5"], d: "16n", v: 0.82 },
+
+			// Measure 18 (Am syncopation)
+			{ n: ["A4", "C5"], d: "16n", b: "E2", v: 0.82 },
+			{ n: "E4", d: "16n", v: 0.72 },
+			{ n: ["A4", "C5"], d: "16n", b: "A2", v: 0.82 },
+			{ n: ["A4", "C5"], d: "16n", b: "E2", v: 0.82 },
+			{ n: "E4", d: "16n", v: 0.72 },
+			{ n: ["A4", "C5"], d: "16n", b: "A2", v: 0.82 },
+
+			// Measure 19 (E7 turnaround)
+			{ n: "E4",  d: "16n", b: "E2", v: 0.76 },
+			{ n: "G#4", d: "16n", v: 0.78 },
+			{ n: "B4",  d: "16n", b: "E3", v: 0.80 },
+			{ n: "E5",  d: "16n", v: 0.86 },
+			{ n: "D5",  d: "16n", b: "B2", v: 0.82 },
+			{ n: "C5",  d: "16n", v: 0.80 },
+			{ n: "B4",  d: "16n", b: "G#2", v: 0.78 },
+
+			// Measure 20 (1st Ending — Am cadence before looping back to Segno pickup)
+			{ n: "A4", d: "8n", b: "A2", v: 0.84 },
+			{ n: "E5", d: "8n", b: "E3", v: 0.86 },
+			{ n: ["C5", "E5", "A5"], d: "8n", b: "A2", v: 0.90 }
+		];
+
+		class JungleAudio {
+			constructor() {
+				this.enabled = true;
+				this.ready = false;
+				// Per-synth timestamps prevent Tone.js scheduling overlap errors on big drops
+				this.lastThudTime = 0;
+				this.lastChirpTime = 0;
+				this.lastScrapeTime = 0;
+				this.lastSplashTime = 0;
+				this.lastWalkTime = 0;
+				this.lastBassTime = 0;
+				this.lastMonkeyTime = 0;
+				this.lastChompTime = 0;
+				this.melodyIndex = 0;
+			}
+
+			async init() {
+				if (this.ready) return;
+				try {
+					await Tone.start();
+
+					// Warm wooden marimba / kalimba synth for cheerful jungle tones
+					this.marimba = new Tone.PolySynth(Tone.Synth, {
+						oscillator: { type: "triangle" },
+						envelope: { attack: 0.008, decay: 0.22, sustain: 0.05, release: 0.4 }
+					}).toDestination();
+					this.marimba.volume.value = -10;
+
+					// Polyphonic bird-step choro synth for "Tico-Tico no Fubá" walk notes
+					this.birdWalkSynth = new Tone.PolySynth(Tone.Synth, {
+						maxPolyphony: 8,
+						oscillator: { type: "triangle" },
+						envelope: { attack: 0.005, decay: 0.14, sustain: 0.08, release: 0.22 }
+					}).toDestination();
+					this.birdWalkSynth.volume.value = -7;
+
+					// Soft acoustic choro bass pluck for the left-hand accompaniment
+					this.choroBassSynth = new Tone.PolySynth(Tone.Synth, {
+						maxPolyphony: 4,
+						oscillator: { type: "sine" },
+						envelope: { attack: 0.008, decay: 0.18, sustain: 0.04, release: 0.2 }
+					}).toDestination();
+					this.choroBassSynth.volume.value = -15;
+
+					// Parrot chirp synth
+					this.chirpSynth = new Tone.Synth({
+						oscillator: { type: "sine" },
+						envelope: { attack: 0.01, decay: 0.09, sustain: 0.02, release: 0.08 }
+					}).toDestination();
+					this.chirpSynth.volume.value = -12;
+
+					// Heavy thud for falling cages/walls and gate rumble
+					this.thudSynth = new Tone.MembraneSynth({
+						pitchDecay: 0.06,
+						octaves: 4,
+						envelope: { attack: 0.005, decay: 0.25, sustain: 0.01, release: 0.2 }
+					}).toDestination();
+					this.thudSynth.volume.value = -11;
+
+					// Soft wooden scrape noise for pushing cages
+					this.scrapeFilter = new Tone.Filter(750, "bandpass").toDestination();
+					this.scrapeNoise = new Tone.NoiseSynth({
+						noise: { type: "brown" },
+						envelope: { attack: 0.01, decay: 0.14, sustain: 0, release: 0.05 }
+					}).connect(this.scrapeFilter);
+					this.scrapeNoise.volume.value = -14;
+
+					// Bubbly jungle river splash synth for water currents
+					this.splashFilter = new Tone.Filter(1400, "bandpass").toDestination();
+					this.splashNoise = new Tone.NoiseSynth({
+						noise: { type: "pink" },
+						envelope: { attack: 0.008, decay: 0.16, sustain: 0.02, release: 0.12 }
+					}).connect(this.splashFilter);
+					this.splashNoise.volume.value = -15;
+
+					this.ready = true;
+				} catch (err) {
+					console.warn("Audio initialization skipped:", err);
+				}
+			}
+
+			resetMelody() {
+				this.melodyIndex = 0;
+			}
+
+			playThud(pitch = "C2", intensity = 1) {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					// Throttle dense multi-wall impacts (55ms cooldown)
+					if (now - this.lastThudTime < 0.055) return;
+					this.lastThudTime = now;
+					this.thudSynth.triggerAttackRelease(pitch, "16n", now, Math.min(1, intensity));
+				} catch (e) { /* Ignore audio scheduling edge cases */ }
+			}
+
+			/**
+			 * Plays the next note of "Tico-Tico no Fubá" on every Papagaio walk step!
+			 */
+			playHop(velocityScale = 1) {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					const playAt = Math.max(now, this.lastWalkTime + 0.045);
+					this.lastWalkTime = playAt;
+
+					const step = TICO_TICO_SCORE[this.melodyIndex];
+					if (step) {
+						const vel = Math.min(1, (step.v || 0.72) * velocityScale);
+						this.birdWalkSynth.triggerAttackRelease(step.n, step.d || "16n", playAt, vel);
+						if (step.b) {
+							const bassAt = Math.max(playAt, this.lastBassTime + 0.045);
+							this.lastBassTime = bassAt;
+							this.choroBassSynth.triggerAttackRelease(step.b, "8n", bassAt, 0.55 * velocityScale);
+						}
+					}
+
+					// Advance through the sheet music and loop back to the Segno pickup after m.20
+					this.melodyIndex++;
+					if (this.melodyIndex >= TICO_TICO_SCORE.length) {
+						this.melodyIndex = TICO_TICO_SEGNO_INDEX;
+					}
+				} catch (e) { /* Ignore audio scheduling edge cases */ }
+			}
+
+			/**
+			 * Steps back one note in "Tico-Tico no Fubá" when undoing a move.
+			 */
+			playUndoHop() {
+				if (this.melodyIndex > 0) {
+					this.melodyIndex--;
+				}
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					const playAt = Math.max(now, this.lastWalkTime + 0.045);
+					this.lastWalkTime = playAt;
+					const step = TICO_TICO_SCORE[this.melodyIndex];
+					if (step) {
+						this.birdWalkSynth.triggerAttackRelease(step.n, "32n", playAt, 0.42);
+					}
+				} catch (e) { /* Ignore */ }
+			}
+
+			playSquawk() {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					if (now - this.lastChirpTime < 0.12) return;
+					this.lastChirpTime = now + 0.08;
+					this.chirpSynth.triggerAttackRelease("E5", "16n", now, 0.45);
+					this.chirpSynth.triggerAttackRelease("C5", "16n", now + 0.07, 0.35);
+				} catch (e) { /* Ignore */ }
+			}
+
+			playPush() {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					if (now - this.lastScrapeTime >= 0.06) {
+						this.lastScrapeTime = now;
+						this.scrapeNoise.triggerAttackRelease("16n", now, 0.7);
+					}
+					this.playThud("G2", 0.55);
+				} catch (e) { /* Ignore */ }
+			}
+
+			playSplash(intensity = 0.85) {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					if (now - this.lastSplashTime < 0.075) return;
+					this.lastSplashTime = now;
+					this.splashNoise.triggerAttackRelease("16n", now, Math.min(1, intensity));
+					this.chirpSynth.triggerAttackRelease("D6", "32n", now + 0.01, 0.18 * intensity);
+				} catch (e) { /* Ignore */ }
+			}
+
+			playMonkeyChatter() {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					if (now - this.lastMonkeyTime < 0.25) return;
+					this.lastMonkeyTime = now;
+					this.chirpSynth.triggerAttackRelease("A5", "32n", now, 0.42);
+					this.chirpSynth.triggerAttackRelease("C#6", "32n", now + 0.06, 0.45);
+					this.chirpSynth.triggerAttackRelease("G5", "32n", now + 0.12, 0.35);
+				} catch (e) { /* Ignore */ }
+			}
+
+			playBarrierSmash() {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					this.thudSynth.triggerAttackRelease("G1", "8n", now, 1.0);
+					this.scrapeNoise.triggerAttackRelease("8n", now, 0.95);
+					this.marimba.triggerAttackRelease(["E4", "B4", "E5"], "16n", now + 0.05);
+				} catch (e) { /* Ignore */ }
+			}
+
+			playGatorSnap() {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					if (now - this.lastChompTime < 0.2) return;
+					this.lastChompTime = now;
+					this.thudSynth.triggerAttackRelease("E1", "16n", now, 0.9);
+					this.scrapeNoise.triggerAttackRelease("32n", now + 0.02, 0.65);
+				} catch (e) { /* Ignore */ }
+			}
+
+			playGatorChomp() {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					if (now - this.lastChompTime < 0.35) return;
+					this.lastChompTime = now;
+					this.thudSynth.triggerAttackRelease("B1", "32n", now, 0.45);
+				} catch (e) { /* Ignore */ }
+			}
+
+			playSwitchOn() {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					this.marimba.triggerAttackRelease(["C5", "E5", "G5"], "8n", now);
+					this.marimba.triggerAttackRelease(["C6"], "8n", now + 0.09);
+				} catch (e) { /* Ignore */ }
+			}
+
+			playGateOpen() {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					this.playThud("D2", 0.9);
+					const arpeggio = ["D4", "F#4", "A4", "D5", "F#5", "A5"];
+					arpeggio.forEach((n, idx) => {
+						this.marimba.triggerAttackRelease(n, "8n", now + idx * 0.07);
+					});
+				} catch (e) { /* Ignore */ }
+			}
+
+			playVictory() {
+				if (!this.enabled || !this.ready) return;
+				try {
+					const now = Tone.now();
+					const melody = [
+						{ n: "C5", t: 0.0 },
+						{ n: "E5", t: 0.1 },
+						{ n: "G5", t: 0.2 },
+						{ n: "C6", t: 0.32 },
+						{ n: ["E5", "G5", "C6"], t: 0.48 }
+					];
+					melody.forEach(item => {
+						this.marimba.triggerAttackRelease(item.n, "4n", now + item.t);
+					});
+				} catch (e) { /* Ignore */ }
+			}
+
+			toggle() {
+				this.enabled = !this.enabled;
+				return this.enabled;
+			}
+		}
+
+		const audio = new JungleAudio();
+
+		// -------------------------------------------------------------------------
+		// 3. THREE.JS STAGE VARIABLES & GAME STATE
+		// -------------------------------------------------------------------------
+		let scene, camera, renderer;
+		let gridHelper, rollOverMesh, rollOverMaterial;
+		let levelGroup, jungleDecorGroup, particleGroup;
+		let dirLight;
+
+		// Orbit camera spherical coordinates (with smooth damping)
+		const camState = {
+			theta: 0.32,
+			phi: 0.92,
+			radius: 760,
+			targetTheta: 0.32,
+			targetPhi: 0.92,
+			targetRadius: 760,
+			lookAt: new THREE.Vector3(0, 15, 0),
+			isDragging: false,
+			lastX: 0,
+			lastY: 0,
+			shakeTime: 0,
+			shakeIntensity: 0
+		};
+
+		// Game state
+		let currentLevelIndex = 0;
+		const completedLevels = new Set();
+		let gamePhase = "title"; // "title" | "intro_drop" | "playing" | "victory"
+		let movesCount = 0;
+		let pushesCount = 0;
+		let undoStack = [];
+		let victoryTimeoutId = null;
+
+		// Grid & entities
+		let gridCols = 0;
+		let gridRows = 0;
+		let staticGrid = []; // "#", ".", "S", "G", "^", "v", "<", ">", "2", "W", "H", "X"
+		let switches = [];   // [{ col, row, mesh, ringMat, crystalMesh, active }]
+		let cages = [];      // [{ id, col, row, floor, mesh, birdGroup, glowMat, onSwitch, anim, driftSteps }]
+		let waterFlows = []; // [{ col, row, dc, dr, stripes, foamDots, shimmer, surface }]
+		let barriers = [];   // [{ col, row, mesh, broken }]
+		let monkeys = [];    // [{ axis, fixedCoord, minCoord, maxCoord, ... }]
+		let melons = [];     // [{ id, col, row, homeCol, homeRow, floor, mesh, eaten, regrowTimer, anim, driftSteps }]
+		let alligators = []; // [{ id, col, row, homeCol, homeRow, faceCol, faceRow, state, ... }]
+		let gateEntity = null; // { col, row, group, barsGroup, lockCrystal, open, openProgress }
+		let player = null;     // { col, row, floor, facingCol, facingRow, mesh, leftWing, rightWing, head, anim, driftSteps }
+		let fallingObjects = []; // Objects dropping from the sky during intro
+		let floatingFireflies = [];
+		let swayingPalms = [];
+		let particles = [];
+
+		// Shared reusable materials & geometries (zero texture URLs, zero GPU leaks)
+		const sharedMaterials = {};
+		const particleGeo = new THREE.BoxGeometry(5, 5, 5);
+		const particleMaterialCache = new Map();
+
+		// Toast timer
+		let toastTimeout = null;
+		let clock = new THREE.Clock();
+
+		// -------------------------------------------------------------------------
+		// 4. GRID <-> WORLD COORDINATE HELPERS
+		// -------------------------------------------------------------------------
+		function gridToWorld(col, row) {
+			const offsetX = -((gridCols - 1) * TILE_SIZE) / 2;
+			const offsetZ = -((gridRows - 1) * TILE_SIZE) / 2;
+			return new THREE.Vector3(
+				offsetX + col * TILE_SIZE,
+				0,
+				offsetZ + row * TILE_SIZE
+			);
+		}
+
+		function dirToAngle(dc, dr) {
+			// Three.js Y-rotation where +Z is 0 rad (facing viewer)
+			return Math.atan2(dc, dr);
+		}
+
+		function getTileElevation(c, r) {
+			if (!isInsideGrid(c, r)) return 0;
+			const tile = staticGrid[r][c];
+			if (tile === "2" || tile === "W") return 1;
+			if (tile === "H") return 0.5;
+			return 0;
+		}
+
+		function getFloorY(elev) {
+			return 2 + elev * TILE_SIZE;
+		}
+
+		function getWaterDir(c, r) {
+			if (!isInsideGrid(c, r)) return null;
+			const tile = staticGrid[r][c];
+			if (tile === "^") return [0, -1];
+			if (tile === "v") return [0, 1];
+			if (tile === "<") return [-1, 0];
+			if (tile === ">") return [1, 0];
+			return null;
+		}
+
+		// -------------------------------------------------------------------------
+		// 5. SHARED MATERIALS & 3D VOXEL MESH BUILDERS (Zero external texture URLs)
+		// -------------------------------------------------------------------------
+		function initSharedMaterials() {
+			sharedMaterials.floorLight  = new THREE.MeshLambertMaterial({ color: 0xe6cc8c });
+			sharedMaterials.floorDark   = new THREE.MeshLambertMaterial({ color: 0xd9bc76 });
+			sharedMaterials.floorMoss   = new THREE.MeshLambertMaterial({ color: 0x8fb36b });
+
+			sharedMaterials.wallStone1  = new THREE.MeshLambertMaterial({ color: 0x57534e });
+			sharedMaterials.wallStone2  = new THREE.MeshLambertMaterial({ color: 0x44403c });
+			sharedMaterials.wallMoss    = new THREE.MeshLambertMaterial({ color: 0x22c55e });
+			sharedMaterials.wallVine    = new THREE.MeshLambertMaterial({ color: 0x15803d });
+
+			sharedMaterials.templeStone = new THREE.MeshLambertMaterial({ color: 0x78716c });
+			sharedMaterials.goldTrim    = new THREE.MeshLambertMaterial({ color: 0xfbbf24 });
+			sharedMaterials.ironBar     = new THREE.MeshLambertMaterial({ color: 0x334155 });
+
+			sharedMaterials.cageWood    = new THREE.MeshLambertMaterial({ color: 0xb45309 });
+			sharedMaterials.cageWoodDk  = new THREE.MeshLambertMaterial({ color: 0x78350f });
+			sharedMaterials.cageBar     = new THREE.MeshLambertMaterial({ color: 0xfde68a });
+
+			sharedMaterials.waterBed   = new THREE.MeshLambertMaterial({ color: 0x075985 });
+			sharedMaterials.waterDeep  = new THREE.MeshLambertMaterial({
+				color: 0x0284c7,
+				emissive: 0x0369a1,
+				emissiveIntensity: 0.32,
+				transparent: true,
+				opacity: 0.88
+			});
+			sharedMaterials.waterSurface = new THREE.MeshLambertMaterial({
+				color: 0x38bdf8,
+				emissive: 0x0284c7,
+				emissiveIntensity: 0.38,
+				transparent: true,
+				opacity: 0.62
+			});
+			sharedMaterials.waterFoam  = new THREE.MeshBasicMaterial({
+				color: 0xe0f2fe,
+				transparent: true,
+				opacity: 0.82
+			});
+			sharedMaterials.waterHighlight = new THREE.MeshBasicMaterial({
+				color: 0xffffff,
+				transparent: true,
+				opacity: 0.55
+			});
+
+			sharedMaterials.barrierWood  = new THREE.MeshLambertMaterial({ color: 0x92400e });
+			sharedMaterials.barrierStone = new THREE.MeshLambertMaterial({ color: 0x78716c });
+			sharedMaterials.barrierCrack = new THREE.MeshLambertMaterial({
+				color: 0xfef08a,
+				emissive: 0xd97706,
+				emissiveIntensity: 0.6
+			});
+
+			sharedMaterials.terraceBase = new THREE.MeshLambertMaterial({ color: 0x78716c });
+			sharedMaterials.terraceTop  = new THREE.MeshLambertMaterial({ color: 0xe7c982 });
+			sharedMaterials.terraceTrim = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+			sharedMaterials.stairStone  = new THREE.MeshLambertMaterial({ color: 0xd6b779 });
+			sharedMaterials.stairRail   = new THREE.MeshLambertMaterial({ color: 0x57534e });
+
+			sharedMaterials.trunk      = new THREE.MeshLambertMaterial({ color: 0x6d4c41 });
+			sharedMaterials.frond1     = new THREE.MeshLambertMaterial({ color: 0x15803d });
+			sharedMaterials.frond2     = new THREE.MeshLambertMaterial({ color: 0x22c55e });
+		}
+
+		/**
+		 * Builds a mossy jungle temple wall voxel (50x50 footprint).
+		 */
+		function createWallVoxelMesh(col, row) {
+			const group = new THREE.Group();
+			const stoneMat = (col + row) % 2 === 0 ? sharedMaterials.wallStone1 : sharedMaterials.wallStone2;
+
+			const block = new THREE.Mesh(new THREE.BoxGeometry(49, 48, 49), stoneMat);
+			block.position.y = 24;
+			block.castShadow = true;
+			block.receiveShadow = true;
+			group.add(block);
+
+			// Lush moss cap on top of the stone block
+			const mossCap = new THREE.Mesh(new THREE.BoxGeometry(46, 5, 46), sharedMaterials.wallMoss);
+			mossCap.position.y = 49.5;
+			mossCap.castShadow = true;
+			mossCap.receiveShadow = true;
+			group.add(mossCap);
+
+			// Decorative hanging vine accent on alternating walls
+			if ((col * 3 + row * 7) % 3 === 0) {
+				const vine = new THREE.Mesh(new THREE.BoxGeometry(8, 18, 2.5), sharedMaterials.wallVine);
+				vine.position.set(((col % 3) - 1) * 10, 36, 25);
+				group.add(vine);
+			}
+
+			return group;
+		}
+
+		/**
+		 * Builds a wooden pushable Bird Cage housing an animated little songbird inside.
+		 */
+		function createBirdCageMesh(birdColor = 0xfef08a) {
+			const group = new THREE.Group();
+
+			// Solid wooden crate base & roof frame
+			const base = new THREE.Mesh(new THREE.BoxGeometry(42, 6, 42), sharedMaterials.cageWood);
+			base.position.y = 3;
+			base.castShadow = true;
+			base.receiveShadow = true;
+			group.add(base);
+
+			const roof = new THREE.Mesh(new THREE.BoxGeometry(44, 6, 44), sharedMaterials.cageWoodDk);
+			roof.position.y = 41;
+			roof.castShadow = true;
+			group.add(roof);
+
+			// Four corner posts
+			const postGeo = new THREE.BoxGeometry(5.5, 36, 5.5);
+			[[-18, -18], [18, -18], [-18, 18], [18, 18]].forEach(([px, pz]) => {
+				const post = new THREE.Mesh(postGeo, sharedMaterials.cageWood);
+				post.position.set(px, 22, pz);
+				post.castShadow = true;
+				group.add(post);
+			});
+
+			// Vertical bamboo / brass cage bars along all four sides
+			const barGeo = new THREE.BoxGeometry(2.2, 34, 2.2);
+			[-8, 0, 8].forEach(offset => {
+				[-19, 19].forEach(side => {
+					const barZ = new THREE.Mesh(barGeo, sharedMaterials.cageBar);
+					barZ.position.set(offset, 22, side);
+					group.add(barZ);
+
+					const barX = new THREE.Mesh(barGeo, sharedMaterials.cageBar);
+					barX.position.set(side, 22, offset);
+					group.add(barX);
+				});
+			});
+
+			// Switch-status gem on top of the cage (amber normally, bright emerald on a switch!)
+			const glowMat = new THREE.MeshLambertMaterial({
+				color: 0xf59e0b,
+				emissive: 0x78350f,
+				emissiveIntensity: 0.65
+			});
+			const topGem = new THREE.Mesh(new THREE.OctahedronGeometry(5.5, 0), glowMat);
+			topGem.position.y = 48.5;
+			group.add(topGem);
+
+			// Little captive songbird hopping inside the cage
+			const birdGroup = new THREE.Group();
+			birdGroup.position.y = 9;
+
+			const songbirdMat = new THREE.MeshLambertMaterial({ color: birdColor });
+			const beakMat = new THREE.MeshLambertMaterial({ color: 0xf97316 });
+			const eyeMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+
+			const bBody = new THREE.Mesh(new THREE.BoxGeometry(11, 9, 13), songbirdMat);
+			bBody.position.y = 4.5;
+			bBody.castShadow = true;
+			birdGroup.add(bBody);
+
+			const bHead = new THREE.Mesh(new THREE.BoxGeometry(8.5, 8, 8.5), songbirdMat);
+			bHead.position.set(0, 10.5, 4);
+			birdGroup.add(bHead);
+
+			const bBeak = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 4.5), beakMat);
+			bBeak.position.set(0, 10, 9.5);
+			birdGroup.add(bBeak);
+
+			[-2.4, 2.4].forEach(ex => {
+				const eye = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 1.6), eyeMat);
+				eye.position.set(ex, 11.5, 8);
+				birdGroup.add(eye);
+			});
+
+			group.add(birdGroup);
+
+			return { group, birdGroup, glowMat };
+		}
+
+		/**
+		 * Builds the colorful 3D Voxel Papagaio (Brazilian Parrot) hero facing +Z.
+		 */
+		function createPapagaioMesh() {
+			const group = new THREE.Group();
+
+			const greenBody = new THREE.MeshLambertMaterial({ color: 0x16a34a });
+			const brightGreen = new THREE.MeshLambertMaterial({ color: 0x22c55e });
+			const yellowCrown = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+			const redAccent = new THREE.MeshLambertMaterial({ color: 0xef4444 });
+			const blueFeather = new THREE.MeshLambertMaterial({ color: 0x2563eb });
+			const beakDark = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+			const beakLight = new THREE.MeshLambertMaterial({ color: 0xfde68a });
+			const footMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+			const whiteMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+			const pupilMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+
+			// Sturdy little orange feet
+			[-5.5, 5.5].forEach(fx => {
+				const foot = new THREE.Mesh(new THREE.BoxGeometry(4.5, 5, 8), footMat);
+				foot.position.set(fx, 2.5, 1);
+				foot.castShadow = true;
+				group.add(foot);
+			});
+
+			// Plump emerald torso
+			const torso = new THREE.Mesh(new THREE.BoxGeometry(19, 20, 17), greenBody);
+			torso.position.set(0, 14, 0);
+			torso.castShadow = true;
+			group.add(torso);
+
+			// Cheerful lime chest patch
+			const chest = new THREE.Mesh(new THREE.BoxGeometry(13, 14, 2), brightGreen);
+			chest.position.set(0, 13.5, 8.2);
+			group.add(chest);
+
+			// Articulated Left & Right Wings (with red shoulder & blue flight tips)
+			const leftWing = new THREE.Group();
+			leftWing.position.set(-10.5, 20, 0);
+			const lwMain = new THREE.Mesh(new THREE.BoxGeometry(4, 15, 14), greenBody);
+			lwMain.position.set(-1.5, -6, -1);
+			lwMain.castShadow = true;
+			leftWing.add(lwMain);
+			const lwRed = new THREE.Mesh(new THREE.BoxGeometry(4.4, 5, 11), redAccent);
+			lwRed.position.set(-1.5, -1, 0);
+			leftWing.add(lwRed);
+			const lwBlue = new THREE.Mesh(new THREE.BoxGeometry(4.2, 5, 12), blueFeather);
+			lwBlue.position.set(-1.5, -12, -2);
+			leftWing.add(lwBlue);
+			group.add(leftWing);
+
+			const rightWing = new THREE.Group();
+			rightWing.position.set(10.5, 20, 0);
+			const rwMain = new THREE.Mesh(new THREE.BoxGeometry(4, 15, 14), greenBody);
+			rwMain.position.set(1.5, -6, -1);
+			rwMain.castShadow = true;
+			rightWing.add(rwMain);
+			const rwRed = new THREE.Mesh(new THREE.BoxGeometry(4.4, 5, 11), redAccent);
+			rwRed.position.set(1.5, -1, 0);
+			rightWing.add(rwRed);
+			const rwBlue = new THREE.Mesh(new THREE.BoxGeometry(4.2, 5, 12), blueFeather);
+			rwBlue.position.set(1.5, -12, -2);
+			rightWing.add(rwBlue);
+			group.add(rightWing);
+
+			// Colorful Tail Feathers angled back
+			const tail = new THREE.Mesh(new THREE.BoxGeometry(11, 4.5, 16), blueFeather);
+			tail.position.set(0, 8, -13);
+			tail.rotation.x = 0.4;
+			tail.castShadow = true;
+			group.add(tail);
+
+			// Expressive Parrot Head Group
+			const head = new THREE.Group();
+			head.position.set(0, 29, 2);
+
+			const headBase = new THREE.Mesh(new THREE.BoxGeometry(16, 14, 15), brightGreen);
+			headBase.castShadow = true;
+			head.add(headBase);
+
+			// Golden-yellow Papagaio crown & forehead
+			const crown = new THREE.Mesh(new THREE.BoxGeometry(14, 4.5, 12), yellowCrown);
+			crown.position.set(0, 7.5, 1.5);
+			head.add(crown);
+
+			const crest = new THREE.Mesh(new THREE.BoxGeometry(4, 5, 8), yellowCrown);
+			crest.position.set(0, 10.5, -1);
+			crest.rotation.x = -0.35;
+			head.add(crest);
+
+			// Iconic curved two-tone parrot beak facing +Z
+			const upperBeak = new THREE.Mesh(new THREE.BoxGeometry(6.5, 5.5, 8), beakLight);
+			upperBeak.position.set(0, 0.5, 9.5);
+			head.add(upperBeak);
+
+			const beakTip = new THREE.Mesh(new THREE.BoxGeometry(5.5, 6, 4), beakDark);
+			beakTip.position.set(0, -2.2, 12.2);
+			head.add(beakTip);
+
+			// Bright white eye rings & pupils
+			[-5.5, 5.5].forEach(ex => {
+				const eyeRing = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.2, 2), whiteMat);
+				eyeRing.position.set(ex, 2.2, 7.2);
+				head.add(eyeRing);
+
+				const pupil = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.1, 2.4), pupilMat);
+				pupil.position.set(ex, 2.2, 7.5);
+				head.add(pupil);
+			});
+
+			group.add(head);
+
+			return { group, leftWing, rightWing, head };
+		}
+
+		/**
+		 * Builds an animated, liquid-looking flowing jungle rapid tile with layered waves,
+		 * drifting whitewater foam ribbons, bobbing spray droplets, and subtle directional currents!
+		 */
+		function createWaterTileMesh(dc, dr) {
+			const group = new THREE.Group();
+
+			// Deep sunken riverbed
+			const bed = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE - 0.5, 2, TILE_SIZE - 0.5), sharedMaterials.waterBed);
+			bed.position.y = -1.2;
+			bed.receiveShadow = true;
+			group.add(bed);
+
+			// Lower rushing teal water body
+			const deepWater = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE - 0.5, 2.6, TILE_SIZE - 0.5), sharedMaterials.waterDeep);
+			deepWater.position.y = 0.6;
+			deepWater.receiveShadow = true;
+			group.add(deepWater);
+
+			// Upper translucent shimmering turquoise surface
+			const surface = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE - 0.5, 1.4, TILE_SIZE - 0.5), sharedMaterials.waterSurface);
+			surface.position.y = 2.0;
+			surface.receiveShadow = true;
+			group.add(surface);
+
+			// Flow container rotated to align local +Z with the current direction
+			const flowPivot = new THREE.Group();
+			flowPivot.rotation.y = dirToAngle(dc, dr);
+			flowPivot.position.y = 2.9;
+			group.add(flowPivot);
+
+			// Flowing whitewater ripple waves & directional V-wake currents
+			const stripes = [];
+			const armGeo = new THREE.BoxGeometry(11.5, 0.7, 2.2);
+			for (let i = 0; i < 3; i++) {
+				const wave = new THREE.Group();
+
+				// Translucent foam crest chevron so flow direction reads clearly inside the water
+				const leftArm = new THREE.Mesh(armGeo, sharedMaterials.waterFoam);
+				leftArm.position.set(-3.8, 0, -1.8);
+				leftArm.rotation.y = -Math.PI / 4;
+				wave.add(leftArm);
+
+				const rightArm = new THREE.Mesh(armGeo, sharedMaterials.waterFoam);
+				rightArm.position.set(3.8, 0, -1.8);
+				rightArm.rotation.y = Math.PI / 4;
+				wave.add(rightArm);
+
+				// Trailing liquid water streak
+				const streak = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.6, 11), sharedMaterials.waterHighlight);
+				streak.position.set((i - 1) * 11, -0.1, -6);
+				wave.add(streak);
+
+				flowPivot.add(wave);
+				stripes.push({ mesh: wave, offset: i / 3, lateral: (i - 1) * 3.5 });
+			}
+
+			// Organic rushing foam bubbles & spray ripples streaming at varied speeds
+			const foamDots = [];
+			const dotGeo = new THREE.BoxGeometry(3.6, 0.8, 7.5);
+			for (let d = 0; d < 6; d++) {
+				const dot = new THREE.Mesh(dotGeo, d % 2 === 0 ? sharedMaterials.waterFoam : sharedMaterials.waterHighlight);
+				const laneX = -17 + (d * 6.8) + (Math.random() - 0.5) * 2.5;
+				dot.position.set(laneX, 0.15, 0);
+				flowPivot.add(dot);
+				foamDots.push({
+					mesh: dot,
+					baseX: laneX,
+					offset: Math.random(),
+					speed: 1.45 + Math.random() * 0.85,
+					phase: Math.random() * Math.PI * 2
+				});
+			}
+
+			return { group, surface, deepWater, stripes, foamDots };
+		}
+
+		/**
+		 * Builds a Cracked Jungle Barrier (X) that shatters when a Mico-Leão-Dourado bumps a cage into it!
+		 */
+		function createBarrierMesh() {
+			const group = new THREE.Group();
+
+			// Fractured sandstone pillars
+			const leftBlock = new THREE.Mesh(new THREE.BoxGeometry(21, 44, 44), sharedMaterials.barrierStone);
+			leftBlock.position.set(-12, 22, 0);
+			leftBlock.castShadow = true;
+			leftBlock.receiveShadow = true;
+			group.add(leftBlock);
+
+			const rightBlock = new THREE.Mesh(new THREE.BoxGeometry(21, 44, 44), sharedMaterials.barrierStone);
+			rightBlock.position.set(12, 22, 0);
+			rightBlock.castShadow = true;
+			rightBlock.receiveShadow = true;
+			group.add(rightBlock);
+
+			// Glowing golden fracture crack down the middle to telegraph breakability!
+			const crackCore = new THREE.Mesh(new THREE.BoxGeometry(5, 40, 45.5), sharedMaterials.barrierCrack);
+			crackCore.position.set(0, 22, 0);
+			group.add(crackCore);
+
+			// Diagonal bamboo cross-beams across front & back
+			const beamGeo = new THREE.BoxGeometry(46, 6, 4);
+			[-23, 23].forEach(z => {
+				const b1 = new THREE.Mesh(beamGeo, sharedMaterials.barrierWood);
+				b1.position.set(0, 23, z);
+				b1.rotation.z = 0.65;
+				b1.castShadow = true;
+				group.add(b1);
+
+				const b2 = new THREE.Mesh(beamGeo, sharedMaterials.barrierWood);
+				b2.position.set(0, 23, z);
+				b2.rotation.z = -0.65;
+				b2.castShadow = true;
+				group.add(b2);
+			});
+
+			return group;
+		}
+
+		/**
+		 * Builds a vibrant 3D Voxel Mico-Leão-Dourado (Golden Lion Tamarin) swinging on a jungle vine!
+		 */
+		function createMonkeyMesh() {
+			const root = new THREE.Group();
+
+			const goldenFur = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+			const brightMane = new THREE.MeshLambertMaterial({ color: 0xfbbf24 });
+			const deepOrange = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+			const faceSkin = new THREE.MeshLambertMaterial({ color: 0x3b261d });
+			const eyeMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+			const pupilMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+			const vineMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+
+			// Overhead vine (dynamically rotated & stretched toward monkey hands in animate())
+			const vine = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1, 3.2), vineMat);
+			root.add(vine);
+
+			// Monkey character group
+			const bodyGroup = new THREE.Group();
+			root.add(bodyGroup);
+
+			// Torso
+			const torso = new THREE.Mesh(new THREE.BoxGeometry(13, 16, 11), goldenFur);
+			torso.position.y = 0;
+			torso.castShadow = true;
+			bodyGroup.add(torso);
+
+			// Iconic Golden Lion Tamarin radiant mane!
+			const mane = new THREE.Mesh(new THREE.BoxGeometry(20, 17, 13), brightMane);
+			mane.position.set(0, 12, 0);
+			mane.castShadow = true;
+			bodyGroup.add(mane);
+
+			const maneFringe = new THREE.Mesh(new THREE.BoxGeometry(22, 11, 9), deepOrange);
+			maneFringe.position.set(0, 11, -1.5);
+			bodyGroup.add(maneFringe);
+
+			// Expressive dark face nestled inside the golden mane
+			const face = new THREE.Mesh(new THREE.BoxGeometry(11, 10, 4), faceSkin);
+			face.position.set(0, 12, 5.8);
+			bodyGroup.add(face);
+
+			// Eyes
+			[-2.8, 2.8].forEach(ex => {
+				const ew = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 1.5), eyeMat);
+				ew.position.set(ex, 13.5, 7.6);
+				bodyGroup.add(ew);
+				const ep = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.8), pupilMat);
+				ep.position.set(ex, 13.5, 7.9);
+				bodyGroup.add(ep);
+			});
+
+			// Upstretched arms gripping the vine overhead
+			const armGeo = new THREE.BoxGeometry(4, 16, 4);
+			[-6.5, 6.5].forEach(ax => {
+				const arm = new THREE.Mesh(armGeo, deepOrange);
+				arm.position.set(ax, 15, 0);
+				arm.rotation.z = ax < 0 ? -0.25 : 0.25;
+				arm.castShadow = true;
+				bodyGroup.add(arm);
+			});
+
+			// Agile kicking legs
+			const legGeo = new THREE.BoxGeometry(4.5, 11, 5);
+			[-4, 4].forEach(lx => {
+				const leg = new THREE.Mesh(legGeo, deepOrange);
+				leg.position.set(lx, -12, 1.5);
+				leg.rotation.x = -0.3;
+				leg.castShadow = true;
+				bodyGroup.add(leg);
+			});
+
+			// Long flowing golden tail
+			const tail = new THREE.Mesh(new THREE.BoxGeometry(3.5, 4, 22), brightMane);
+			tail.position.set(0, -6, -13);
+			tail.rotation.x = 0.45;
+			tail.castShadow = true;
+			bodyGroup.add(tail);
+
+			// Rest-indicator halo ring below the monkey (turns bright emerald during safe rest!)
+			const restRingMat = new THREE.MeshBasicMaterial({
+				color: 0xef4444,
+				transparent: true,
+				opacity: 0.65,
+				side: THREE.DoubleSide
+			});
+			const restRing = new THREE.Mesh(new THREE.RingGeometry(13, 18, 16), restRingMat);
+			restRing.rotation.x = -Math.PI / 2;
+			root.add(restRing);
+
+			return { root, bodyGroup, vine, restRing, restRingMat };
+		}
+
+		/**
+		 * Builds a juicy pushable Voxel Watermelon (M) and its home leafy Melon Vine patch!
+		 */
+		function createMelonMesh() {
+			const group = new THREE.Group();
+
+			const rindDark = new THREE.MeshLambertMaterial({ color: 0x14532d });
+			const rindStripe = new THREE.MeshLambertMaterial({ color: 0x4ade80 });
+			const stemMat = new THREE.MeshLambertMaterial({ color: 0x65a30d });
+
+			// Plump striped watermelon body
+			const body = new THREE.Mesh(new THREE.BoxGeometry(30, 26, 30), rindDark);
+			body.position.y = 13;
+			body.castShadow = true;
+			body.receiveShadow = true;
+			group.add(body);
+
+			// Bright green watermelon stripes
+			[-9, 0, 9].forEach(sx => {
+				const s1 = new THREE.Mesh(new THREE.BoxGeometry(4, 26.8, 30.8), rindStripe);
+				s1.position.set(sx, 13, 0);
+				group.add(s1);
+			});
+			[-9, 9].forEach(sz => {
+				const s2 = new THREE.Mesh(new THREE.BoxGeometry(30.8, 26.8, 4), rindStripe);
+				s2.position.set(0, 13, sz);
+				group.add(s2);
+			});
+
+			// Cute curled vine stem on top
+			const stem = new THREE.Mesh(new THREE.BoxGeometry(4, 6, 4), stemMat);
+			stem.position.set(0, 28, 0);
+			stem.rotation.z = 0.35;
+			group.add(stem);
+
+			const leaf = new THREE.Mesh(new THREE.BoxGeometry(10, 2, 7), rindStripe);
+			leaf.position.set(5, 27, 2);
+			leaf.rotation.z = -0.25;
+			group.add(leaf);
+
+			return group;
+		}
+
+		function createMelonVinePatchMesh() {
+			const patch = new THREE.Group();
+			const vineMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+			const blossomMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+
+			const pad = new THREE.Mesh(new THREE.BoxGeometry(36, 1.5, 36), vineMat);
+			pad.position.y = 0.8;
+			pad.receiveShadow = true;
+			patch.add(pad);
+
+			[[-12, -10], [11, 12], [-10, 11]].forEach(([bx, bz]) => {
+				const fl = new THREE.Mesh(new THREE.BoxGeometry(4, 2, 4), blossomMat);
+				fl.position.set(bx, 1.6, bz);
+				patch.add(fl);
+			});
+			return patch;
+		}
+
+		/**
+		 * Builds a 3D Voxel Jacaré (Jungle Alligator) with hinged chomping jaw, armored scutes,
+		 * swishing tail, and an overhead 3D eating countdown timer bar!
+		 */
+		function createAlligatorMesh() {
+			const group = new THREE.Group();
+
+			const scaleDark = new THREE.MeshLambertMaterial({ color: 0x166534 });
+			const scaleMid = new THREE.MeshLambertMaterial({ color: 0x15803d });
+			const bellyMat = new THREE.MeshLambertMaterial({ color: 0xd9f99d });
+			const eyeYellow = new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.4 });
+			const pupilMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+			const toothMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+			const mouthRed = new THREE.MeshLambertMaterial({ color: 0xbe123c });
+
+			// Heavy low-slung torso
+			const body = new THREE.Mesh(new THREE.BoxGeometry(26, 14, 26), scaleMid);
+			body.position.set(0, 9, -2);
+			body.castShadow = true;
+			body.receiveShadow = true;
+			group.add(body);
+
+			// Pale belly underside
+			const belly = new THREE.Mesh(new THREE.BoxGeometry(22, 4, 24), bellyMat);
+			belly.position.set(0, 3, -2);
+			group.add(belly);
+
+			// Armored dorsal scute ridges
+			[-8, 0, 8].forEach(sz => {
+				[-6, 6].forEach(sx => {
+					const scute = new THREE.Mesh(new THREE.BoxGeometry(5, 4, 5), scaleDark);
+					scute.position.set(sx, 17, sz - 2);
+					scute.castShadow = true;
+					group.add(scute);
+				});
+			});
+
+			// Four stubby powerful legs
+			const legGeo = new THREE.BoxGeometry(7, 8, 8);
+			[[-14, 6], [14, 6], [-14, -10], [14, -10]].forEach(([lx, lz]) => {
+				const leg = new THREE.Mesh(legGeo, scaleDark);
+				leg.position.set(lx, 4, lz);
+				leg.castShadow = true;
+				group.add(leg);
+			});
+
+			// Swishing armored tail (pivoted at rear)
+			const tailGroup = new THREE.Group();
+			tailGroup.position.set(0, 7, -15);
+			const t1 = new THREE.Mesh(new THREE.BoxGeometry(14, 10, 14), scaleDark);
+			t1.position.set(0, 0, -6);
+			t1.castShadow = true;
+			tailGroup.add(t1);
+			const t2 = new THREE.Mesh(new THREE.BoxGeometry(8, 7, 12), scaleMid);
+			t2.position.set(0, -1, -17);
+			t2.castShadow = true;
+			tailGroup.add(t2);
+			group.add(tailGroup);
+
+			// Lower jaw & red mouth interior (facing +Z)
+			const lowerJaw = new THREE.Mesh(new THREE.BoxGeometry(18, 5, 18), scaleDark);
+			lowerJaw.position.set(0, 6, 17);
+			lowerJaw.castShadow = true;
+			group.add(lowerJaw);
+
+			const tongue = new THREE.Mesh(new THREE.BoxGeometry(13, 1.5, 14), mouthRed);
+			tongue.position.set(0, 8.6, 17);
+			group.add(tongue);
+
+			// Hinged Upper Jaw + Snout + Yellow Eyes + White Teeth!
+			const upperJawGroup = new THREE.Group();
+			upperJawGroup.position.set(0, 9.5, 9);
+
+			const snout = new THREE.Mesh(new THREE.BoxGeometry(19, 6, 19), scaleMid);
+			snout.position.set(0, 3, 9);
+			snout.castShadow = true;
+			upperJawGroup.add(snout);
+
+			// White teeth lining the snout
+			const toothGeo = new THREE.BoxGeometry(2.2, 3.2, 2.2);
+			[4, 9, 14].forEach(tz => {
+				[-8, 8].forEach(tx => {
+					const tooth = new THREE.Mesh(toothGeo, toothMat);
+					tooth.position.set(tx, -0.8, tz);
+					upperJawGroup.add(tooth);
+				});
+			});
+
+			// Raised yellow alligator eyes
+			[-6.5, 6.5].forEach(ex => {
+				const ridge = new THREE.Mesh(new THREE.BoxGeometry(5.5, 5, 6), scaleDark);
+				ridge.position.set(ex, 7.5, 2.5);
+				upperJawGroup.add(ridge);
+				const eye = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.2, 3.5), eyeYellow);
+				eye.position.set(ex, 8, 4.4);
+				upperJawGroup.add(eye);
+				const pupil = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.2, 1.5), pupilMat);
+				pupil.position.set(ex, 8, 5.6);
+				upperJawGroup.add(pupil);
+			});
+
+			group.add(upperJawGroup);
+
+			// Floating 3D Eat-Countdown Bar (visible only while eating a watermelon!)
+			const timerGroup = new THREE.Group();
+			timerGroup.position.set(0, 38, 0);
+			timerGroup.visible = false;
+
+			const barBg = new THREE.Mesh(
+				new THREE.BoxGeometry(36, 5, 3),
+				new THREE.MeshBasicMaterial({ color: 0x0f172a })
+			);
+			timerGroup.add(barBg);
+
+			const barFillMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+			const barFill = new THREE.Mesh(new THREE.BoxGeometry(32, 3.2, 3.6), barFillMat);
+			timerGroup.add(barFill);
+			group.add(timerGroup);
+
+			return { group, upperJawGroup, tailGroup, timerGroup, barFill, barFillMat };
+		}
+
+		/**
+		 * Builds a 2nd-floor elevated temple stone terrace block (height = TILE_SIZE = 50).
+		 */
+		function createSecondFloorTerraceMesh(col, row) {
+			const group = new THREE.Group();
+
+			// Solid carved stone column supporting the 2nd floor
+			const base = new THREE.Mesh(new THREE.BoxGeometry(49, 46, 49), sharedMaterials.terraceBase);
+			base.position.y = 23;
+			base.castShadow = true;
+			base.receiveShadow = true;
+			group.add(base);
+
+			// Warm golden-sandstone 2nd-floor walking deck
+			const topDeck = new THREE.Mesh(new THREE.BoxGeometry(49.5, 4.5, 49.5), sharedMaterials.terraceTop);
+			topDeck.position.y = 48;
+			topDeck.castShadow = true;
+			topDeck.receiveShadow = true;
+			group.add(topDeck);
+
+			// Subtle amber temple trim band near the upper ledge for crisp depth readability
+			const trim = new THREE.Mesh(new THREE.BoxGeometry(50, 3, 50), sharedMaterials.terraceTrim);
+			trim.position.y = 44;
+			group.add(trim);
+
+			// Decorative moss tuft hanging down the stone face
+			if ((col + row) % 2 === 0) {
+				const moss = new THREE.Mesh(new THREE.BoxGeometry(10, 14, 2.5), sharedMaterials.wallMoss);
+				moss.position.set(((col * 7) % 3 - 1) * 10, 34, 24.8);
+				group.add(moss);
+			}
+
+			return group;
+		}
+
+		/**
+		 * Builds 3D carved stone stairs ascending from 1st floor (y=2) up to 2nd floor (y=52).
+		 * (ascendDc, ascendDr) points from the low 1st-floor entry toward the high 2nd-floor exit.
+		 */
+		function createStairsMesh(ascendDc, ascendDr) {
+			const group = new THREE.Group();
+			const stepCount = 4;
+			const stepDepth = (TILE_SIZE - 2) / stepCount;
+			const stepRise = TILE_SIZE / stepCount;
+
+			for (let i = 0; i < stepCount; i++) {
+				const h = (i + 1) * stepRise;
+				const step = new THREE.Mesh(
+					new THREE.BoxGeometry(TILE_SIZE - 6, h, stepDepth + 0.5),
+					i % 2 === 0 ? sharedMaterials.stairStone : sharedMaterials.terraceTop
+				);
+				// Arrange steps rising toward local +Z (rotated to ascendDc, ascendDr)
+				const zPos = -TILE_SIZE / 2 + stepDepth * (i + 0.5) + 1;
+				step.position.set(0, h / 2, zPos);
+				step.castShadow = true;
+				step.receiveShadow = true;
+				group.add(step);
+			}
+
+			// Side carved stone rails
+			const railGeo = new THREE.BoxGeometry(4, 14, TILE_SIZE - 2);
+			[-21, 21].forEach(rx => {
+				const rail = new THREE.Mesh(railGeo, sharedMaterials.stairRail);
+				rail.position.set(rx, TILE_SIZE * 0.55, 0);
+				rail.rotation.x = -Math.PI / 4;
+				rail.castShadow = true;
+				group.add(rail);
+			});
+
+			group.rotation.y = dirToAngle(ascendDc, ascendDr);
+			return group;
+		}
+
+		/**
+		 * Builds a glowing Jungle Pressure Switch tile.
+		 */
+		function createSwitchMesh() {
+			const group = new THREE.Group();
+
+			// Stone carved pressure pad base
+			const pad = new THREE.Mesh(
+				new THREE.BoxGeometry(42, 4, 42),
+				new THREE.MeshLambertMaterial({ color: 0x3f4e45 })
+			);
+			pad.position.y = 2;
+			pad.receiveShadow = true;
+			group.add(pad);
+
+			// Glowing golden rune ring
+			const ringMat = new THREE.MeshLambertMaterial({
+				color: 0xfbbf24,
+				emissive: 0xd97706,
+				emissiveIntensity: 0.75
+			});
+			const ring = new THREE.Mesh(new THREE.BoxGeometry(30, 5.2, 30), ringMat);
+			ring.position.y = 2.6;
+			group.add(ring);
+
+			// Center recessed stone square
+			const inner = new THREE.Mesh(
+				new THREE.BoxGeometry(18, 5.6, 18),
+				new THREE.MeshLambertMaterial({ color: 0x1e293b })
+			);
+			inner.position.y = 2.8;
+			group.add(inner);
+
+			// Floating glowing gem crystal that bobs until pressed
+			const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(6.5, 0), ringMat);
+			crystal.position.y = 14;
+			group.add(crystal);
+
+			return { group, ringMat, crystal };
+		}
+
+		/**
+		 * Builds the Jungle Temple Gate with iron portcullis bars that slide open when all switches activate!
+		 */
+		function createGateMesh() {
+			const group = new THREE.Group();
+
+			// Two carved temple pillars
+			const pillarGeo = new THREE.BoxGeometry(11, 66, 16);
+			const leftPillar = new THREE.Mesh(pillarGeo, sharedMaterials.templeStone);
+			leftPillar.position.set(-19, 33, 0);
+			leftPillar.castShadow = true;
+			leftPillar.receiveShadow = true;
+			group.add(leftPillar);
+
+			const rightPillar = new THREE.Mesh(pillarGeo, sharedMaterials.templeStone);
+			rightPillar.position.set(19, 33, 0);
+			rightPillar.castShadow = true;
+			rightPillar.receiveShadow = true;
+			group.add(rightPillar);
+
+			// Arch lintel with golden trim
+			const lintel = new THREE.Mesh(new THREE.BoxGeometry(52, 13, 20), sharedMaterials.templeStone);
+			lintel.position.set(0, 66, 0);
+			lintel.castShadow = true;
+			group.add(lintel);
+
+			const goldCap = new THREE.Mesh(new THREE.BoxGeometry(46, 5, 22), sharedMaterials.goldTrim);
+			goldCap.position.set(0, 74, 0);
+			group.add(goldCap);
+
+			// Status jewel above the arch (red = locked, emerald = OPEN!)
+			const lockCrystalMat = new THREE.MeshLambertMaterial({
+				color: 0xef4444,
+				emissive: 0x991b1b,
+				emissiveIntensity: 0.9
+			});
+			const lockCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(7, 0), lockCrystalMat);
+			lockCrystal.position.set(0, 84, 0);
+			group.add(lockCrystal);
+
+			// Movable Portcullis Bars Group (retracts upward when unlocked)
+			const barsGroup = new THREE.Group();
+			const barGeo = new THREE.BoxGeometry(3.5, 56, 3.5);
+			[-10, -3.5, 3.5, 10].forEach(bx => {
+				const bar = new THREE.Mesh(barGeo, sharedMaterials.ironBar);
+				bar.position.set(bx, 28, 0);
+				bar.castShadow = true;
+				barsGroup.add(bar);
+			});
+			const crossBar = new THREE.Mesh(new THREE.BoxGeometry(28, 4, 5), sharedMaterials.ironBar);
+			crossBar.position.set(0, 26, 0);
+			barsGroup.add(crossBar);
+
+			group.add(barsGroup);
+
+			// Glowing escape carpet beyond the gate
+			const exitGlow = new THREE.Mesh(
+				new THREE.PlaneGeometry(42, 42),
+				new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.25, side: THREE.DoubleSide })
+			);
+			exitGlow.rotation.x = -Math.PI / 2;
+			exitGlow.position.set(0, 3.2, 0);
+			group.add(exitGlow);
+
+			return { group, barsGroup, lockCrystal, lockCrystalMat, exitGlow };
+		}
+
+		/**
+		 * Builds a voxel jungle palm tree for the surrounding canopy.
+		 */
+		function createPalmTree(height = 140, scale = 1) {
+			const tree = new THREE.Group();
+			const segments = 5;
+			const segH = height / segments;
+
+			for (let i = 0; i < segments; i++) {
+				const w = (16 - i * 1.4) * scale;
+				const seg = new THREE.Mesh(new THREE.BoxGeometry(w, segH + 2, w), sharedMaterials.trunk);
+				seg.position.set(i * 4 * scale, i * segH + segH / 2, 0);
+				seg.rotation.z = -0.07 * i;
+				seg.castShadow = true;
+				tree.add(seg);
+			}
+
+			// Crown fronds
+			const crown = new THREE.Group();
+			crown.position.set((segments - 1) * 4 * scale, height, 0);
+			const frondCount = 6;
+			for (let f = 0; f < frondCount; f++) {
+				const angle = (f / frondCount) * Math.PI * 2;
+				const frondPivot = new THREE.Group();
+				frondPivot.rotation.y = angle;
+
+				const leaf1 = new THREE.Mesh(
+					new THREE.BoxGeometry(58 * scale, 5 * scale, 18 * scale),
+					f % 2 === 0 ? sharedMaterials.frond1 : sharedMaterials.frond2
+				);
+				leaf1.position.set(28 * scale, 4 * scale, 0);
+				leaf1.rotation.z = -0.18;
+				leaf1.castShadow = true;
+				frondPivot.add(leaf1);
+
+				const leaf2 = new THREE.Mesh(
+					new THREE.BoxGeometry(34 * scale, 4 * scale, 14 * scale),
+					sharedMaterials.frond2
+				);
+				leaf2.position.set(62 * scale, -7 * scale, 0);
+				leaf2.rotation.z = -0.52;
+				frondPivot.add(leaf2);
+
+				crown.add(frondPivot);
+			}
+
+			// Coconuts tucked under the crown
+			const cocoMat = new THREE.MeshLambertMaterial({ color: 0x4e342e });
+			for (let c = 0; c < 3; c++) {
+				const a = (c / 3) * Math.PI * 2;
+				const coco = new THREE.Mesh(new THREE.BoxGeometry(9 * scale, 9 * scale, 9 * scale), cocoMat);
+				coco.position.set(Math.cos(a) * 10 * scale, -6 * scale, Math.sin(a) * 10 * scale);
+				crown.add(coco);
+			}
+
+			tree.add(crown);
+			return { tree, crown, phase: Math.random() * Math.PI * 2 };
+		}
+
+		/**
+		 * Builds the lush voxel jungle environment around the 1000x1000 GridHelper stage.
+		 */
+		function buildJungleEnvironment() {
+			jungleDecorGroup = new THREE.Group();
+			scene.add(jungleDecorGroup);
+
+			// Expansive lush emerald jungle ground plane beneath the voxel grid
+			const jungleGround = new THREE.Mesh(
+				new THREE.PlaneGeometry(4400, 4400),
+				new THREE.MeshLambertMaterial({ color: 0x1b4d2e })
+			);
+			jungleGround.rotation.x = -Math.PI / 2;
+			jungleGround.position.y = -2.5;
+			jungleGround.receiveShadow = true;
+			jungleDecorGroup.add(jungleGround);
+
+			// Decorative jungle stone border terrace (sized generously for up to 12x11 temples)
+			const terrace = new THREE.Mesh(
+				new THREE.BoxGeometry(1080, 6, 1080),
+				new THREE.MeshLambertMaterial({ color: 0x1f5c37 })
+			);
+			terrace.position.y = -4;
+			terrace.receiveShadow = true;
+			jungleDecorGroup.add(terrace);
+
+			// Surrounding swaying palm trees (positioned outside the 12x11 temple footprint)
+			const palmSpots = [
+				[-430, -390, 175, 1.15], [430, -400, 165, 1.05],
+				[-470, 50, 155, 1.0],    [475, 30, 180, 1.15],
+				[-420, 410, 160, 1.05],  [440, 400, 155, 1.0],
+				[-150, -460, 185, 1.2],  [190, -455, 165, 1.05],
+				[-210, 460, 145, 0.95],  [240, 455, 155, 1.0]
+			];
+			palmSpots.forEach(([x, z, h, sc]) => {
+				const palm = createPalmTree(h, sc);
+				palm.tree.position.set(x, -2, z);
+				palm.tree.rotation.y = Math.random() * Math.PI * 2;
+				jungleDecorGroup.add(palm.tree);
+				swayingPalms.push(palm);
+			});
+
+			// Voxel tropical bushes & colorful hibiscus flowers ringing the clearing
+			const bushMat1 = new THREE.MeshLambertMaterial({ color: 0x166534 });
+			const bushMat2 = new THREE.MeshLambertMaterial({ color: 0x22c55e });
+			const flowerColors = [0xf43f5e, 0xfbbf24, 0xc084fc, 0xfb923c];
+
+			for (let i = 0; i < 38; i++) {
+				const angle = (i / 38) * Math.PI * 2 + (Math.random() - 0.5) * 0.14;
+				const dist = 425 + Math.random() * 200;
+				const bx = Math.cos(angle) * dist;
+				const bz = Math.sin(angle) * dist;
+				const s = 18 + Math.random() * 22;
+
+				const bush = new THREE.Mesh(
+					new THREE.BoxGeometry(s, s * 0.72, s),
+					i % 2 === 0 ? bushMat1 : bushMat2
+				);
+				bush.position.set(bx, s * 0.34 - 2, bz);
+				bush.rotation.y = Math.random() * Math.PI;
+				bush.castShadow = true;
+				jungleDecorGroup.add(bush);
+
+				if (i % 3 === 0) {
+					const flMat = new THREE.MeshLambertMaterial({ color: flowerColors[i % flowerColors.length] });
+					const flower = new THREE.Mesh(new THREE.BoxGeometry(7, 7, 7), flMat);
+					flower.position.set(bx, s * 0.75, bz);
+					jungleDecorGroup.add(flower);
+				}
+			}
+
+			// Drifting golden jungle fireflies
+			const fireflyGeo = new THREE.BoxGeometry(4.5, 4.5, 4.5);
+			const fireflyMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+			for (let i = 0; i < 28; i++) {
+				const ff = new THREE.Mesh(fireflyGeo, fireflyMat);
+				const basePos = new THREE.Vector3(
+					(Math.random() - 0.5) * 900,
+					25 + Math.random() * 140,
+					(Math.random() - 0.5) * 900
+				);
+				ff.position.copy(basePos);
+				jungleDecorGroup.add(ff);
+				floatingFireflies.push({
+					mesh: ff,
+					basePos,
+					speed: 0.5 + Math.random() * 0.8,
+					phase: Math.random() * Math.PI * 2
+				});
+			}
+		}
+
+		// -------------------------------------------------------------------------
+		// 6. PARTICLE BURSTS (Dust puffs on sky-fall impact, switch sparkles, celebration)
+		// -------------------------------------------------------------------------
+		function getParticleMaterial(colorHex) {
+			if (!particleMaterialCache.has(colorHex)) {
+				particleMaterialCache.set(colorHex, new THREE.MeshBasicMaterial({ color: colorHex }));
+			}
+			return particleMaterialCache.get(colorHex);
+		}
+
+		function spawnParticles(origin, colorHex, count = 10, spread = 90, upSpeed = 120) {
+			const mat = getParticleMaterial(colorHex);
+			for (let i = 0; i < count; i++) {
+				const mesh = new THREE.Mesh(particleGeo, mat);
+				mesh.position.copy(origin);
+				mesh.position.y += 4;
+				particleGroup.add(mesh);
+
+				particles.push({
+					mesh,
+					vel: new THREE.Vector3(
+						(Math.random() - 0.5) * spread * 2,
+						upSpeed * (0.45 + Math.random() * 0.75),
+						(Math.random() - 0.5) * spread * 2
+					),
+					life: 0.45 + Math.random() * 0.35,
+					maxLife: 0.8
+				});
+			}
+		}
+
+		// -------------------------------------------------------------------------
+		// 7. SCENE INITIALIZATION (Built directly on the Three.js Voxel Stage)
+		// -------------------------------------------------------------------------
+		function initScene() {
+			const container = document.getElementById("game-stage");
+
+			// PerspectiveCamera from your Three.js voxel stage
+			camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 10000);
+			camera.position.set(350, 620, 620);
+			camera.lookAt(0, 0, 0);
+
+			// Lush sunlit jungle sky & atmospheric depth fog
+			scene = new THREE.Scene();
+			scene.background = new THREE.Color(0x134e3a);
+			scene.fog = new THREE.Fog(0x134e3a, 1050, 2600);
+
+			initSharedMaterials();
+
+			// Preserved Voxel Stage Roll-Over Highlight Mesh (now highlights the tile in front of the Papagaio!)
+			const rollOverGeo = new THREE.BoxGeometry(TILE_SIZE, 6, TILE_SIZE);
+			rollOverMaterial = new THREE.MeshBasicMaterial({
+				color: 0xfbbf24,
+				opacity: 0.38,
+				transparent: true
+			});
+			rollOverMesh = new THREE.Mesh(rollOverGeo, rollOverMaterial);
+			rollOverMesh.visible = false;
+			scene.add(rollOverMesh);
+
+			// Preserved 1000x1000 GridHelper with 20 divisions (exact 50-unit voxel grid!)
+			gridHelper = new THREE.GridHelper(1000, 20, 0x34d399, 0x1e6b4a);
+			gridHelper.position.y = 0.5;
+			gridHelper.material.opacity = 0.28;
+			gridHelper.material.transparent = true;
+			scene.add(gridHelper);
+
+			// Warm sunlight + lush canopy hemisphere bounce lighting
+			const ambientLight = new THREE.AmbientLight(0xd1fae5, 0.78);
+			scene.add(ambientLight);
+
+			const hemiLight = new THREE.HemisphereLight(0xfef9c3, 0x14532d, 0.55);
+			scene.add(hemiLight);
+
+			dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+			dirLight.position.set(380, 680, 320);
+			dirLight.castShadow = true;
+			dirLight.shadow.mapSize.width = 2048;
+			dirLight.shadow.mapSize.height = 2048;
+			dirLight.shadow.camera.near = 100;
+			dirLight.shadow.camera.far = 2000;
+			const d = 620;
+			dirLight.shadow.camera.left = -d;
+			dirLight.shadow.camera.right = d;
+			dirLight.shadow.camera.top = d;
+			dirLight.shadow.camera.bottom = -d;
+			dirLight.shadow.bias = -0.0005;
+			scene.add(dirLight);
+
+			// Scene containers
+			levelGroup = new THREE.Group();
+			scene.add(levelGroup);
+
+			particleGroup = new THREE.Group();
+			scene.add(particleGroup);
+
+			buildJungleEnvironment();
+
+			// WebGLRenderer with soft shadows & antialiasing
+			renderer = new THREE.WebGLRenderer({ antialias: true });
+			renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+			renderer.setSize(window.innerWidth, window.innerHeight);
+			renderer.shadowMap.enabled = true;
+			renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+			container.appendChild(renderer.domElement);
+
+			window.addEventListener("resize", onWindowResize);
+		}
+
+		function onWindowResize() {
+			if (!camera || !renderer) return;
+			camera.aspect = window.innerWidth / window.innerHeight;
+			camera.updateProjectionMatrix();
+			renderer.setSize(window.innerWidth, window.innerHeight);
+		}
+
+		// -------------------------------------------------------------------------
+		// 8. LEVEL LOADER & SKY-FALL TRAPPING SEQUENCE
+		// -------------------------------------------------------------------------
+		function clearLevel() {
+			// Cancel any pending victory popup when switching/restarting levels
+			if (victoryTimeoutId) {
+				clearTimeout(victoryTimeoutId);
+				victoryTimeoutId = null;
+			}
+			while (levelGroup.children.length > 0) {
+				levelGroup.remove(levelGroup.children[0]);
+			}
+			while (particleGroup.children.length > 0) {
+				particleGroup.remove(particleGroup.children[0]);
+			}
+			particles = [];
+			switches = [];
+			cages = [];
+			waterFlows = [];
+			barriers = [];
+			monkeys = [];
+			melons = [];
+			alligators = [];
+			fallingObjects = [];
+			gateEntity = null;
+			player = null;
+			undoStack = [];
+			movesCount = 0;
+			pushesCount = 0;
+			rollOverMesh.visible = false;
+		}
+
+		function loadLevel(index, options = {}) {
+			const { startInTitle = false, fastDrop = false } = options;
+			clearLevel();
+			audio.resetMelody();
+
+			currentLevelIndex = index;
+			const levelData = LEVELS[index];
+			gridRows = levelData.map.length;
+			gridCols = levelData.map[0].length;
+			staticGrid = [];
+
+			// Align the 50-unit voxel GridHelper flush with tile edges for both odd & even dimensions
+			gridHelper.position.x = (gridCols % 2 === 1) ? TILE_SIZE / 2 : 0;
+			gridHelper.position.z = (gridRows % 2 === 1) ? TILE_SIZE / 2 : 0;
+
+			// Auto-frame camera distance nicely for each puzzle size (scales smoothly for 10x10–12x11 maps!)
+			const maxDim = Math.max(gridCols, gridRows);
+			const isPortrait = window.innerHeight > window.innerWidth;
+			camState.targetRadius = (maxDim * 72 + 190) * (isPortrait ? 1.24 : 1.0);
+			camState.targetTheta = 0.28;
+			camState.targetPhi = 0.88;
+			if (startInTitle) {
+				camState.radius = camState.targetRadius;
+				camState.theta = camState.targetTheta;
+				camState.phi = camState.targetPhi;
+			}
+
+			const songbirdPalette = [0xfef08a, 0x38bdf8, 0xfb7185, 0xc084fc, 0xfb923c];
+			let cageCounter = 0;
+			const rawMapStr = levelData.map.join("");
+			const totalCagesInLevel = (rawMapStr.match(/[CB]/g) || []).length;
+			const gateDelay = fastDrop ? 0.28 : 0.62 + Math.min(totalCagesInLevel, 5) * 0.16 + 0.18;
+
+			const floorGeo = new THREE.BoxGeometry(TILE_SIZE - 1, 4, TILE_SIZE - 1);
+
+			// Helper to peek raw level character for auto-orienting 3D staircases
+			const rawCharAt = (c, r) => {
+				if (r < 0 || r >= gridRows || c < 0 || c >= gridCols) return "#";
+				return levelData.map[r][c];
+			};
+			const isRawSecondFloor = (ch) => ch === "2" || ch === "B" || ch === "Q" || ch === "W";
+
+			for (let r = 0; r < gridRows; r++) {
+				const rowArr = [];
+				for (let c = 0; c < gridCols; c++) {
+					const ch = levelData.map[r][c];
+					const pos = gridToWorld(c, r);
+					const isWater = ch === "^" || ch === "v" || ch === "<" || ch === ">";
+
+					// Sandstone jungle temple base floor tile (skip under recessed water channels)
+					if (!isWater) {
+						const floorMat = (c + r) % 2 === 0
+							? sharedMaterials.floorLight
+							: ((c * 3 + r * 5) % 7 === 0 ? sharedMaterials.floorMoss : sharedMaterials.floorDark);
+						const floorTile = new THREE.Mesh(floorGeo, floorMat);
+						floorTile.position.set(pos.x, 0, pos.z);
+						floorTile.receiveShadow = true;
+						levelGroup.add(floorTile);
+					}
+
+					if (ch === "#") {
+						rowArr.push("#");
+						const wallMesh = createWallVoxelMesh(c, r);
+						wallMesh.position.set(pos.x, 2, pos.z);
+						levelGroup.add(wallMesh);
+
+						// Perimeter & temple blocks plummet from the sky to trap the Papagaio!
+						const distFromCenter = Math.hypot(c - gridCols / 2, r - gridRows / 2);
+						const dropDelay = fastDrop ? distFromCenter * 0.018 : 0.08 + distFromCenter * 0.048;
+						registerFallingObject(wallMesh, 2, dropDelay, "wall", startInTitle);
+					} else if (ch === "G") {
+						rowArr.push("G");
+						const gateBuilt = createGateMesh();
+						gateBuilt.group.position.set(pos.x, 2, pos.z);
+						levelGroup.add(gateBuilt.group);
+
+						gateEntity = {
+							col: c,
+							row: r,
+							group: gateBuilt.group,
+							barsGroup: gateBuilt.barsGroup,
+							lockCrystal: gateBuilt.lockCrystal,
+							lockCrystalMat: gateBuilt.lockCrystalMat,
+							exitGlow: gateBuilt.exitGlow,
+							open: false,
+							openProgress: 0
+						};
+
+						// Heavy iron gate drops last to seal the trap!
+						registerFallingObject(gateBuilt.group, 2, gateDelay, "gate", startInTitle);
+					} else if (ch === "S") {
+						rowArr.push("S");
+						const swBuilt = createSwitchMesh();
+						swBuilt.group.position.set(pos.x, 2, pos.z);
+						levelGroup.add(swBuilt.group);
+
+						switches.push({
+							col: c,
+							row: r,
+							mesh: swBuilt.group,
+							ringMat: swBuilt.ringMat,
+							crystal: swBuilt.crystal,
+							active: false
+						});
+					} else if (isWater) {
+						rowArr.push(ch);
+						const wdc = ch === "<" ? -1 : (ch === ">" ? 1 : 0);
+						const wdr = ch === "^" ? -1 : (ch === "v" ? 1 : 0);
+						const waterBuilt = createWaterTileMesh(wdc, wdr);
+						waterBuilt.group.position.set(pos.x, 0, pos.z);
+						levelGroup.add(waterBuilt.group);
+
+						waterFlows.push({
+							col: c,
+							row: r,
+							dc: wdc,
+							dr: wdr,
+							stripes: waterBuilt.stripes,
+							foamDots: waterBuilt.foamDots,
+							surface: waterBuilt.surface,
+							deepWater: waterBuilt.deepWater
+						});
+					} else if (ch === "H") {
+						rowArr.push("H");
+						// Auto-orient stairs from the 1st-floor side up toward the 2nd-floor side
+						let ascDc = 0, ascDr = -1;
+						const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+						for (const [dx, dy] of dirs) {
+							if (isRawSecondFloor(rawCharAt(c + dx, r + dy)) && !isRawSecondFloor(rawCharAt(c - dx, r - dy))) {
+								ascDc = dx;
+								ascDr = dy;
+								break;
+							}
+						}
+						const stairsMesh = createStairsMesh(ascDc, ascDr);
+						stairsMesh.position.set(pos.x, 2, pos.z);
+						levelGroup.add(stairsMesh);
+					} else if (ch === "2" || ch === "W" || ch === "B" || ch === "Q") {
+						// Build the elevated 2nd-floor terrace block beneath all 2nd-floor tiles
+						const terraceMesh = createSecondFloorTerraceMesh(c, r);
+						terraceMesh.position.set(pos.x, 2, pos.z);
+						levelGroup.add(terraceMesh);
+
+						if (ch === "W") {
+							rowArr.push("W");
+							const upperWall = createWallVoxelMesh(c, r);
+							upperWall.position.set(pos.x, getFloorY(1), pos.z);
+							levelGroup.add(upperWall);
+							const distFromCenter = Math.hypot(c - gridCols / 2, r - gridRows / 2);
+							const dropDelay = fastDrop ? distFromCenter * 0.02 : 0.14 + distFromCenter * 0.05;
+							registerFallingObject(upperWall, getFloorY(1), dropDelay, "wall", startInTitle);
+						} else {
+							rowArr.push("2");
+							if (ch === "B") {
+								const birdColor = songbirdPalette[cageCounter % songbirdPalette.length];
+								const cageBuilt = createBirdCageMesh(birdColor);
+								cageBuilt.group.position.set(pos.x, getFloorY(1), pos.z);
+								levelGroup.add(cageBuilt.group);
+
+								cages.push({
+									id: cageCounter,
+									col: c,
+									row: r,
+									floor: 1,
+									mesh: cageBuilt.group,
+									birdGroup: cageBuilt.birdGroup,
+									glowMat: cageBuilt.glowMat,
+									onSwitch: false,
+									anim: null,
+									driftSteps: 0
+								});
+
+								const cageDelay = fastDrop ? 0.16 + cageCounter * 0.05 : 0.62 + cageCounter * 0.16;
+								registerFallingObject(cageBuilt.group, getFloorY(1), cageDelay, "cage", startInTitle);
+								cageCounter++;
+							} else if (ch === "Q") {
+								const parrotBuilt = createPapagaioMesh();
+								parrotBuilt.group.position.set(pos.x, getFloorY(1), pos.z);
+								parrotBuilt.group.rotation.y = dirToAngle(0, -1);
+								levelGroup.add(parrotBuilt.group);
+
+								player = {
+									col: c,
+									row: r,
+									floor: 1,
+									facingCol: 0,
+									facingRow: -1,
+									mesh: parrotBuilt.group,
+									leftWing: parrotBuilt.leftWing,
+									rightWing: parrotBuilt.rightWing,
+									head: parrotBuilt.head,
+									targetRotY: dirToAngle(0, -1),
+									anim: null,
+									driftSteps: 0,
+									pushAnimTime: 0
+								};
+							}
+						}
+					} else if (ch === "C") {
+						rowArr.push(".");
+						const birdColor = songbirdPalette[cageCounter % songbirdPalette.length];
+						const cageBuilt = createBirdCageMesh(birdColor);
+						cageBuilt.group.position.set(pos.x, 2, pos.z);
+						levelGroup.add(cageBuilt.group);
+
+						cages.push({
+							id: cageCounter,
+							col: c,
+							row: r,
+							floor: 0,
+							mesh: cageBuilt.group,
+							birdGroup: cageBuilt.birdGroup,
+							glowMat: cageBuilt.glowMat,
+							onSwitch: false,
+							anim: null,
+							driftSteps: 0
+						});
+
+						// Cages slam down dramatically around the Papagaio!
+						const cageDelay = fastDrop ? 0.16 + cageCounter * 0.05 : 0.62 + cageCounter * 0.16;
+						registerFallingObject(cageBuilt.group, 2, cageDelay, "cage", startInTitle);
+						cageCounter++;
+					} else if (ch === "X") {
+						rowArr.push("X");
+						const barrierMesh = createBarrierMesh();
+						barrierMesh.position.set(pos.x, 2, pos.z);
+						levelGroup.add(barrierMesh);
+
+						barriers.push({
+							col: c,
+							row: r,
+							mesh: barrierMesh,
+							broken: false
+						});
+						const distFromCenter = Math.hypot(c - gridCols / 2, r - gridRows / 2);
+						const dropDelay = fastDrop ? distFromCenter * 0.02 : 0.22 + distFromCenter * 0.05;
+						registerFallingObject(barrierMesh, 2, dropDelay, "wall", startInTitle);
+					} else if (ch === "M") {
+						rowArr.push(".");
+						// Home leafy melon vine patch (watermelon regrows here after being eaten!)
+						const vinePatch = createMelonVinePatchMesh();
+						vinePatch.position.set(pos.x, 2, pos.z);
+						levelGroup.add(vinePatch);
+
+						const melonMesh = createMelonMesh();
+						melonMesh.position.set(pos.x, 2, pos.z);
+						levelGroup.add(melonMesh);
+
+						melons.push({
+							id: melons.length,
+							col: c,
+							row: r,
+							homeCol: c,
+							homeRow: r,
+							floor: 0,
+							mesh: melonMesh,
+							eaten: false,
+							regrowTimer: 0,
+							anim: null,
+							driftSteps: 0
+						});
+						registerFallingObject(melonMesh, 2, fastDrop ? 0.18 : 0.55, "cage", startInTitle);
+					} else if (ch === "A") {
+						rowArr.push(".");
+						// Guard post floor marker
+						const postRing = new THREE.Mesh(
+							new THREE.RingGeometry(15, 20, 4),
+							new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+						);
+						postRing.rotation.x = -Math.PI / 2;
+						postRing.rotation.z = Math.PI / 4;
+						postRing.position.set(pos.x, 2.3, pos.z);
+						levelGroup.add(postRing);
+
+						// Match config if provided, otherwise default South-facing guard
+						const cfg = (levelData.alligators || []).find(a => a.col === c && a.row === r) || {
+							col: c, row: r, faceCol: 0, faceRow: 1, eatDuration: 8.0, lureRadius: 3
+						};
+						const gatorBuilt = createAlligatorMesh();
+						gatorBuilt.group.position.set(pos.x, 2, pos.z);
+						const initAngle = dirToAngle(cfg.faceCol, cfg.faceRow);
+						gatorBuilt.group.rotation.y = initAngle;
+						levelGroup.add(gatorBuilt.group);
+
+						alligators.push({
+							id: alligators.length,
+							col: c,
+							row: r,
+							homeCol: c,
+							homeRow: r,
+							faceCol: cfg.faceCol,
+							faceRow: cfg.faceRow,
+							targetRotY: initAngle,
+							eatDuration: cfg.eatDuration || 8.0,
+							lureRadius: cfg.lureRadius || 3,
+							state: "guarding", // "guarding" | "walking_to_melon" | "eating" | "rushing_back"
+							targetMelonId: null,
+							eatTimer: 0,
+							stepAnim: null,
+							mesh: gatorBuilt.group,
+							upperJawGroup: gatorBuilt.upperJawGroup,
+							tailGroup: gatorBuilt.tailGroup,
+							timerGroup: gatorBuilt.timerGroup,
+							barFill: gatorBuilt.barFill,
+							barFillMat: gatorBuilt.barFillMat
+						});
+					} else if (ch === "P") {
+						rowArr.push(".");
+						const parrotBuilt = createPapagaioMesh();
+						parrotBuilt.group.position.set(pos.x, 2, pos.z);
+						// Face toward the puzzle center/gate initially (-Z = up)
+						parrotBuilt.group.rotation.y = dirToAngle(0, -1);
+						levelGroup.add(parrotBuilt.group);
+
+						player = {
+							col: c,
+							row: r,
+							floor: 0,
+							facingCol: 0,
+							facingRow: -1,
+							mesh: parrotBuilt.group,
+							leftWing: parrotBuilt.leftWing,
+							rightWing: parrotBuilt.rightWing,
+							head: parrotBuilt.head,
+							targetRotY: dirToAngle(0, -1),
+							anim: null,
+							driftSteps: 0,
+							pushAnimTime: 0
+						};
+					} else {
+						rowArr.push(".");
+					}
+				}
+				staticGrid.push(rowArr);
+			}
+
+			// Spawn Swinging Mico-Leão-Dourado Monkeys (if defined on this level)
+			if (levelData.monkeys && levelData.monkeys.length > 0) {
+				levelData.monkeys.forEach((mCfg, idx) => {
+					const mBuilt = createMonkeyMesh();
+					levelGroup.add(mBuilt.root);
+
+					const isX = mCfg.axis === "x";
+					const startCol = isX ? mCfg.minCol : mCfg.col;
+					const startRow = isX ? mCfg.row : mCfg.minRow;
+					const endCol = isX ? mCfg.maxCol : mCfg.col;
+					const endRow = isX ? mCfg.row : mCfg.maxRow;
+					const pA = gridToWorld(startCol, startRow);
+					const pB = gridToWorld(endCol, endRow);
+					const anchor = new THREE.Vector3((pA.x + pB.x) / 2, 235, (pA.z + pB.z) / 2);
+
+					// Overhead jungle canopy branch anchor + subtle swing-zone floor trail markers
+					const branch = new THREE.Mesh(
+						new THREE.BoxGeometry(isX ? (pB.x - pA.x) + 60 : 18, 12, isX ? 18 : (pB.z - pA.z) + 60),
+						sharedMaterials.trunk
+					);
+					branch.position.copy(anchor);
+					branch.position.y += 6;
+					levelGroup.add(branch);
+
+					const trailMat = new THREE.MeshBasicMaterial({
+						color: 0xfbbf24,
+						transparent: true,
+						opacity: 0.22,
+						side: THREE.DoubleSide
+					});
+					const minC = isX ? mCfg.minCol : mCfg.minRow;
+					const maxC = isX ? mCfg.maxCol : mCfg.maxRow;
+					for (let k = minC; k <= maxC; k++) {
+						const tc = isX ? k : mCfg.col;
+						const tr = isX ? mCfg.row : k;
+						const tp = gridToWorld(tc, tr);
+						const mark = new THREE.Mesh(new THREE.PlaneGeometry(TILE_SIZE * 0.72, TILE_SIZE * 0.72), trailMat);
+						mark.rotation.x = -Math.PI / 2;
+						mark.position.set(tp.x, 2.35, tp.z);
+						levelGroup.add(mark);
+					}
+
+					monkeys.push({
+						id: idx,
+						axis: mCfg.axis,
+						fixedRow: mCfg.row,
+						fixedCol: mCfg.col,
+						minCoord: minC,
+						maxCoord: maxC,
+						pA,
+						pB,
+						anchor,
+						restDuration: mCfg.restDuration || 1.8,
+						swingDuration: mCfg.swingDuration || 1.2,
+						state: mCfg.startEnd === 1 ? "rest_end" : "rest_start",
+						timer: 0,
+						currentCol: mCfg.startEnd === 1 ? endCol : startCol,
+						currentRow: mCfg.startEnd === 1 ? endRow : startRow,
+						lastBonkTime: 0,
+						root: mBuilt.root,
+						bodyGroup: mBuilt.bodyGroup,
+						vine: mBuilt.vine,
+						restRing: mBuilt.restRing,
+						restRingMat: mBuilt.restRingMat
+					});
+				});
+			}
+
+			// Add a welcoming jungle escape path just outside the temple gate
+			if (gateEntity) {
+				const outsidePos = gridToWorld(gateEntity.col, gateEntity.row - 1);
+				const escapePad = new THREE.Mesh(
+					new THREE.BoxGeometry(TILE_SIZE * 1.4, 4, TILE_SIZE * 1.1),
+					sharedMaterials.floorMoss
+				);
+				escapePad.position.set(outsidePos.x, 0, outsidePos.z);
+				escapePad.receiveShadow = true;
+				levelGroup.add(escapePad);
+			}
+
+			updateHUD();
+
+			if (startInTitle) {
+				gamePhase = "title";
+			} else {
+				beginSkyDropSequence(fastDrop);
+			}
+		}
+
+		function registerFallingObject(mesh, targetY, delay, kind, hideUntilStart) {
+			const startY = 460 + Math.random() * 140;
+			mesh.position.y = startY;
+			mesh.visible = !hideUntilStart;
+			fallingObjects.push({
+				mesh,
+				targetY,
+				startY,
+				delay,
+				elapsed: 0,
+				velY: 0,
+				landed: false,
+				bounced: false,
+				kind
+			});
+		}
+
+		function beginSkyDropSequence(fastDrop = false) {
+			gamePhase = "intro_drop";
+			fallingObjects.forEach(item => {
+				item.mesh.visible = true;
+				item.mesh.position.y = item.startY;
+				item.elapsed = 0;
+				item.velY = 0;
+				item.landed = false;
+				item.bounced = false;
+			});
+
+			if (!fastDrop) {
+				showToast("📦", "Watch out! Boxes & walls are falling from the sky!", 2400);
+			}
+		}
+
+		// -------------------------------------------------------------------------
+		// 9. CORE SOKOBAN LOGIC (Arrow Keys = Move/Face, SPACE BAR = Push Cage)
+		// -------------------------------------------------------------------------
+		function isInsideGrid(c, r) {
+			return r >= 0 && r < gridRows && c >= 0 && c < gridCols;
+		}
+
+		function getCageAt(c, r) {
+			return cages.find(box => box.col === c && box.row === r) || null;
+		}
+
+		function getMelonAt(c, r) {
+			return melons.find(m => !m.eaten && m.col === c && m.row === r) || null;
+		}
+
+		function getAlligatorAt(c, r, excludeId = -1) {
+			return alligators.find(g => g.id !== excludeId && g.col === c && g.row === r) || null;
+		}
+
+		function isCellWalkableForPlayer(c, r, fromFloor = player ? player.floor : 0) {
+			if (!isInsideGrid(c, r)) return false;
+			const tile = staticGrid[r][c];
+			if (tile === "#" || tile === "W" || tile === "X") return false;
+			if (tile === "G" && gateEntity && !gateEntity.open) return false;
+			if (getCageAt(c, r)) return false;
+			if (getMelonAt(c, r)) return false;
+			if (fromFloor === 0 && getAlligatorAt(c, r)) return false;
+			// Enforce stairs for moving between 1st floor (0) and 2nd floor (1)
+			const destElev = getTileElevation(c, r);
+			if (Math.abs(destElev - fromFloor) > 0.5) return false;
+			return true;
+		}
+
+		function isCellEmptyForCage(c, r, fromFloor = 0, ignorePlayer = true) {
+			if (!isInsideGrid(c, r)) return false;
+			const tile = staticGrid[r][c];
+			if (tile === "#" || tile === "W" || tile === "X" || tile === "G" || tile === "H") return false;
+			if (getCageAt(c, r)) return false;
+			if (getMelonAt(c, r)) return false;
+			if (fromFloor === 0 && getAlligatorAt(c, r)) return false;
+			if (!ignorePlayer && player && player.col === c && player.row === r) return false;
+			// Cages can slide on the same floor or drop DOWN from 2nd floor (1) to 1st floor (0)
+			const destElev = getTileElevation(c, r);
+			if (destElev > fromFloor) return false;
+			return true;
+		}
+
+		function isAnyAnimationRunning() {
+			if (player && player.anim) return true;
+			if (cages.some(b => b.anim !== null)) return true;
+			if (melons.some(m => m.anim !== null)) return true;
+			return false;
+		}
+
+		function saveUndoSnapshot() {
+			undoStack.push({
+				playerCol: player.col,
+				playerRow: player.row,
+				playerFloor: player.floor,
+				facingCol: player.facingCol,
+				facingRow: player.facingRow,
+				movesCount,
+				pushesCount,
+				cages: cages.map(b => ({ id: b.id, col: b.col, row: b.row, floor: b.floor })),
+				melons: melons.map(m => ({ id: m.id, col: m.col, row: m.row, eaten: m.eaten, regrowTimer: m.regrowTimer })),
+				barriers: barriers.map(br => ({ col: br.col, row: br.row, broken: br.broken }))
+			});
+			if (undoStack.length > 150) undoStack.shift();
+		}
+
+		/**
+		 * Checks if the Papagaio standing on a flowing jungle rapid should be dragged 1 tile downstream!
+		 */
+		function tryStartPlayerWaterDrift() {
+			if (!player || player.anim || player.floor !== 0 || gamePhase !== "playing") return false;
+			const wDir = getWaterDir(player.col, player.row);
+			if (!wDir) {
+				player.driftSteps = 0;
+				return false;
+			}
+			if (player.driftSteps >= 24) {
+				player.driftSteps = 0;
+				return false;
+			}
+
+			const nextCol = player.col + wDir[0];
+			const nextRow = player.row + wDir[1];
+
+			// Can be swept right through an OPEN gate!
+			if (gateEntity && gateEntity.open && nextCol === gateEntity.col && nextRow === gateEntity.row) {
+				const fromPos = gridToWorld(player.col, player.row);
+				const toPos = gridToWorld(nextCol, nextRow);
+				player.col = nextCol;
+				player.row = nextRow;
+				player.floor = 0;
+				player.anim = {
+					from: fromPos.clone(),
+					to: toPos.clone(),
+					fromY: getFloorY(0),
+					toY: getFloorY(0),
+					elapsed: 0,
+					duration: 0.18,
+					isDrift: true
+				};
+				audio.playSplash(0.85);
+				spawnParticles(fromPos, 0x7dd3fc, 8, 55, 75);
+				triggerVictory();
+				return true;
+			}
+
+			if (!isCellWalkableForPlayer(nextCol, nextRow, player.floor)) {
+				player.driftSteps = 0;
+				return false;
+			}
+
+			const fromPos = gridToWorld(player.col, player.row);
+			const toPos = gridToWorld(nextCol, nextRow);
+			const nextElev = getTileElevation(nextCol, nextRow);
+			player.col = nextCol;
+			player.row = nextRow;
+			player.floor = nextElev;
+			player.driftSteps++;
+			player.anim = {
+				from: fromPos.clone(),
+				to: toPos.clone(),
+				fromY: getFloorY(0),
+				toY: getFloorY(nextElev),
+				elapsed: 0,
+				duration: 0.13,
+				isDrift: true
+			};
+
+			audio.playSplash(0.68);
+			spawnParticles(fromPos, 0x7dd3fc, 6, 48, 68);
+			return true;
+		}
+
+		/**
+		 * Checks if a watermelon resting on a flowing jungle rapid should drift along the stream.
+		 */
+		function tryStartMelonWaterDrift(melon) {
+			if (!melon || melon.eaten || melon.anim || melon.floor !== 0) return false;
+			const wDir = getWaterDir(melon.col, melon.row);
+			if (!wDir) {
+				melon.driftSteps = 0;
+				return false;
+			}
+			if (melon.driftSteps >= 24) {
+				melon.driftSteps = 0;
+				return false;
+			}
+			const nextCol = melon.col + wDir[0];
+			const nextRow = melon.row + wDir[1];
+			if (!isCellEmptyForCage(nextCol, nextRow, 0, false)) {
+				melon.driftSteps = 0;
+				return false;
+			}
+			const fromPos = gridToWorld(melon.col, melon.row);
+			const toPos = gridToWorld(nextCol, nextRow);
+			melon.col = nextCol;
+			melon.row = nextRow;
+			melon.driftSteps++;
+			melon.anim = {
+				from: fromPos.clone(),
+				to: toPos.clone(),
+				fromY: getFloorY(0),
+				toY: getFloorY(0),
+				elapsed: 0,
+				duration: 0.13,
+				isDrift: true
+			};
+			audio.playSplash(0.65);
+			spawnParticles(fromPos, 0x4ade80, 5, 45, 65);
+			return true;
+		}
+
+		/**
+		 * Checks if a cage resting on a flowing jungle water tile should drift 1 tile along the stream.
+		 */
+		function tryStartWaterDrift(cage) {
+			if (!cage || cage.anim || cage.floor !== 0) return false;
+			const wDir = getWaterDir(cage.col, cage.row);
+			if (!wDir) {
+				cage.driftSteps = 0;
+				return false;
+			}
+			if (cage.driftSteps >= 24) {
+				cage.driftSteps = 0;
+				return false;
+			}
+
+			const nextCol = cage.col + wDir[0];
+			const nextRow = cage.row + wDir[1];
+			if (!isCellEmptyForCage(nextCol, nextRow, cage.floor, false)) {
+				cage.driftSteps = 0;
+				return false;
+			}
+
+			const fromPos = gridToWorld(cage.col, cage.row);
+			const toPos = gridToWorld(nextCol, nextRow);
+			cage.col = nextCol;
+			cage.row = nextRow;
+			cage.driftSteps++;
+			cage.anim = {
+				from: fromPos.clone(),
+				to: toPos.clone(),
+				fromY: getFloorY(0),
+				toY: getFloorY(0),
+				elapsed: 0,
+				duration: 0.13,
+				isDrop: false,
+				isDrift: true
+			};
+
+			audio.playSplash(0.72);
+			spawnParticles(fromPos, 0x38bdf8, 6, 48, 70);
+			return true;
+		}
+
+		/**
+		 * Resumes drifting for any cage waiting in a river channel once an obstacle (like the player) moves away.
+		 */
+		function triggerWaitingRiverCages() {
+			cages.forEach(cage => {
+				if (!cage.anim && cage.floor === 0 && getWaterDir(cage.col, cage.row)) {
+					tryStartWaterDrift(cage);
+				}
+			});
+			melons.forEach(melon => {
+				if (!melon.eaten && !melon.anim && melon.floor === 0 && getWaterDir(melon.col, melon.row)) {
+					tryStartMelonWaterDrift(melon);
+				}
+			});
+		}
+
+		/**
+		 * Launches a bird cage forcefully when kicked by a swinging Mico-Leão-Dourado!
+		 * Smashes through Cracked Jungle Barriers (X) on impact!
+		 */
+		function launchCageFromMonkeyBump(cage, dc, dr) {
+			if (!cage || cage.anim || cage.floor !== 0) return;
+
+			let curC = cage.col;
+			let curR = cage.row;
+			let smashBarrier = null;
+			let stepsMoved = 0;
+
+			for (let step = 0; step < 10; step++) {
+				const nc = curC + dc;
+				const nr = curR + dr;
+				if (!isInsideGrid(nc, nr)) break;
+
+				const tile = staticGrid[nr][nc];
+				if (tile === "X") {
+					// Found a Cracked Barrier to SMASH!
+					smashBarrier = barriers.find(b => !b.broken && b.col === nc && b.row === nr) || null;
+					curC = nc;
+					curR = nr;
+					stepsMoved++;
+					// Carry 1 extra tile of momentum past the shattered barrier if completely open
+					const afterC = nc + dc;
+					const afterR = nr + dr;
+					if (isCellEmptyForCage(afterC, afterR, 0, false) && staticGrid[afterR][afterC] !== "S") {
+						curC = afterC;
+						curR = afterR;
+						stepsMoved++;
+					}
+					break;
+				}
+
+				if (!isCellEmptyForCage(nc, nr, 0, false)) break;
+				curC = nc;
+				curR = nr;
+				stepsMoved++;
+			}
+
+			if (stepsMoved === 0) return;
+
+			const fromPos = gridToWorld(cage.col, cage.row);
+			const toPos = gridToWorld(curC, curR);
+			cage.col = curC;
+			cage.row = curR;
+			cage.driftSteps = 0;
+			cage.anim = {
+				from: fromPos.clone(),
+				to: toPos.clone(),
+				fromY: getFloorY(0),
+				toY: getFloorY(0),
+				elapsed: 0,
+				duration: Math.min(0.42, 0.11 * stepsMoved),
+				isDrop: false,
+				isDrift: false,
+				isMonkeyLaunch: true,
+				smashBarrier
+			};
+
+			audio.playMonkeyChatter();
+			audio.playPush();
+			spawnParticles(fromPos, 0xfbbf24, 12, 90, 120);
+		}
+
+		/**
+		 * Playfully bonks the Papagaio out of a swinging monkey's lane onto an adjacent safe tile.
+		 */
+		function bonkPlayerFromMonkey(monkey) {
+			if (!player || player.anim || player.floor !== 0) return;
+			const perpDirs = monkey.axis === "x" ? [[0, 1], [0, -1], [-1, 0], [1, 0]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+			for (const [dx, dy] of perpDirs) {
+				const nc = player.col + dx;
+				const nr = player.row + dy;
+				if (isCellWalkableForPlayer(nc, nr, 0)) {
+					const fromPos = gridToWorld(player.col, player.row);
+					const toPos = gridToWorld(nc, nr);
+					player.col = nc;
+					player.row = nr;
+					player.floor = getTileElevation(nc, nr);
+					player.anim = {
+						from: fromPos.clone(),
+						to: toPos.clone(),
+						fromY: getFloorY(0),
+						toY: getFloorY(player.floor),
+						elapsed: 0,
+						duration: 0.22
+					};
+					audio.playMonkeyChatter();
+					audio.playSquawk();
+					camState.shakeTime = 0.14;
+					camState.shakeIntensity = 5;
+					spawnParticles(fromPos, 0xfacc15, 10, 75, 110);
+					showToast("🐒", "Bonk! Cross during the Mico-Leão-Dourado's brief rest!", 2100);
+					return;
+				}
+			}
+		}
+
+		/**
+		 * 4-directional BFS pathfinder for Alligators chasing watermelons or rushing back to guard!
+		 */
+		function findAlligatorPath(gator, goalCol, goalRow, allowGoalMelon = true) {
+			if (gator.col === goalCol && gator.row === goalRow) return [];
+			const visited = new Set([`${gator.col},${gator.row}`]);
+			const queue = [{ c: gator.col, r: gator.row, path: [] }];
+			const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+
+			while (queue.length > 0) {
+				const cur = queue.shift();
+				for (const [dc, dr] of dirs) {
+					const nc = cur.c + dc;
+					const nr = cur.r + dr;
+					const key = `${nc},${nr}`;
+					if (!isInsideGrid(nc, nr) || visited.has(key)) continue;
+
+					const tile = staticGrid[nr][nc];
+					if (tile === "#" || tile === "W" || tile === "X" || tile === "2" || tile === "H") continue;
+					if (tile === "G" && gateEntity && !gateEntity.open) continue;
+					if (getCageAt(nc, nr)) continue;
+					if (getAlligatorAt(nc, nr, gator.id)) continue;
+					if (!(allowGoalMelon && nc === goalCol && nr === goalRow) && getMelonAt(nc, nr)) continue;
+
+					const nextPath = cur.path.concat([[nc, nr]]);
+					if (nc === goalCol && nr === goalRow) return nextPath;
+					visited.add(key);
+					queue.push({ c: nc, r: nr, path: nextPath });
+				}
+			}
+			return null;
+		}
+
+		/**
+		 * Gently nudges the Papagaio aside if a rushing Alligator reclaims its tile.
+		 */
+		function nudgePlayerAwayFromAlligator(gator) {
+			if (!player || player.col !== gator.col || player.row !== gator.row || player.floor !== 0) return;
+			const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+			for (const [dx, dy] of dirs) {
+				const nc = player.col + dx;
+				const nr = player.row + dy;
+				if (isCellWalkableForPlayer(nc, nr, 0)) {
+					const fromPos = gridToWorld(player.col, player.row);
+					const toPos = gridToWorld(nc, nr);
+					player.col = nc;
+					player.row = nr;
+					player.floor = getTileElevation(nc, nr);
+					player.anim = {
+						from: fromPos.clone(),
+						to: toPos.clone(),
+						fromY: getFloorY(0),
+						toY: getFloorY(player.floor),
+						elapsed: 0,
+						duration: 0.18
+					};
+					audio.playSquawk();
+					return;
+				}
+			}
+		}
+
+		/**
+		 * Arrow key / D-Pad handler:
+		 * Rotates the Papagaio toward the direction.
+		 * - If the tile is clear, hops into it.
+		 * - If a bird cage is right there, turns to face it and prompts SPACE BAR to push!
+		 */
+		function attemptMove(dc, dr) {
+			if (gamePhase !== "playing" || !player || isAnyAnimationRunning()) return;
+
+			audio.init();
+
+			// Rotate Papagaio to face the pressed direction
+			player.facingCol = dc;
+			player.facingRow = dr;
+			player.targetRotY = dirToAngle(dc, dr);
+
+			const targetCol = player.col + dc;
+			const targetRow = player.row + dr;
+
+			// Check if stepping through the OPEN Temple Gate -> VICTORY!
+			if (gateEntity && gateEntity.open && player.floor === 0 && targetCol === gateEntity.col && targetRow === gateEntity.row) {
+				saveUndoSnapshot();
+				movesCount++;
+				const fromPos = gridToWorld(player.col, player.row);
+				const toPos = gridToWorld(targetCol, targetRow);
+				const fromY = getFloorY(player.floor);
+				player.col = targetCol;
+				player.row = targetRow;
+				player.floor = 0;
+				player.anim = {
+					from: fromPos.clone(),
+					to: toPos.clone(),
+					fromY,
+					toY: getFloorY(0),
+					elapsed: 0,
+					duration: 0.22
+				};
+				audio.playHop();
+				updateHUD();
+				triggerVictory();
+				return;
+			}
+
+			// If a cage on the SAME floor is directly ahead, face it eagerly and remind player to press SPACE!
+			const blockingCage = getCageAt(targetCol, targetRow);
+			if (blockingCage && blockingCage.floor === player.floor) {
+				audio.playSquawk();
+				updatePushIndicator();
+				const pushTargetC = targetCol + dc;
+				const pushTargetR = targetRow + dr;
+				if (isCellEmptyForCage(pushTargetC, pushTargetR, blockingCage.floor)) {
+					const willDrop = blockingCage.floor > getTileElevation(pushTargetC, pushTargetR);
+					showToast(
+						willDrop ? "⬇️" : "📦",
+						willDrop
+							? "Press SPACE BAR to push this cage down to the 1st floor!"
+							: "Press SPACE BAR to push this bird cage!",
+						1700
+					);
+				} else {
+					showToast("🧱", "Blocked behind this cage — try pushing from another side!", 1600);
+				}
+				return;
+			}
+
+			// If a pushable Watermelon is directly ahead
+			const blockingMelon = getMelonAt(targetCol, targetRow);
+			if (blockingMelon && player.floor === 0) {
+				audio.playSquawk();
+				updatePushIndicator();
+				showToast("🍉", "Press SPACE BAR to push the watermelon and bait the Jacaré!", 1800);
+				return;
+			}
+
+			// If an Alligator is blocking ahead
+			if (player.floor === 0 && getAlligatorAt(targetCol, targetRow)) {
+				audio.playGatorSnap();
+				updatePushIndicator();
+				showToast("🐊", "A Jacaré blocks the way! Push a watermelon nearby to bait it!", 2100);
+				return;
+			}
+
+			// If a Cracked Barrier (X) is blocking ahead
+			if (isInsideGrid(targetCol, targetRow) && staticGrid[targetRow][targetCol] === "X") {
+				audio.playSquawk();
+				updatePushIndicator();
+				showToast("💥", "Cracked barrier! Let the swinging Mico-Leão-Dourado kick a cage into it!", 2200);
+				return;
+			}
+
+			// If locked gate is ahead
+			if (gateEntity && !gateEntity.open && targetCol === gateEntity.col && targetRow === gateEntity.row) {
+				audio.playSquawk();
+				showToast("🔒", "Gate is locked! Push a cage onto every glowing switch.", 2000);
+				updatePushIndicator();
+				return;
+			}
+
+			// Walk into empty floor / switch / water / stairs
+			if (isCellWalkableForPlayer(targetCol, targetRow, player.floor)) {
+				saveUndoSnapshot();
+				const fromPos = gridToWorld(player.col, player.row);
+				const toPos = gridToWorld(targetCol, targetRow);
+				const fromY = getFloorY(player.floor);
+				const nextElev = getTileElevation(targetCol, targetRow);
+
+				player.col = targetCol;
+				player.row = targetRow;
+				player.floor = nextElev;
+				player.driftSteps = 0;
+				movesCount++;
+
+				player.anim = {
+					from: fromPos.clone(),
+					to: toPos.clone(),
+					fromY,
+					toY: getFloorY(nextElev),
+					elapsed: 0,
+					duration: 0.14
+				};
+
+				audio.playHop();
+				if (getWaterDir(targetCol, targetRow)) {
+					audio.playSplash(0.6);
+					spawnParticles(toPos, 0x7dd3fc, 6, 42, 60);
+				}
+				updateHUD();
+				updatePushIndicator();
+			} else {
+				// Friendly hint if bumping a 2nd-floor ledge or cliff
+				if (isInsideGrid(targetCol, targetRow)) {
+					const destElev = getTileElevation(targetCol, targetRow);
+					const tile = staticGrid[targetRow][targetCol];
+					if (tile !== "#" && tile !== "W" && Math.abs(destElev - player.floor) > 0.5) {
+						showToast("🪜", "Use the stone stairs to move between the 1st and 2nd floors!", 1800);
+					}
+				}
+				updatePushIndicator();
+			}
+		}
+
+		/**
+		 * SPACE BAR / PUSH button handler:
+		 * Pushes the bird cage (or watermelon!) directly in front of the Papagaio forward by 1 tile!
+		 * Supports dropping cages off the 2nd floor down to the 1st floor and into river currents!
+		 */
+		function attemptPush() {
+			if (gamePhase !== "playing" || !player || isAnyAnimationRunning()) return;
+
+			audio.init();
+
+			const dc = player.facingCol;
+			const dr = player.facingRow;
+			const targetCol = player.col + dc;
+			const targetRow = player.row + dr;
+			const cage = getCageAt(targetCol, targetRow);
+			const melon = player.floor === 0 ? getMelonAt(targetCol, targetRow) : null;
+
+			// Flap wings for push lunge animation
+			player.pushAnimTime = 0.25;
+
+			// Push a Watermelon to bait Alligators!
+			if (melon) {
+				const destCol = targetCol + dc;
+				const destRow = targetRow + dr;
+				if (!isCellEmptyForCage(destCol, destRow, 0)) {
+					audio.playSquawk();
+					showToast("🚫", "That watermelon is blocked behind it!", 1600);
+					return;
+				}
+				saveUndoSnapshot();
+				movesCount++;
+				pushesCount++;
+
+				const playerFrom = gridToWorld(player.col, player.row);
+				const playerTo = gridToWorld(targetCol, targetRow);
+				const melonFrom = gridToWorld(melon.col, melon.row);
+				const melonTo = gridToWorld(destCol, destRow);
+
+				player.col = targetCol;
+				player.row = targetRow;
+				player.floor = getTileElevation(targetCol, targetRow);
+				player.driftSteps = 0;
+				player.anim = {
+					from: playerFrom.clone(),
+					to: playerTo.clone(),
+					fromY: getFloorY(0),
+					toY: getFloorY(player.floor),
+					elapsed: 0,
+					duration: 0.15
+				};
+
+				melon.col = destCol;
+				melon.row = destRow;
+				melon.driftSteps = 0;
+				melon.anim = {
+					from: melonFrom.clone(),
+					to: melonTo.clone(),
+					fromY: getFloorY(0),
+					toY: getFloorY(0),
+					elapsed: 0,
+					duration: 0.15,
+					isDrift: false
+				};
+
+				audio.playPush();
+				audio.playHop(0.85);
+				spawnParticles(melonFrom, 0x4ade80, 6, 48, 60);
+				updateHUD();
+				updatePushIndicator();
+				return;
+			}
+
+			if (!cage || cage.floor !== player.floor) {
+				audio.playSquawk();
+				showToast("🦜", "Face a bird cage or watermelon with Arrow Keys, then press SPACE to push!", 1800);
+				return;
+			}
+
+			const cageCol = targetCol;
+			const cageRow = targetRow;
+			const destCol = cageCol + dc;
+			const destRow = cageRow + dr;
+
+			if (!isCellEmptyForCage(destCol, destRow, cage.floor)) {
+				audio.playSquawk();
+				camState.shakeTime = 0.12;
+				camState.shakeIntensity = 4;
+				const blockedByStairs = isInsideGrid(destCol, destRow) && staticGrid[destRow][destCol] === "H";
+				showToast(
+					"🚫",
+					blockedByStairs
+						? "Cages can't go on stairs — push them off the 2nd-floor ledge instead!"
+						: "That cage can't be pushed there — space behind it is blocked!",
+					1850
+				);
+				return;
+			}
+
+			// Valid Push! Save undo state, slide cage (or drop it from 2nd floor!) & step Papagaio forward
+			saveUndoSnapshot();
+			movesCount++;
+			pushesCount++;
+
+			const playerFrom = gridToWorld(player.col, player.row);
+			const playerTo = gridToWorld(cageCol, cageRow);
+			const cageFrom = gridToWorld(cage.col, cage.row);
+			const cageTo = gridToWorld(destCol, destRow);
+
+			const oldCageFloor = cage.floor;
+			const newCageFloor = getTileElevation(destCol, destRow);
+			const isDrop = oldCageFloor > newCageFloor;
+
+			player.col = cageCol;
+			player.row = cageRow;
+			player.floor = getTileElevation(cageCol, cageRow);
+			player.driftSteps = 0;
+			player.anim = {
+				from: playerFrom.clone(),
+				to: playerTo.clone(),
+				fromY: getFloorY(oldCageFloor),
+				toY: getFloorY(player.floor),
+				elapsed: 0,
+				duration: 0.16
+			};
+
+			cage.col = destCol;
+			cage.row = destRow;
+			cage.floor = newCageFloor;
+			cage.driftSteps = 0;
+			cage.anim = {
+				from: cageFrom.clone(),
+				to: cageTo.clone(),
+				fromY: getFloorY(oldCageFloor),
+				toY: getFloorY(newCageFloor),
+				elapsed: 0,
+				duration: isDrop ? 0.34 : 0.16,
+				isDrop,
+				isDrift: false
+			};
+
+			audio.playPush();
+			audio.playHop(0.85);
+			const dustPos = cageFrom.clone();
+			dustPos.y = getFloorY(oldCageFloor);
+			spawnParticles(dustPos, 0xd97706, 7, 55, 65);
+
+			if (!isDrop && !getWaterDir(destCol, destRow)) {
+				evaluateSwitchesAndGate();
+			}
+			updateHUD();
+			updatePushIndicator();
+		}
+
+		function evaluateSwitchesAndGate(silent = false) {
+			let activeCount = 0;
+
+			switches.forEach(sw => {
+				const wasActive = sw.active;
+				const cageOnIt = getCageAt(sw.col, sw.row);
+				sw.active = Boolean(cageOnIt);
+
+				if (sw.active) {
+					activeCount++;
+					sw.ringMat.color.setHex(0x4ade80);
+					sw.ringMat.emissive.setHex(0x16a34a);
+					sw.crystal.visible = false;
+
+					if (!wasActive && !silent) {
+						audio.playSwitchOn();
+						const pos = gridToWorld(sw.col, sw.row);
+						spawnParticles(pos, 0x4ade80, 14, 80, 130);
+					}
+				} else {
+					sw.ringMat.color.setHex(0xfbbf24);
+					sw.ringMat.emissive.setHex(0xd97706);
+					sw.crystal.visible = true;
+				}
+			});
+
+			// Update cage glow gems
+			cages.forEach(cage => {
+				const onSw = switches.some(sw => sw.col === cage.col && sw.row === cage.row);
+				cage.onSwitch = onSw;
+				if (onSw) {
+					cage.glowMat.color.setHex(0x4ade80);
+					cage.glowMat.emissive.setHex(0x15803d);
+				} else {
+					cage.glowMat.color.setHex(0xf59e0b);
+					cage.glowMat.emissive.setHex(0x78350f);
+				}
+			});
+
+			// Open or close the Jungle Temple Gate!
+			if (gateEntity) {
+				const allPressed = switches.length > 0 && activeCount === switches.length;
+				if (allPressed && !gateEntity.open) {
+					gateEntity.open = true;
+					gateEntity.lockCrystalMat.color.setHex(0x4ade80);
+					gateEntity.lockCrystalMat.emissive.setHex(0x16a34a);
+					if (!silent) {
+						audio.playGateOpen();
+						camState.shakeTime = 0.28;
+						camState.shakeIntensity = 6;
+						const gPos = gridToWorld(gateEntity.col, gateEntity.row);
+						spawnParticles(gPos, 0x4ade80, 22, 110, 160);
+						showToast("🔓", "The Temple Gate is OPEN! Walk through to escape!", 3200);
+					}
+				} else if (!allPressed && gateEntity.open) {
+					gateEntity.open = false;
+					gateEntity.lockCrystalMat.color.setHex(0xef4444);
+					gateEntity.lockCrystalMat.emissive.setHex(0x991b1b);
+				}
+			}
+		}
+
+		function undoLastMove() {
+			if (gamePhase !== "playing" || undoStack.length === 0 || isAnyAnimationRunning()) return;
+			audio.init();
+			const prev = undoStack.pop();
+
+			player.col = prev.playerCol;
+			player.row = prev.playerRow;
+			player.floor = prev.playerFloor !== undefined ? prev.playerFloor : getTileElevation(prev.playerCol, prev.playerRow);
+			player.facingCol = prev.facingCol;
+			player.facingRow = prev.facingRow;
+			player.targetRotY = dirToAngle(prev.facingCol, prev.facingRow);
+			player.mesh.rotation.y = player.targetRotY;
+			const pPos = gridToWorld(player.col, player.row);
+			player.mesh.position.set(pPos.x, getFloorY(player.floor), pPos.z);
+			player.anim = null;
+
+			prev.cages.forEach(saved => {
+				const cage = cages.find(b => b.id === saved.id);
+				if (cage) {
+					cage.col = saved.col;
+					cage.row = saved.row;
+					cage.floor = saved.floor !== undefined ? saved.floor : getTileElevation(saved.col, saved.row);
+					cage.driftSteps = 0;
+					const cPos = gridToWorld(cage.col, cage.row);
+					cage.mesh.position.set(cPos.x, getFloorY(cage.floor), cPos.z);
+					cage.anim = null;
+				}
+			});
+
+			// Restore watermelons
+			if (prev.melons) {
+				prev.melons.forEach(savedM => {
+					const m = melons.find(item => item.id === savedM.id);
+					if (m) {
+						m.col = savedM.col;
+						m.row = savedM.row;
+						m.eaten = savedM.eaten;
+						m.regrowTimer = savedM.regrowTimer;
+						m.driftSteps = 0;
+						m.anim = null;
+						m.mesh.visible = !m.eaten;
+						m.mesh.scale.setScalar(1);
+						const mPos = gridToWorld(m.col, m.row);
+						m.mesh.position.set(mPos.x, getFloorY(0), mPos.z);
+					}
+				});
+			}
+
+			// Restore broken barriers if undone
+			if (prev.barriers) {
+				prev.barriers.forEach(savedBr => {
+					const br = barriers.find(item => item.col === savedBr.col && item.row === savedBr.row);
+					if (br) {
+						br.broken = savedBr.broken;
+						br.mesh.visible = !br.broken;
+						staticGrid[br.row][br.col] = br.broken ? "." : "X";
+					}
+				});
+			}
+
+			// Reset alligators cleanly to guard post on undo
+			alligators.forEach(g => {
+				g.col = g.homeCol;
+				g.row = g.homeRow;
+				g.state = "guarding";
+				g.targetMelonId = null;
+				g.eatTimer = 0;
+				g.stepAnim = null;
+				g.timerGroup.visible = false;
+				const gPos = gridToWorld(g.col, g.row);
+				g.mesh.position.set(gPos.x, 2, gPos.z);
+				g.targetRotY = dirToAngle(g.faceCol, g.faceRow);
+				g.mesh.rotation.y = g.targetRotY;
+			});
+
+			movesCount = prev.movesCount;
+			pushesCount = prev.pushesCount;
+			evaluateSwitchesAndGate(true);
+			updateHUD();
+			updatePushIndicator();
+			audio.playUndoHop();
+		}
+
+		function triggerVictory() {
+			gamePhase = "victory";
+			completedLevels.add(currentLevelIndex);
+			audio.playVictory();
+			rollOverMesh.visible = false;
+
+			const gPos = gridToWorld(gateEntity.col, gateEntity.row);
+			spawnParticles(gPos, 0xfacc15, 24, 140, 220);
+			spawnParticles(gPos, 0x4ade80, 20, 140, 200);
+
+			// Show Victory Modal after a brief celebratory hop
+			const wonLevelIndex = currentLevelIndex;
+			victoryTimeoutId = setTimeout(() => {
+				victoryTimeoutId = null;
+				if (gamePhase !== "victory" || currentLevelIndex !== wonLevelIndex) return;
+
+				document.getElementById("victory-moves").textContent = movesCount;
+				document.getElementById("victory-pushes").textContent = pushesCount;
+
+				const isLastLevel = currentLevelIndex >= LEVELS.length - 1;
+				const nextBtn = document.getElementById("btn-next-level");
+				const titleEl = document.getElementById("victory-title");
+				const subEl = document.getElementById("victory-subtitle");
+
+				if (isLastLevel) {
+					titleEl.textContent = "Jungle Master!";
+					subEl.textContent = `You solved all ${LEVELS.length} Papagaio temple puzzles and freed every songbird!`;
+					nextBtn.textContent = "Play Again";
+				} else {
+					titleEl.textContent = "Gate Escaped!";
+					subEl.textContent = `Level ${currentLevelIndex + 1} cleared — deeper jungle awaits!`;
+					nextBtn.textContent = "Next Level \u2192";
+				}
+
+				const modal = document.getElementById("modal-victory");
+				modal.classList.remove("hidden");
+				modal.classList.add("flex");
+			}, 550);
+		}
+
+		// -------------------------------------------------------------------------
+		// 10. UI / HUD & VOXEL ROLL-OVER TARGET INDICATOR
+		// -------------------------------------------------------------------------
+		function updateHUD() {
+			const lvl = LEVELS[currentLevelIndex];
+			document.getElementById("hud-level-badge").textContent = `Level ${currentLevelIndex + 1}/${LEVELS.length}`;
+			document.getElementById("hud-level-name").textContent = lvl.name;
+			document.getElementById("hud-moves").textContent = movesCount;
+			document.getElementById("hud-pushes").textContent = pushesCount;
+
+			const activeSwitches = switches.filter(s => s.active).length;
+			document.getElementById("hud-switches").textContent = `${activeSwitches}/${switches.length}`;
+
+			const dot = document.getElementById("hud-switch-dot");
+			const gateBadge = document.getElementById("hud-gate-status");
+
+			if (gateEntity && gateEntity.open) {
+				dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#4ade80]";
+				gateBadge.textContent = "GATE OPEN!";
+				gateBadge.className = "font-semibold px-2.5 py-0.5 rounded-full text-[11px] bg-emerald-500/30 text-emerald-200 border border-emerald-400/50";
+			} else {
+				dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]";
+				gateBadge.textContent = "GATE LOCKED";
+				gateBadge.className = "font-semibold px-2 py-0.5 rounded-full text-[11px] bg-rose-500/25 text-rose-200 border border-rose-400/30";
+			}
+		}
+
+		/**
+		 * Updates the Three.js voxel rollOverMesh highlight in front of the Papagaio
+		 * and illuminates the PUSH button whenever a pushable cage is right ahead!
+		 */
+		function updatePushIndicator() {
+			const pushBtn = document.getElementById("btn-push");
+			if (gamePhase !== "playing" || !player) {
+				rollOverMesh.visible = false;
+				pushBtn.classList.remove("push-ready");
+				return;
+			}
+
+			const fc = player.col + player.facingCol;
+			const fr = player.row + player.facingRow;
+
+			if (!isInsideGrid(fc, fr)) {
+				rollOverMesh.visible = false;
+				pushBtn.classList.remove("push-ready");
+				return;
+			}
+
+			const pos = gridToWorld(fc, fr);
+			const targetElev = getTileElevation(fc, fr);
+			rollOverMesh.position.set(pos.x, getFloorY(targetElev) + 2, pos.z);
+			rollOverMesh.visible = true;
+
+			const cageAhead = getCageAt(fc, fr);
+			const melonAhead = player.floor === 0 ? getMelonAt(fc, fr) : null;
+			if (cageAhead && cageAhead.floor === player.floor) {
+				const canPush = isCellEmptyForCage(fc + player.facingCol, fr + player.facingRow, cageAhead.floor);
+				if (canPush) {
+					rollOverMaterial.color.setHex(0xfbbf24);
+					rollOverMaterial.opacity = 0.55;
+					pushBtn.classList.add("push-ready");
+				} else {
+					rollOverMaterial.color.setHex(0xef4444);
+					rollOverMaterial.opacity = 0.4;
+					pushBtn.classList.remove("push-ready");
+				}
+			} else if (melonAhead) {
+				const canPushMelon = isCellEmptyForCage(fc + player.facingCol, fr + player.facingRow, 0);
+				if (canPushMelon) {
+					rollOverMaterial.color.setHex(0x4ade80);
+					rollOverMaterial.opacity = 0.55;
+					pushBtn.classList.add("push-ready");
+				} else {
+					rollOverMaterial.color.setHex(0xef4444);
+					rollOverMaterial.opacity = 0.4;
+					pushBtn.classList.remove("push-ready");
+				}
+			} else {
+				rollOverMaterial.color.setHex(0x4ade80);
+				rollOverMaterial.opacity = 0.22;
+				pushBtn.classList.remove("push-ready");
+			}
+		}
+
+		function showToast(icon, text, duration = 2200) {
+			const el = document.getElementById("status-toast");
+			document.getElementById("status-toast-icon").textContent = icon;
+			document.getElementById("status-toast-text").textContent = text;
+			el.classList.remove("hidden");
+			if (toastTimeout) clearTimeout(toastTimeout);
+			toastTimeout = setTimeout(() => {
+				el.classList.add("hidden");
+			}, duration);
+		}
+
+		function renderLevelSelectList() {
+			const container = document.getElementById("level-list");
+			container.innerHTML = "";
+			LEVELS.forEach((lvl, idx) => {
+				const done = completedLevels.has(idx);
+				const isCurrent = idx === currentLevelIndex;
+				const cagesCount = (lvl.map.join("").match(/[CB]/g) || []).length;
+				const rows = lvl.map.length;
+				const cols = lvl.map[0].length;
+				const badgeLabel = lvl.tag || (idx >= 5 ? "Big Map" : "");
+				const badgeStyle = badgeLabel.includes("Mico-Leão")
+					? "bg-orange-400/20 text-orange-200 border-orange-300/40"
+					: badgeLabel.includes("Alligator")
+						? "bg-rose-400/20 text-rose-200 border-rose-300/40"
+						: badgeLabel.includes("2nd Floor")
+							? "bg-amber-400/20 text-amber-200 border-amber-300/40"
+							: badgeLabel.includes("River")
+								? "bg-sky-400/20 text-sky-200 border-sky-300/40"
+								: "bg-emerald-400/20 text-emerald-200 border-emerald-300/30";
+
+				const btn = document.createElement("button");
+				btn.className = `w-full text-left rounded-2xl px-4 py-3 flex items-center justify-between transition border ${
+					isCurrent
+						? "bg-emerald-500/25 border-amber-300/70"
+						: "bg-black/25 hover:bg-emerald-500/15 border-emerald-400/20"
+				}`;
+				btn.innerHTML = `
+					<div class="flex items-center gap-3">
+						<span class="w-8 h-8 rounded-xl flex items-center justify-center font-display font-bold text-sm ${
+							done ? "bg-emerald-500 text-white" : "bg-amber-400/20 text-amber-300"
+						}">${done ? "✓" : idx + 1}</span>
+						<div>
+							<div class="font-display font-semibold text-sm text-white flex items-center gap-2 flex-wrap">
+								<span>${lvl.name}</span>
+								${badgeLabel ? `<span class="text-[10px] font-sans uppercase tracking-wider px-1.5 py-0.5 rounded border ${badgeStyle}">${badgeLabel}</span>` : ""}
+							</div>
+							<div class="text-xs text-emerald-200/75">${cols}&times;${rows} temple &bull; ${cagesCount} bird cage${cagesCount > 1 ? "s" : ""}</div>
+						</div>
+					</div>
+					<span class="text-xs font-semibold ${isCurrent ? "text-amber-300" : "text-emerald-300/80"}">
+						${isCurrent ? "Playing" : "Play \u2192"}
+					</span>
+				`;
+				btn.addEventListener("click", () => {
+					closeLevelModal();
+					audio.init();
+					loadLevel(idx, { startInTitle: false, fastDrop: false });
+				});
+				container.appendChild(btn);
+			});
+		}
+
+		function closeLevelModal() {
+			const modal = document.getElementById("modal-levels");
+			modal.classList.add("hidden");
+			modal.classList.remove("flex");
+		}
+
+		function closeVictoryModal() {
+			const modal = document.getElementById("modal-victory");
+			modal.classList.add("hidden");
+			modal.classList.remove("flex");
+		}
+
+		function isAnyModalOpen() {
+			return (
+				!document.getElementById("modal-start").classList.contains("hidden") ||
+				!document.getElementById("modal-levels").classList.contains("hidden") ||
+				!document.getElementById("modal-victory").classList.contains("hidden")
+			);
+		}
+
+		// -------------------------------------------------------------------------
+		// 11. INPUT HANDLING (Keyboard, Mouse Camera Orbit, Touch Swipe & Buttons)
+		// -------------------------------------------------------------------------
+		function setupControls() {
+			// Keyboard controls: Arrow keys / WASD to move, Space to push, Z undo, R reset
+			window.addEventListener("keydown", (e) => {
+				if (e.code === "Escape") {
+					if (!document.getElementById("modal-levels").classList.contains("hidden")) {
+						closeLevelModal();
+					}
+					return;
+				}
+
+				if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+					e.preventDefault();
+				}
+
+				// Victory modal shortcut: Enter advances to next level
+				if (e.code === "Enter" && !document.getElementById("modal-victory").classList.contains("hidden")) {
+					document.getElementById("btn-next-level").click();
+					return;
+				}
+
+				// Ignore gameplay keys while any overlay modal is open
+				if (isAnyModalOpen()) return;
+
+				if (e.code === "ArrowUp" || e.code === "KeyW") attemptMove(0, -1);
+				else if (e.code === "ArrowDown" || e.code === "KeyS") attemptMove(0, 1);
+				else if (e.code === "ArrowLeft" || e.code === "KeyA") attemptMove(-1, 0);
+				else if (e.code === "ArrowRight" || e.code === "KeyD") attemptMove(1, 0);
+				else if (e.code === "Space") attemptPush();
+				else if (e.code === "KeyZ") undoLastMove();
+				else if (e.code === "KeyR") {
+					audio.init();
+					loadLevel(currentLevelIndex, { startInTitle: false, fastDrop: true });
+					showToast("🔄", "Level reset!", 1200);
+				}
+			});
+
+			// On-screen D-Pad & PUSH Button
+			const dirMap = {
+				up: [0, -1],
+				down: [0, 1],
+				left: [-1, 0],
+				right: [1, 0]
+			};
+			document.querySelectorAll(".dpad-btn").forEach(btn => {
+				btn.addEventListener("click", () => {
+					const [dc, dr] = dirMap[btn.dataset.dir];
+					attemptMove(dc, dr);
+				});
+			});
+
+			document.getElementById("btn-push").addEventListener("click", () => attemptPush());
+
+			// Start Modal Button
+			document.getElementById("btn-start-game").addEventListener("click", async () => {
+				await audio.init();
+				document.getElementById("modal-start").classList.add("hidden");
+				beginSkyDropSequence(false);
+			});
+
+			// Top HUD Utility Buttons
+			document.getElementById("btn-undo").addEventListener("click", () => undoLastMove());
+
+			document.getElementById("btn-reset").addEventListener("click", () => {
+				audio.init();
+				closeVictoryModal();
+				loadLevel(currentLevelIndex, { startInTitle: false, fastDrop: true });
+				showToast("🔄", "Level restarted!", 1300);
+			});
+
+			document.getElementById("btn-levels").addEventListener("click", () => {
+				renderLevelSelectList();
+				const modal = document.getElementById("modal-levels");
+				modal.classList.remove("hidden");
+				modal.classList.add("flex");
+			});
+
+			document.getElementById("btn-close-levels").addEventListener("click", closeLevelModal);
+
+			document.getElementById("btn-cam").addEventListener("click", () => {
+				const maxDim = Math.max(gridCols, gridRows);
+				const isPortrait = window.innerHeight > window.innerWidth;
+				camState.targetTheta = 0.28;
+				camState.targetPhi = 0.88;
+				camState.targetRadius = (maxDim * 72 + 190) * (isPortrait ? 1.24 : 1.0);
+			});
+
+			document.getElementById("btn-sound").addEventListener("click", () => {
+				audio.init();
+				const on = audio.toggle();
+				document.getElementById("icon-sound-on").classList.toggle("hidden", !on);
+				document.getElementById("icon-sound-off").classList.toggle("hidden", on);
+			});
+
+			// Victory Modal Buttons
+			document.getElementById("btn-replay-level").addEventListener("click", () => {
+				closeVictoryModal();
+				loadLevel(currentLevelIndex, { startInTitle: false, fastDrop: true });
+			});
+
+			document.getElementById("btn-next-level").addEventListener("click", () => {
+				closeVictoryModal();
+				const nextIdx = (currentLevelIndex + 1) % LEVELS.length;
+				loadLevel(nextIdx, { startInTitle: false, fastDrop: false });
+			});
+
+			// 3D Camera Orbit via Mouse Drag & Scroll Wheel
+			const stage = document.getElementById("game-stage");
+
+			stage.addEventListener("mousedown", (e) => {
+				camState.isDragging = true;
+				camState.lastX = e.clientX;
+				camState.lastY = e.clientY;
+			});
+
+			window.addEventListener("mousemove", (e) => {
+				if (!camState.isDragging) return;
+				const dx = e.clientX - camState.lastX;
+				const dy = e.clientY - camState.lastY;
+				camState.lastX = e.clientX;
+				camState.lastY = e.clientY;
+
+				camState.targetTheta -= dx * 0.0065;
+				camState.targetPhi = Math.max(0.35, Math.min(1.32, camState.targetPhi - dy * 0.0065));
+			});
+
+			window.addEventListener("mouseup", () => {
+				camState.isDragging = false;
+			});
+
+			stage.addEventListener("wheel", (e) => {
+				e.preventDefault();
+				camState.targetRadius = Math.max(420, Math.min(1450, camState.targetRadius + e.deltaY * 0.6));
+			}, { passive: false });
+
+			// Touch Gestures on Canvas: Quick Swipe to Move, Slow Drag to Rotate, Pinch to Zoom
+			let touchStartX = 0;
+			let touchStartY = 0;
+			let touchStartTime = 0;
+			let lastTouchDist = 0;
+			let isTouchOrbiting = false;
+
+			stage.addEventListener("touchstart", (e) => {
+				if (e.touches.length === 1) {
+					touchStartX = e.touches[0].clientX;
+					touchStartY = e.touches[0].clientY;
+					camState.lastX = touchStartX;
+					camState.lastY = touchStartY;
+					touchStartTime = performance.now();
+					isTouchOrbiting = false;
+				} else if (e.touches.length === 2) {
+					lastTouchDist = Math.hypot(
+						e.touches[0].clientX - e.touches[1].clientX,
+						e.touches[0].clientY - e.touches[1].clientY
+					);
+				}
+			}, { passive: true });
+
+			stage.addEventListener("touchmove", (e) => {
+				if (e.touches.length === 1) {
+					const cx = e.touches[0].clientX;
+					const cy = e.touches[0].clientY;
+					const elapsed = performance.now() - touchStartTime;
+					if (elapsed > 140) {
+						isTouchOrbiting = true;
+						const dx = cx - camState.lastX;
+						const dy = cy - camState.lastY;
+						camState.targetTheta -= dx * 0.007;
+						camState.targetPhi = Math.max(0.35, Math.min(1.32, camState.targetPhi - dy * 0.007));
+					}
+					camState.lastX = cx;
+					camState.lastY = cy;
+				} else if (e.touches.length === 2) {
+					const dist = Math.hypot(
+						e.touches[0].clientX - e.touches[1].clientX,
+						e.touches[0].clientY - e.touches[1].clientY
+					);
+					camState.targetRadius = Math.max(420, Math.min(1450, camState.targetRadius - (dist - lastTouchDist) * 2.2));
+					lastTouchDist = dist;
+				}
+			}, { passive: true });
+
+			stage.addEventListener("touchend", (e) => {
+				if (!isTouchOrbiting && e.changedTouches.length === 1) {
+					const dx = e.changedTouches[0].clientX - touchStartX;
+					const dy = e.changedTouches[0].clientY - touchStartY;
+					if (Math.hypot(dx, dy) > 36) {
+						if (Math.abs(dx) > Math.abs(dy)) {
+							attemptMove(dx > 0 ? 1 : -1, 0);
+						} else {
+							attemptMove(0, dy > 0 ? 1 : -1);
+						}
+					}
+				}
+			}, { passive: true });
+		}
+
+		// -------------------------------------------------------------------------
+		// 12. MAIN ANIMATION LOOP (Physics Drops, Character Hop, Jungle Ambient)
+		// -------------------------------------------------------------------------
+		function animate() {
+			requestAnimationFrame(animate);
+
+			const dt = Math.min(clock.getDelta(), 0.05);
+			const t = clock.elapsedTime;
+
+			// 1. Update Sky-Fall Intro Physics
+			if (gamePhase === "intro_drop") {
+				let allLanded = true;
+				for (let i = 0; i < fallingObjects.length; i++) {
+					const item = fallingObjects[i];
+					if (item.landed) continue;
+
+					allLanded = false;
+					item.elapsed += dt;
+					if (item.elapsed < item.delay) continue;
+
+					// Gravity acceleration
+					item.velY -= 2650 * dt;
+					item.mesh.position.y += item.velY * dt;
+
+					if (item.mesh.position.y <= item.targetY) {
+						item.mesh.position.y = item.targetY;
+						if (!item.bounced) {
+							item.bounced = true;
+							item.velY = item.kind === "cage" ? 210 : 120;
+
+							// Impact dust & sound effects!
+							if (item.kind === "cage") {
+								audio.playThud("C2", 0.9);
+								camState.shakeTime = 0.14;
+								camState.shakeIntensity = 6;
+								spawnParticles(item.mesh.position, 0xd97706, 10, 85, 110);
+							} else if (item.kind === "gate") {
+								audio.playThud("A1", 1.0);
+								camState.shakeTime = 0.22;
+								camState.shakeIntensity = 9;
+								spawnParticles(item.mesh.position, 0x94a3b8, 16, 105, 140);
+							} else {
+								if (Math.random() < 0.35) audio.playThud("F2", 0.45);
+								spawnParticles(item.mesh.position, 0x86efac, 4, 55, 70);
+							}
+						} else {
+							item.landed = true;
+							item.velY = 0;
+						}
+					}
+				}
+
+				if (allLanded) {
+					gamePhase = "playing";
+					evaluateSwitchesAndGate(true);
+					updateHUD();
+					updatePushIndicator();
+					showToast("🦜", LEVELS[currentLevelIndex].hint, 3600);
+				}
+			}
+
+			// 2. Animate Papagaio Movement, Idle Breathing, Turning & Wing Flaps
+			if (player) {
+				// Smooth shortest-arc Y-rotation
+				let angleDiff = player.targetRotY - player.mesh.rotation.y;
+				while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+				while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+				player.mesh.rotation.y += angleDiff * Math.min(1, dt * 18);
+
+				const basePlayerY = getFloorY(player.floor);
+
+				if (player.anim) {
+					player.anim.elapsed += dt;
+					const p = Math.min(1, player.anim.elapsed / player.anim.duration);
+					const eased = player.anim.isDrift ? p : (1 - Math.pow(1 - p, 2));
+					player.mesh.position.x = THREE.MathUtils.lerp(player.anim.from.x, player.anim.to.x, eased);
+					player.mesh.position.z = THREE.MathUtils.lerp(player.anim.from.z, player.anim.to.z, eased);
+					// Cheerful hop arc (or buoyant splashy bob when dragged by a river rapid!)
+					const interpY = THREE.MathUtils.lerp(player.anim.fromY, player.anim.toY, eased);
+					const arcH = player.anim.isDrift ? 4.5 : 14;
+					player.mesh.position.y = interpY + Math.sin(p * Math.PI) * arcH;
+
+					// Rapid wing flapping while hopping or riding rapids
+					const flapSpeed = player.anim.isDrift ? 4 : 2;
+					const flap = Math.sin(p * Math.PI * flapSpeed) * (player.anim.isDrift ? 0.85 : 0.65);
+					player.leftWing.rotation.z = flap;
+					player.rightWing.rotation.z = -flap;
+
+					if (p >= 1) {
+						player.mesh.position.set(player.anim.to.x, player.anim.toY, player.anim.to.z);
+						player.anim = null;
+						// If stepping away unblocked a cage/melon waiting in a river, let the current sweep it!
+						triggerWaitingRiverCages();
+						// If the Papagaio landed on a rapid, drag the bird along the current!
+						if (!tryStartPlayerWaterDrift()) {
+							updatePushIndicator();
+						}
+					}
+				} else {
+					// Idle subtle bob & occasional head look
+					const onRapid = player.floor === 0 && Boolean(getWaterDir(player.col, player.row));
+					const bob = gamePhase === "victory"
+						? Math.abs(Math.sin(t * 9)) * 18
+						: (onRapid ? Math.sin(t * 6.5) * 2.0 : Math.sin(t * 3.5) * 1.2);
+					player.mesh.position.y = basePlayerY + bob;
+					player.head.rotation.y = Math.sin(t * 1.8) * 0.14;
+
+					if (player.pushAnimTime > 0) {
+						player.pushAnimTime = Math.max(0, player.pushAnimTime - dt);
+						const w = Math.sin(player.pushAnimTime * 28) * 0.9;
+						player.leftWing.rotation.z = 0.5 + w * 0.4;
+						player.rightWing.rotation.z = -0.5 - w * 0.4;
+					} else if (gamePhase === "victory") {
+						player.leftWing.rotation.z = 0.6 + Math.sin(t * 18) * 0.5;
+						player.rightWing.rotation.z = -0.6 - Math.sin(t * 18) * 0.5;
+					} else {
+						const idleWing = Math.sin(t * 3.5) * 0.08;
+						player.leftWing.rotation.z = idleWing;
+						player.rightWing.rotation.z = -idleWing;
+					}
+				}
+			}
+
+			// 3. Animate Cages Sliding, Dropping From 2nd Floor, Drifting in Rivers & Songbirds Hopping
+			cages.forEach((cage, idx) => {
+				if (cage.anim) {
+					cage.anim.elapsed += dt;
+					const p = Math.min(1, cage.anim.elapsed / cage.anim.duration);
+					const horizEase = cage.anim.isDrift ? p : (1 - Math.pow(1 - p, 3));
+					cage.mesh.position.x = THREE.MathUtils.lerp(cage.anim.from.x, cage.anim.to.x, horizEase);
+					cage.mesh.position.z = THREE.MathUtils.lerp(cage.anim.from.z, cage.anim.to.z, horizEase);
+
+					if (cage.anim.isDrop) {
+						// Realistic 2nd-floor ledge drop with gravity acceleration + crisp landing bounce!
+						if (p < 0.78) {
+							const fallT = p / 0.78;
+							cage.mesh.position.y = THREE.MathUtils.lerp(cage.anim.fromY, cage.anim.toY, fallT * fallT);
+						} else {
+							const bounceT = (p - 0.78) / 0.22;
+							cage.mesh.position.y = cage.anim.toY + Math.sin(bounceT * Math.PI) * 9;
+						}
+					} else if (cage.anim.isDrift) {
+						// Gentle floating bob while riding the river current
+						cage.mesh.position.y = cage.anim.toY + Math.sin(p * Math.PI) * 2.5;
+					} else {
+						cage.mesh.position.y = cage.anim.toY;
+					}
+
+					if (p >= 1) {
+						const finishedAnim = cage.anim;
+						cage.mesh.position.set(finishedAnim.to.x, finishedAnim.toY, finishedAnim.to.z);
+						cage.anim = null;
+
+						// Smash Cracked Barrier if launched by a swinging Mico-Leão-Dourado!
+						if (finishedAnim.smashBarrier && !finishedAnim.smashBarrier.broken) {
+							const br = finishedAnim.smashBarrier;
+							br.broken = true;
+							br.mesh.visible = false;
+							staticGrid[br.row][br.col] = ".";
+							const brPos = gridToWorld(br.col, br.row);
+							audio.playBarrierSmash();
+							camState.shakeTime = 0.28;
+							camState.shakeIntensity = 9;
+							spawnParticles(brPos, 0x92400e, 16, 130, 180);
+							spawnParticles(brPos, 0xfef08a, 14, 120, 170);
+							showToast("💥", "SMASH! The Mico-Leão-Dourado kicked the cage straight through the barrier!", 2600);
+						}
+
+						// Impact effects when a cage drops down from the 2nd floor to the 1st floor!
+						if (finishedAnim.isDrop) {
+							audio.playThud("C2", 0.95);
+							camState.shakeTime = 0.16;
+							camState.shakeIntensity = 6;
+							spawnParticles(finishedAnim.to, 0xd97706, 14, 95, 130);
+							if (getWaterDir(cage.col, cage.row)) {
+								audio.playSplash(0.95);
+								spawnParticles(finishedAnim.to, 0x38bdf8, 12, 85, 115);
+							}
+						}
+
+						// Continue drifting if the cage sits on a river rapid, otherwise update switches & gate
+						if (!tryStartWaterDrift(cage)) {
+							evaluateSwitchesAndGate();
+							updateHUD();
+							updatePushIndicator();
+						}
+					}
+				} else {
+					const baseCageY = getFloorY(cage.floor);
+					const onRapid = cage.floor === 0 && Boolean(getWaterDir(cage.col, cage.row));
+					cage.mesh.position.y = baseCageY + (onRapid ? Math.sin(t * 5.2 + idx) * 1.4 : 0);
+				}
+
+				// Cheerful songbird hopping inside each cage (hops faster when rescued onto a switch!)
+				if (cage.birdGroup) {
+					const hopRate = cage.onSwitch ? 8.5 : 3.2;
+					const hopHeight = cage.onSwitch ? 4.5 : 2.0;
+					cage.birdGroup.position.y = 9 + Math.abs(Math.sin(t * hopRate + idx * 1.7)) * hopHeight;
+					cage.birdGroup.rotation.y = Math.sin(t * 1.6 + idx * 2.1) * 0.55;
+				}
+			});
+
+			// 3b. Animate Watermelons Sliding, Drifting & Regrowing on Melon Vines
+			melons.forEach((melon, mIdx) => {
+				if (melon.eaten) {
+					melon.regrowTimer -= dt;
+					if (melon.regrowTimer <= 0) {
+						// Regrow fresh watermelon once its home Melon Vine is clear
+						const blocked = getCageAt(melon.homeCol, melon.homeRow) ||
+							getAlligatorAt(melon.homeCol, melon.homeRow) ||
+							(player && player.col === melon.homeCol && player.row === melon.homeRow);
+						if (!blocked) {
+							melon.eaten = false;
+							melon.col = melon.homeCol;
+							melon.row = melon.homeRow;
+							const hPos = gridToWorld(melon.homeCol, melon.homeRow);
+							melon.mesh.position.set(hPos.x, getFloorY(0), hPos.z);
+							melon.mesh.scale.setScalar(1);
+							melon.mesh.visible = true;
+							spawnParticles(hPos, 0x4ade80, 10, 65, 95);
+						}
+					}
+					return;
+				}
+				if (melon.anim) {
+					melon.anim.elapsed += dt;
+					const p = Math.min(1, melon.anim.elapsed / melon.anim.duration);
+					const eased = melon.anim.isDrift ? p : (1 - Math.pow(1 - p, 2));
+					melon.mesh.position.x = THREE.MathUtils.lerp(melon.anim.from.x, melon.anim.to.x, eased);
+					melon.mesh.position.z = THREE.MathUtils.lerp(melon.anim.from.z, melon.anim.to.z, eased);
+					melon.mesh.position.y = melon.anim.toY + Math.sin(p * Math.PI) * 3;
+					if (p >= 1) {
+						melon.mesh.position.set(melon.anim.to.x, melon.anim.toY, melon.anim.to.z);
+						melon.anim = null;
+						if (!tryStartMelonWaterDrift(melon)) {
+							updatePushIndicator();
+						}
+					}
+				} else {
+					melon.mesh.rotation.y = Math.sin(t * 1.5 + mIdx) * 0.12;
+				}
+			});
+
+			// 3c. Animate Swinging Mico-Leão-Dourado Monkeys (Pendulum Vine + Brief Rest + Cage Bumps!)
+			monkeys.forEach((m) => {
+				const isX = m.axis === "x";
+				let frac = 0; // 0 = at pA (min), 1 = at pB (max)
+				let swingDir = 0; // -1 toward min, +1 toward max, 0 resting
+
+				if (gamePhase === "playing" || gamePhase === "victory") {
+					m.timer += dt;
+					if (m.state === "rest_start") {
+						frac = 0;
+						if (m.timer >= m.restDuration) {
+							m.timer = 0;
+							m.state = "swing_to_end";
+							audio.playMonkeyChatter();
+						}
+					} else if (m.state === "swing_to_end") {
+						const p = Math.min(1, m.timer / m.swingDuration);
+						// Smooth sine ease-in-out pendulum swing
+						frac = 0.5 - 0.5 * Math.cos(p * Math.PI);
+						swingDir = 1;
+						if (p >= 1) {
+							m.timer = 0;
+							m.state = "rest_end";
+						}
+					} else if (m.state === "rest_end") {
+						frac = 1;
+						if (m.timer >= m.restDuration) {
+							m.timer = 0;
+							m.state = "swing_to_start";
+							audio.playMonkeyChatter();
+						}
+					} else if (m.state === "swing_to_start") {
+						const p = Math.min(1, m.timer / m.swingDuration);
+						frac = 0.5 + 0.5 * Math.cos(p * Math.PI);
+						swingDir = -1;
+						if (p >= 1) {
+							m.timer = 0;
+							m.state = "rest_start";
+						}
+					}
+				} else {
+					frac = m.state === "rest_end" ? 1 : 0;
+				}
+
+				const wx = THREE.MathUtils.lerp(m.pA.x, m.pB.x, frac);
+				const wz = THREE.MathUtils.lerp(m.pA.z, m.pB.z, frac);
+				// Realistic vine pendulum arc: dips lowest at the midpoint (y=24), rises at the perches (y=58)
+				const arcLift = Math.pow((frac - 0.5) * 2, 2);
+				const wy = 24 + arcLift * 36 + (swingDir === 0 ? Math.sin(t * 4.5) * 2.5 : 0);
+
+				m.bodyGroup.position.set(wx, wy, wz);
+				// Face the direction of travel (or toward the player while resting)
+				if (swingDir !== 0) {
+					const sdc = isX ? swingDir : 0;
+					const sdr = isX ? 0 : swingDir;
+					m.bodyGroup.rotation.y = dirToAngle(sdc, sdr);
+					m.bodyGroup.rotation.x = 0.28; // Dynamic forward swing lean!
+				} else {
+					m.bodyGroup.rotation.x = 0;
+					m.bodyGroup.rotation.y = isX ? (frac < 0.5 ? Math.PI / 2 : -Math.PI / 2) : (frac < 0.5 ? 0 : Math.PI);
+				}
+
+				// Stretch & orient the jungle vine from overhead anchor to monkey's raised hands
+				const handPos = new THREE.Vector3(wx, wy + 20, wz);
+				const vineVec = new THREE.Vector3().subVectors(m.anchor, handPos);
+				const vineLen = vineVec.length();
+				m.vine.position.copy(handPos).addScaledVector(vineVec, 0.5);
+				m.vine.scale.set(1, vineLen, 1);
+				m.vine.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vineVec.normalize());
+
+				// Floor safety indicator ring: GREEN when resting (safe to cross!), RED/AMBER when swinging!
+				m.restRing.position.set(wx, 3.1, wz);
+				if (swingDir === 0) {
+					m.restRingMat.color.setHex(0x4ade80);
+					m.restRingMat.opacity = 0.45 + Math.sin(t * 7) * 0.2;
+				} else {
+					m.restRingMat.color.setHex(0xf97316);
+					m.restRingMat.opacity = 0.72;
+				}
+
+				// Active gameplay collisions while monkey is swinging through the low arc!
+				if (gamePhase === "playing" && swingDir !== 0) {
+					const coord = Math.round(THREE.MathUtils.lerp(m.minCoord, m.maxCoord, frac));
+					const mc = isX ? coord : m.fixedCol;
+					const mr = isX ? m.fixedRow : coord;
+					m.currentCol = mc;
+					m.currentRow = mr;
+
+					const sdc = isX ? swingDir : 0;
+					const sdr = isX ? 0 : swingDir;
+
+					// Kick/bump any bird cage in the monkey's swing path!
+					const hitCage = getCageAt(mc, mr);
+					if (hitCage && hitCage.floor === 0 && !hitCage.anim) {
+						launchCageFromMonkeyBump(hitCage, sdc, sdr);
+					}
+
+					// Playfully bonk the Papagaio if caught in the swing arc
+					if (player && player.floor === 0 && !player.anim && player.col === mc && player.row === mr && t - m.lastBonkTime > 0.6) {
+						m.lastBonkTime = t;
+						bonkPlayerFromMonkey(m);
+					}
+				}
+			});
+
+			// 3d. Animate Alligators (Jacarés): Bait Detection, Melon Eating Countdown & Rush Back!
+			alligators.forEach((g, gIdx) => {
+				// Smooth turning & tail swish
+				let aDiff = g.targetRotY - g.mesh.rotation.y;
+				while (aDiff > Math.PI) aDiff -= Math.PI * 2;
+				while (aDiff < -Math.PI) aDiff += Math.PI * 2;
+				g.mesh.rotation.y += aDiff * Math.min(1, dt * 12);
+				g.tailGroup.rotation.y = Math.sin(t * (g.state === "rushing_back" ? 14 : 4.5) + gIdx) * 0.28;
+
+				if (gamePhase !== "playing") {
+					g.upperJawGroup.rotation.x = -Math.abs(Math.sin(t * 2 + gIdx)) * 0.12;
+					return;
+				}
+
+				// Animate ongoing tile step
+				if (g.stepAnim) {
+					g.stepAnim.elapsed += dt;
+					const p = Math.min(1, g.stepAnim.elapsed / g.stepAnim.duration);
+					g.mesh.position.x = THREE.MathUtils.lerp(g.stepAnim.from.x, g.stepAnim.to.x, p);
+					g.mesh.position.z = THREE.MathUtils.lerp(g.stepAnim.from.z, g.stepAnim.to.z, p);
+					g.mesh.position.y = 2 + Math.abs(Math.sin(p * Math.PI * 2)) * 2.5;
+					g.upperJawGroup.rotation.x = -Math.abs(Math.sin(p * Math.PI)) * 0.35;
+					if (p >= 1) {
+						g.mesh.position.set(g.stepAnim.to.x, 2, g.stepAnim.to.z);
+						g.stepAnim = null;
+						nudgePlayerAwayFromAlligator(g);
+						updatePushIndicator();
+					}
+					return;
+				}
+
+				// State Machine
+				if (g.state === "guarding") {
+					g.timerGroup.visible = false;
+					g.upperJawGroup.rotation.x = -Math.max(0, Math.sin(t * 2.2 + gIdx) - 0.6) * 0.65;
+
+					// Scan for any nearby reachable watermelon!
+					let bestMelon = null;
+					let bestPath = null;
+					melons.forEach(m => {
+						if (m.eaten || m.anim) return;
+						// Avoid two alligators fighting over the exact same melon
+						const claimed = alligators.some(other => other.id !== g.id && other.targetMelonId === m.id);
+						if (claimed) return;
+						const manhattan = Math.abs(m.col - g.col) + Math.abs(m.row - g.row);
+						if (manhattan <= g.lureRadius) {
+							const path = findAlligatorPath(g, m.col, m.row, true);
+							if (path && (!bestPath || path.length < bestPath.length)) {
+								bestMelon = m;
+								bestPath = path;
+							}
+						}
+					});
+
+					if (bestMelon && bestPath && bestPath.length > 0) {
+						g.state = "walking_to_melon";
+						g.targetMelonId = bestMelon.id;
+						audio.playGatorSnap();
+						const gPos = gridToWorld(g.col, g.row);
+						spawnParticles(gPos, 0xfacc15, 10, 75, 100);
+						showToast("🐊", "The Jacaré spotted the watermelon! Hurry past while it eats!", 2600);
+					}
+				} else if (g.state === "walking_to_melon") {
+					g.timerGroup.visible = false;
+					const m = melons.find(item => item.id === g.targetMelonId);
+					if (!m || m.eaten) {
+						g.state = "rushing_back";
+						g.targetMelonId = null;
+						return;
+					}
+					if (g.col === m.col && g.row === m.row) {
+						g.state = "eating";
+						g.eatTimer = g.eatDuration;
+						g.timerGroup.visible = true;
+						audio.playGatorChomp();
+						return;
+					}
+					const path = findAlligatorPath(g, m.col, m.row, true);
+					if (!path || path.length === 0) {
+						g.state = "rushing_back";
+						g.targetMelonId = null;
+						return;
+					}
+					const [nc, nr] = path[0];
+					g.targetRotY = dirToAngle(nc - g.col, nr - g.row);
+					const fromPos = gridToWorld(g.col, g.row);
+					const toPos = gridToWorld(nc, nr);
+					g.col = nc;
+					g.row = nr;
+					g.stepAnim = { from: fromPos.clone(), to: toPos.clone(), elapsed: 0, duration: 0.22 };
+				} else if (g.state === "eating") {
+					const m = melons.find(item => item.id === g.targetMelonId);
+					if (!m || m.eaten || m.col !== g.col || m.row !== g.row) {
+						g.timerGroup.visible = false;
+						g.state = "rushing_back";
+						g.targetMelonId = null;
+						return;
+					}
+
+					g.eatTimer -= dt;
+					const ratio = Math.max(0, g.eatTimer / g.eatDuration);
+
+					// Fierce chomping jaw + juicy red watermelon crumbs!
+					g.upperJawGroup.rotation.x = -Math.abs(Math.sin(t * 11)) * 0.55;
+					m.mesh.scale.setScalar(0.35 + ratio * 0.65);
+					if (Math.random() < dt * 4.5) {
+						const mPos = gridToWorld(m.col, m.row);
+						spawnParticles(mPos, 0xf43f5e, 3, 45, 75);
+						audio.playGatorChomp();
+					}
+
+					// Update overhead 3D countdown bar facing camera
+					g.timerGroup.visible = true;
+					g.timerGroup.lookAt(camera.position);
+					g.barFill.scale.x = Math.max(0.02, ratio);
+					g.barFill.position.x = -(1 - ratio) * 16;
+					if (ratio > 0.5) g.barFillMat.color.setHex(0x4ade80);
+					else if (ratio > 0.25) g.barFillMat.color.setHex(0xfbbf24);
+					else g.barFillMat.color.setHex(0xef4444);
+
+					if (g.eatTimer <= 0) {
+						// Watermelon finished! Regrow on its vine & rush back to guard!
+						m.eaten = true;
+						m.mesh.visible = false;
+						m.regrowTimer = 1.6;
+						g.targetMelonId = null;
+						g.timerGroup.visible = false;
+						g.state = "rushing_back";
+						audio.playGatorSnap();
+						showToast("🐊", "Watermelon devoured! The Jacaré is rushing back to guard!", 2200);
+					}
+				} else if (g.state === "rushing_back") {
+					g.timerGroup.visible = false;
+					if (g.col === g.homeCol && g.row === g.homeRow) {
+						g.state = "guarding";
+						g.targetRotY = dirToAngle(g.faceCol, g.faceRow);
+						audio.playGatorSnap();
+						return;
+					}
+					const path = findAlligatorPath(g, g.homeCol, g.homeRow, false);
+					if (!path || path.length === 0) {
+						// Blocked by a cage sitting directly on its guard post; wait right here & check melons
+						g.upperJawGroup.rotation.x = -Math.abs(Math.sin(t * 6)) * 0.25;
+						return;
+					}
+					const [nc, nr] = path[0];
+					g.targetRotY = dirToAngle(nc - g.col, nr - g.row);
+					const fromPos = gridToWorld(g.col, g.row);
+					const toPos = gridToWorld(nc, nr);
+					g.col = nc;
+					g.row = nr;
+					// Rushes back twice as fast!
+					g.stepAnim = { from: fromPos.clone(), to: toPos.clone(), elapsed: 0, duration: 0.11 };
+				}
+			});
+
+			// 3e. Animate Liquid-Like Flowing Jungle Rapids (Waves, Foam Ripples & Shimmer!)
+			waterFlows.forEach((wf, wIdx) => {
+				wf.stripes.forEach((st, sIdx) => {
+					const prog = (t * 1.45 + st.offset) % 1;
+					st.mesh.position.z = (prog - 0.5) * (TILE_SIZE - 8);
+					st.mesh.position.x = Math.sin(t * 4.2 + wIdx + sIdx * 2.1) * 2.2;
+					const edgeFade = Math.sin(prog * Math.PI);
+					st.mesh.scale.set(0.75 + edgeFade * 0.32, 1, 0.7 + edgeFade * 0.45);
+				});
+				wf.foamDots.forEach(dot => {
+					const prog = (t * dot.speed + dot.offset) % 1;
+					dot.mesh.position.z = (prog - 0.5) * (TILE_SIZE - 6);
+					dot.mesh.position.x = dot.baseX + Math.sin(t * 5.0 + dot.phase) * 2.0;
+					const fade = Math.sin(prog * Math.PI);
+					dot.mesh.scale.set(0.45 + fade * 0.75, 1, 0.5 + fade * 0.8);
+				});
+				wf.surface.position.y = 2.0 + Math.sin(t * 4.8 + wIdx * 0.9) * 0.45;
+				if (wf.deepWater) {
+					wf.deepWater.position.y = 0.6 + Math.cos(t * 3.6 + wIdx * 0.7) * 0.25;
+				}
+			});
+
+			// 4. Animate Switches & Temple Gate Portcullis
+			switches.forEach((sw, idx) => {
+				if (!sw.active) {
+					sw.crystal.position.y = 14 + Math.sin(t * 3.2 + idx) * 3.2;
+					sw.crystal.rotation.y += dt * 1.8;
+				}
+			});
+
+			if (gateEntity) {
+				const targetOpen = gateEntity.open ? 1 : 0;
+				gateEntity.openProgress = THREE.MathUtils.lerp(gateEntity.openProgress, targetOpen, Math.min(1, dt * 5));
+				gateEntity.barsGroup.position.y = gateEntity.openProgress * 56;
+				gateEntity.lockCrystal.rotation.y += dt * (gateEntity.open ? 3.5 : 1.2);
+				gateEntity.exitGlow.material.opacity = gateEntity.open
+					? 0.35 + Math.sin(t * 5) * 0.15
+					: 0.08;
+			}
+
+			// 5. Animate Jungle Palm Sway, Fireflies & Particles
+			swayingPalms.forEach(p => {
+				p.crown.rotation.z = Math.sin(t * 1.2 + p.phase) * 0.05;
+				p.crown.rotation.x = Math.cos(t * 0.9 + p.phase) * 0.04;
+			});
+
+			floatingFireflies.forEach(ff => {
+				ff.mesh.position.x = ff.basePos.x + Math.sin(t * ff.speed + ff.phase) * 28;
+				ff.mesh.position.y = ff.basePos.y + Math.cos(t * ff.speed * 1.3 + ff.phase) * 16;
+				ff.mesh.position.z = ff.basePos.z + Math.cos(t * ff.speed * 0.8 + ff.phase) * 28;
+			});
+
+			for (let i = particles.length - 1; i >= 0; i--) {
+				const pt = particles[i];
+				pt.life -= dt;
+				if (pt.life <= 0) {
+					particleGroup.remove(pt.mesh);
+					particles.splice(i, 1);
+					continue;
+				}
+				pt.vel.y -= 480 * dt;
+				pt.mesh.position.addScaledVector(pt.vel, dt);
+				const scale = Math.max(0.01, pt.life / pt.maxLife);
+				pt.mesh.scale.setScalar(scale);
+			}
+
+			// 6. Smooth Camera Orbit + Impact Shake
+			camState.theta = THREE.MathUtils.lerp(camState.theta, camState.targetTheta, Math.min(1, dt * 8));
+			camState.phi = THREE.MathUtils.lerp(camState.phi, camState.targetPhi, Math.min(1, dt * 8));
+			camState.radius = THREE.MathUtils.lerp(camState.radius, camState.targetRadius, Math.min(1, dt * 8));
+
+			// Gentle ambient camera drift while on Title Screen
+			if (gamePhase === "title") {
+				camState.targetTheta += dt * 0.12;
+			}
+
+			const camX = camState.radius * Math.sin(camState.phi) * Math.sin(camState.theta);
+			const camY = camState.radius * Math.cos(camState.phi);
+			const camZ = camState.radius * Math.sin(camState.phi) * Math.cos(camState.theta);
+
+			let shakeX = 0, shakeY = 0;
+			if (camState.shakeTime > 0) {
+				camState.shakeTime = Math.max(0, camState.shakeTime - dt);
+				shakeX = (Math.random() - 0.5) * camState.shakeIntensity * 2;
+				shakeY = (Math.random() - 0.5) * camState.shakeIntensity * 2;
+			}
+
+			camera.position.set(
+				camState.lookAt.x + camX + shakeX,
+				Math.max(70, camState.lookAt.y + camY + shakeY),
+				camState.lookAt.z + camZ
+			);
+			camera.lookAt(camState.lookAt);
+
+			renderer.render(scene, camera);
+		}
+
+		// -------------------------------------------------------------------------
+		// 13. BOOTSTRAP ON WINDOW LOAD
+		// -------------------------------------------------------------------------
+		window.onload = function () {
+			try {
+				initScene();
+				setupControls();
+				loadLevel(0, { startInTitle: true, fastDrop: false });
+				animate();
+			} catch (err) {
+				console.error("Failed to start Papagaio Sokoban:", err);
+				showToast("⚠️", "WebGL initialization error. Please refresh.", 6000);
+			}
+		};
+	</script>
+</body>
+</html>

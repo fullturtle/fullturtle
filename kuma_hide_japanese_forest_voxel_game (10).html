@@ -1,0 +1,2765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kuma Hide — Japanese Forest Voxel Game</title>
+    <!-- Tailwind CSS for clean, responsive UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 for 3D Voxel Stage -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Tone.js for Synthesized Audio -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Friendly Rounded Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #e8f0e4;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .font-game {
+            font-family: 'Fredoka', sans-serif;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Glassmorphic HUD Cards */
+        .hud-card {
+            background: rgba(255, 255, 255, 0.86);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1.5px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 8px 24px rgba(30, 41, 59, 0.12);
+        }
+
+        /* Tactile Game Buttons */
+        .game-btn {
+            transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+            box-shadow: 0 5px 0 rgba(15, 23, 42, 0.22), 0 8px 16px rgba(15, 23, 42, 0.16);
+        }
+        .game-btn:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 rgba(15, 23, 42, 0.22), 0 3px 6px rgba(15, 23, 42, 0.12);
+        }
+        .game-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            filter: grayscale(0.4);
+        }
+
+        /* Urgent countdown pulse */
+        @keyframes urgentPulse {
+            0%, 100% { transform: scale(1); color: #dc2626; }
+            50% { transform: scale(1.14); color: #ef4444; }
+        }
+        .timer-urgent {
+            animation: urgentPulse 0.55s ease-in-out infinite;
+        }
+
+        /* Toast pop */
+        @keyframes toastSlide {
+            0% { opacity: 0; transform: translate(-50%, -10px); }
+            100% { opacity: 1; transform: translate(-50%, 0); }
+        }
+        .toast-active {
+            animation: toastSlide 0.22s ease-out forwards;
+        }
+
+        /* Allow text selection inside name input */
+        input[type="text"] {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+    </style>
+</head>
+<body>
+    <!-- 3D WebGL Stage -->
+    <div id="canvas-container"></div>
+
+    <!-- Top HUD Bar -->
+    <div class="fixed top-3 left-3 right-3 z-20 flex items-start justify-between gap-2 pointer-events-none">
+        <!-- Left Status Panel -->
+        <div class="hud-card rounded-2xl px-3.5 py-2.5 pointer-events-auto max-w-[230px] sm:max-w-[260px]">
+            <div class="flex items-center justify-between gap-2 mb-1">
+                <div class="flex items-center gap-1.5">
+                    <span class="font-game text-sm sm:text-base font-bold text-slate-800">Stage <span id="ui-round">1</span></span>
+                    <span id="ui-season-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-pink-100 text-pink-700">🌸 Spring</span>
+                </div>
+                <span id="ui-rank-badge" class="font-game text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800">F</span>
+            </div>
+
+            <div class="flex items-center justify-between text-xs text-slate-600 mb-1.5">
+                <span>Score: <strong id="ui-score" class="text-slate-900">0</strong></span>
+                <span class="flex items-center gap-1 font-semibold text-amber-700">🌰 <span id="ui-pinecones">0</span></span>
+            </div>
+
+            <!-- Active Humans Shirt Legend -->
+            <div id="ui-humans-list" class="flex flex-wrap gap-1 mb-1.5"></div>
+
+            <!-- Tiptoe Stamina Bar -->
+            <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Tiptoe</span>
+                <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                    <div id="ui-tiptoe-bar" class="h-full bg-sky-500 rounded-full transition-all duration-75" style="width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center Countdown Card (Hidden during SEARCHING phase) -->
+        <div id="timer-card" class="hud-card rounded-2xl px-5 py-2 text-center pointer-events-auto min-w-[110px]">
+            <div id="ui-phase-label" class="font-game text-xs uppercase tracking-wider font-bold text-emerald-700">Hide Now!</div>
+            <div id="ui-timer" class="font-game text-3xl sm:text-4xl font-bold text-slate-800 leading-tight">10.0</div>
+        </div>
+
+        <!-- Right Controls (Audio Toggle) -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-mute" title="Toggle Sound" class="hud-card game-btn rounded-2xl w-11 h-11 flex items-center justify-center text-lg text-slate-700 hover:bg-white">
+                🔊
+            </button>
+        </div>
+    </div>
+
+    <!-- Floating Toast Notification -->
+    <div id="toast-banner" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+        <div id="toast-text" class="bg-slate-900/85 text-white text-xs sm:text-sm font-medium px-4 py-2 rounded-full shadow-lg whitespace-nowrap"></div>
+    </div>
+
+    <!-- Contextual Hide / Eat Prompt -->
+    <div id="hide-prompt" class="hidden fixed bottom-36 sm:bottom-28 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+        <div id="hide-prompt-inner" class="font-game px-5 py-2 rounded-full shadow-lg border-2 text-sm sm:text-base font-bold whitespace-nowrap bg-emerald-500 text-white border-emerald-700">
+            🌿 Press SPACE to hide
+        </div>
+    </div>
+
+    <!-- Bottom Controls Bar (Touch D-Pad + Action Buttons) -->
+    <div class="fixed bottom-4 left-4 right-4 z-20 flex items-end justify-between pointer-events-none">
+        <!-- Compact D-Pad for Mobile / Mouse -->
+        <div class="grid grid-cols-3 gap-1.5 pointer-events-auto">
+            <div></div>
+            <button id="btn-dpad-up" aria-label="Move Up" class="game-btn w-12 h-12 rounded-2xl bg-white/90 border border-slate-200 text-slate-700 font-bold text-lg flex items-center justify-center">▲</button>
+            <div></div>
+            <button id="btn-dpad-left" aria-label="Move Left" class="game-btn w-12 h-12 rounded-2xl bg-white/90 border border-slate-200 text-slate-700 font-bold text-lg flex items-center justify-center">◀</button>
+            <button id="btn-dpad-down" aria-label="Move Down" class="game-btn w-12 h-12 rounded-2xl bg-white/90 border border-slate-200 text-slate-700 font-bold text-lg flex items-center justify-center">▼</button>
+            <button id="btn-dpad-right" aria-label="Move Right" class="game-btn w-12 h-12 rounded-2xl bg-white/90 border border-slate-200 text-slate-700 font-bold text-lg flex items-center justify-center">▶</button>
+        </div>
+
+        <!-- Action Buttons: Tiptoe, Throw Pinecone, Hide/Eat -->
+        <div class="flex items-end gap-2.5 pointer-events-auto">
+            <button id="btn-tiptoe" class="game-btn px-3.5 py-3 rounded-2xl bg-gradient-to-b from-sky-400 to-sky-600 text-white border border-sky-700 font-game text-xs sm:text-sm font-bold flex flex-col items-center min-w-[66px]">
+                <span class="text-base leading-none mb-0.5">🤫</span>
+                <span>SHIFT</span>
+            </button>
+            <button id="btn-pinecone" disabled class="game-btn px-3.5 py-3 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-600 text-white border border-amber-700 font-game text-xs sm:text-sm font-bold flex flex-col items-center min-w-[66px]">
+                <span class="text-base leading-none mb-0.5">🌰</span>
+                <span>THROW</span>
+            </button>
+            <button id="btn-hide" disabled class="game-btn px-5 py-3.5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-white border border-emerald-700 font-game text-sm sm:text-base font-bold flex items-center gap-2 min-w-[104px] justify-center">
+                <span id="btn-hide-icon">🌿</span>
+                <span id="btn-hide-label">HIDE</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Minimalistic Modal Overlay (Start / Round Clear / Game Over) -->
+    <div id="modal-overlay" class="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white/95 rounded-3xl shadow-2xl border border-white max-w-sm w-full p-6 text-center">
+            <h1 id="modal-title" class="font-game text-3xl font-bold text-slate-800 mb-1">🐻 Kuma Hide</h1>
+            <p id="modal-subtitle" class="text-sm text-slate-500 mb-4">Outsmart hikers in the Japanese forest</p>
+            <div id="modal-body" class="mb-5 text-left"></div>
+            <div id="modal-actions" class="flex flex-col gap-2"></div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================================
+        // KUMA HIDE — COMPLETE 3D JAPANESE FOREST VOXEL HIDE-AND-SEEK
+        // ============================================================================
+
+        const GAME_STATES = {
+            MENU: 'MENU',
+            HIDING: 'HIDING',
+            SEARCHING: 'SEARCHING',
+            ROUND_CLEAR: 'ROUND_CLEAR',
+            GAME_OVER: 'GAME_OVER'
+        };
+
+        const HIDE_TIME_LIMIT = 10.0;
+        const VOXEL_SIZE = 50;
+
+        // 4-Season Cycle (changes every 5 levels, endless loop)
+        const SEASON_THEMES = [
+            {
+                id: 'spring',
+                label: '🌸 Spring',
+                badgeClass: 'bg-pink-100 text-pink-700',
+                bg: 0xe6f2e8,
+                ground: 0x76a85c,
+                treeLeaf: 0xf9a8d4,
+                cedarColors: [0x2d6a4f, 0x40916c],
+                shrubBloom: 0xf472b6,
+                petalColor: 0xfbcfe8
+            },
+            {
+                id: 'summer',
+                label: '☀️ Summer',
+                badgeClass: 'bg-emerald-100 text-emerald-700',
+                bg: 0xdff3ea,
+                ground: 0x589446,
+                treeLeaf: 0x4ade80,
+                cedarColors: [0x1b4332, 0x2d6a4f],
+                shrubBloom: 0xfef08a,
+                petalColor: 0x86efac
+            },
+            {
+                id: 'fall',
+                label: '🍁 Fall',
+                badgeClass: 'bg-orange-100 text-orange-700',
+                bg: 0xf6ece1,
+                ground: 0x9c8b4e,
+                treeLeaf: 0xf97316,
+                cedarColors: [0x4a5d23, 0x6b705c],
+                shrubBloom: 0xef4444,
+                petalColor: 0xfb923c
+            },
+            {
+                id: 'winter',
+                label: '❄️ Winter',
+                badgeClass: 'bg-sky-100 text-sky-700',
+                bg: 0xe2eef6,
+                ground: 0xdbe7ee,
+                treeLeaf: 0xf1f5f9,
+                cedarColors: [0x335c67, 0x64748b],
+                shrubBloom: 0xe0f2fe,
+                petalColor: 0xffffff
+            }
+        ];
+
+        // Shirt-Coded Human Archetypes (Randomly rotated each round)
+        const HUMAN_TYPES = [
+            {
+                id: 'blue',
+                shirtLabel: 'Blue Shirt',
+                shortTag: '🔵 Rocks',
+                pillClass: 'bg-blue-100 text-blue-700',
+                shirtColor: 0x2563eb,
+                hatColor: 0x1e3a8a,
+                prefTypes: ['boulder', 'lantern']
+            },
+            {
+                id: 'green',
+                shirtLabel: 'Green Shirt',
+                shortTag: '🟢 Trees',
+                pillClass: 'bg-emerald-100 text-emerald-700',
+                shirtColor: 0x16a34a,
+                hatColor: 0x14532d,
+                prefTypes: ['sakura', 'cedar', 'bamboo']
+            },
+            {
+                id: 'red',
+                shirtLabel: 'Red Shirt',
+                shortTag: '🔴 Bushes',
+                pillClass: 'bg-rose-100 text-rose-700',
+                shirtColor: 0xdc2626,
+                hatColor: 0x7f1d1d,
+                prefTypes: ['shrub', 'bench']
+            }
+        ];
+
+        // Bear Ranking Tiers
+        const RANK_TIERS = [
+            { min: 7500, grade: 'SS', title: 'Kami Bear', color: 'bg-purple-100 text-purple-800' },
+            { min: 5200, grade: 'S',  title: 'Master Kuma', color: 'bg-amber-200 text-amber-900' },
+            { min: 3500, grade: 'A',  title: 'Bamboo Ghost', color: 'bg-emerald-100 text-emerald-800' },
+            { min: 2200, grade: 'B',  title: 'Shadow Paws', color: 'bg-sky-100 text-sky-800' },
+            { min: 1200, grade: 'C',  title: 'Moss Walker', color: 'bg-teal-100 text-teal-800' },
+            { min: 500,  grade: 'D',  title: 'Forest Wanderer', color: 'bg-orange-100 text-orange-800' },
+            { min: 0,    grade: 'F',  title: 'Sleepy Cub', color: 'bg-slate-200 text-slate-700' }
+        ];
+
+        // Full Lead-Sheet Melody & Bass Progression for Bear Footsteps
+        const ON_MY_WAY_NOTES = [
+            // Phrase 1: C -> C/Bb -> Am7 -> G
+            { m: 'C5', b: 'C3' }, { m: 'C5' }, { m: 'C5' }, { m: 'C5' }, { m: 'D5' }, { m: 'E5' },
+            { m: 'F5', b: 'Bb2' }, { m: 'E5' }, { m: 'D5' }, { m: 'F5' },
+            { m: 'F5', b: 'A2' }, { m: 'F5' }, { m: 'E5' }, { m: 'D5' }, { m: 'C5' }, { m: 'D5' },
+            { m: 'D5', b: 'G2' }, { m: 'G4' },
+
+            // Phrase 2: F -> C/G -> G -> Bb -> G
+            { m: 'A4', b: 'F2' }, { m: 'A4' }, { m: 'C5' }, { m: 'C5' }, { m: 'A4' }, { m: 'A4' }, { m: 'C5' },
+            { m: 'E5', b: 'C3' }, { m: 'E5' }, { m: 'D5' }, { m: 'D5', b: 'G2' }, { m: 'D5' }, { m: 'E5' },
+            { m: 'F5', b: 'Bb2' }, { m: 'E5' }, { m: 'D5' }, { m: 'E5' }, { m: 'F5' }, { m: 'E5' }, { m: 'D5' },
+            { m: 'D5', b: 'G2' },
+
+            // Phrase 3: C -> C/Bb -> Am7 -> G
+            { m: 'C5', b: 'C3' }, { m: 'C5' }, { m: 'C5' }, { m: 'C5' }, { m: 'D5' }, { m: 'E5' },
+            { m: 'F5', b: 'Bb2' }, { m: 'E5' }, { m: 'D5' }, { m: 'D5' }, { m: 'E5' },
+            { m: 'F5', b: 'A2' }, { m: 'E5' }, { m: 'D5' }, { m: 'C5' }, { m: 'B4' }, { m: 'C5' }, { m: 'D5' },
+            { m: 'D5', b: 'G2' }, { m: 'G4' }, { m: 'G4' },
+
+            // Phrase 4: F -> C -> G -> Bb -> G
+            { m: 'A4', b: 'F2' }, { m: 'A4' }, { m: 'C5' }, { m: 'C5' }, { m: 'A4' }, { m: 'A4' }, { m: 'C5' },
+            { m: 'E5', b: 'C3' }, { m: 'E5' }, { m: 'D5' }, { m: 'D5', b: 'G2' }, { m: 'C5' }, { m: 'D5' },
+            { m: 'F5', b: 'Bb2' }, { m: 'E5' }, { m: 'D5' }, { m: 'E5' }, { m: 'F5' }, { m: 'E5' }, { m: 'D5' },
+            { m: 'D5', b: 'G2' }, { m: 'B4' }, { m: 'C5' }, { m: 'D5' },
+
+            // Bridge: Eb -> Cm7 -> Ab/C -> Bbsus -> Bb
+            { m: 'Eb5', b: 'Eb3' }, { m: 'D5' }, { m: 'C5' }, { m: 'D5' }, { m: 'Eb5' }, { m: 'D5' }, { m: 'C5' },
+            { m: 'D5', b: 'C3' }, { m: 'C5' }, { m: 'Bb4' }, { m: 'C5' }, { m: 'D5' }, { m: 'C5' },
+            { m: 'Eb5', b: 'Ab2' }, { m: 'D5' }, { m: 'C5' }, { m: 'C5' }, { m: 'G4' }, { m: 'Ab4' }, { m: 'Bb4' },
+            { m: 'Bb4', b: 'Bb2' }, { m: 'D5' }, { m: 'Eb5' },
+
+            // Ending: Cm -> Gm -> Ab(add2) -> Bb
+            { m: 'F5', b: 'C3' }, { m: 'Eb5' }, { m: 'D5' }, { m: 'C5' }, { m: 'D5' }, { m: 'Eb5' },
+            { m: 'D5', b: 'G2' }, { m: 'C5' }, { m: 'Bb4' }, { m: 'C5' },
+            { m: 'C5', b: 'Ab2' }, { m: 'Eb5' }, { m: 'Eb5' }, { m: 'Eb5' }, { m: 'D5' }, { m: 'C5' },
+            { m: 'D5', b: 'Bb2' }, { m: 'C5' }, { m: 'Bb4' }, { m: 'C5' }, { m: 'D5' }, { m: 'Eb5' }, { m: 'F5' }
+        ];
+
+        // ============================================================================
+        // GAME STATE & SCENE VARIABLES
+        // ============================================================================
+        let scene, camera, renderer, dirLight;
+        let stageGroup, forestGroup, particlesGroup, tracksGroup, itemsGroup, effectsGroup, humansGroup;
+        let bearGroup, bearParts = {};
+
+        let stageSize = 1000;
+        let halfStage = 500;
+        let currentClearingSeasonIdx = -1;
+        let currentClearingExpanded = false;
+
+        let gameState = GAME_STATES.MENU;
+        let round = 1;
+        let score = 0;
+        let hideTimer = HIDE_TIME_LIMIT;
+        let lastSecondTick = 10;
+        let pineconeCount = 0;
+        let trackAlertCooldown = 0;
+        let soundAlertCooldown = 0;
+        let toastTimeout = null;
+
+        // Entities & Collections
+        let hidingSpots = [];
+        let decorativeObstacles = [];
+        let fallingPetals = [];
+        let riverFoamParticles = [];
+        let collectiblePinecones = [];
+        let activePineconeProjectiles = [];
+        let pawTracks = [];
+        let soundRipples = [];
+        let foodItems = [];
+        let humans = [];
+
+        // Leaderboard (safe fallback if localStorage is blocked in iframe)
+        const LEADERBOARD_KEY = 'kuma_hide_rankings_v2';
+        let inMemoryRankings = [
+            { name: 'Kuma-San', score: 3800, round: 12, rank: 'A' },
+            { name: 'Mochi', score: 2450, round: 8, rank: 'B' },
+            { name: 'Tanuki', score: 1350, round: 5, rank: 'C' }
+        ];
+        let lastPlayerName = '';
+
+        // Bear State
+        const bearState = {
+            x: 0,
+            z: 220,
+            angle: Math.PI,
+            speed: 225,
+            tiptoeSpeed: 108,
+            isHidden: false,
+            hiddenSpotId: null,
+            isMoving: false,
+            isTiptoeing: false,
+            tiptoeStamina: 100,
+            tiptoeExhausted: false,
+            walkCycle: 0,
+            stepDistance: 0,
+            trackDistance: 0,
+            melodyIndex: 0,
+            sneakGraceTimer: 0,
+            nearestSpot: null,
+            nearestFood: null
+        };
+
+        // Input State
+        const keys = {
+            up: false,
+            down: false,
+            left: false,
+            right: false,
+            shift: false
+        };
+
+        // Camera Orbit State
+        let camTheta = 0.35;
+        let camPhi = 0.78;
+        let camRadius = 1150;
+        let isDraggingCamera = false;
+        let prevPointer = { x: 0, y: 0 };
+
+        // Audio State
+        let audioReady = false;
+        let isMuted = false;
+        let synth, bassSynth, noiseSynth;
+
+        // DOM Elements
+        const uiRound = document.getElementById('ui-round');
+        const uiSeasonBadge = document.getElementById('ui-season-badge');
+        const uiScore = document.getElementById('ui-score');
+        const uiRankBadge = document.getElementById('ui-rank-badge');
+        const uiHumansList = document.getElementById('ui-humans-list');
+        const uiPinecones = document.getElementById('ui-pinecones');
+        const uiTiptoeBar = document.getElementById('ui-tiptoe-bar');
+        const timerCard = document.getElementById('timer-card');
+        const uiPhaseLabel = document.getElementById('ui-phase-label');
+        const uiTimer = document.getElementById('ui-timer');
+        const btnMute = document.getElementById('btn-mute');
+        const toastBanner = document.getElementById('toast-banner');
+        const toastText = document.getElementById('toast-text');
+        const hidePrompt = document.getElementById('hide-prompt');
+        const hidePromptInner = document.getElementById('hide-prompt-inner');
+        const btnTiptoe = document.getElementById('btn-tiptoe');
+        const btnPinecone = document.getElementById('btn-pinecone');
+        const btnHide = document.getElementById('btn-hide');
+        const btnHideIcon = document.getElementById('btn-hide-icon');
+        const btnHideLabel = document.getElementById('btn-hide-label');
+        const modalOverlay = document.getElementById('modal-overlay');
+        const modalTitle = document.getElementById('modal-title');
+        const modalSubtitle = document.getElementById('modal-subtitle');
+        const modalBody = document.getElementById('modal-body');
+        const modalActions = document.getElementById('modal-actions');
+
+        // ============================================================================
+        // AUDIO ENGINE (TONE.JS — "ON MY WAY" BEAR STEPS & SFX, SILENT HUMANS)
+        // ============================================================================
+        async function initAudio() {
+            if (audioReady) return;
+            try {
+                await Tone.start();
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.005, decay: 0.22, sustain: 0.04, release: 0.24 }
+                }).toDestination();
+                synth.volume.value = -7;
+
+                bassSynth = new Tone.Synth({
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.01, decay: 0.3, sustain: 0.1, release: 0.3 }
+                }).toDestination();
+                bassSynth.volume.value = -13;
+
+                noiseSynth = new Tone.NoiseSynth({
+                    noise: { type: 'pink' },
+                    envelope: { attack: 0.005, decay: 0.12, sustain: 0 }
+                }).toDestination();
+                noiseSynth.volume.value = -16;
+
+                audioReady = true;
+            } catch (err) {
+                // Audio context may be restricted until user gesture
+            }
+        }
+
+        function playBearStepNote(isTiptoe) {
+            if (!audioReady || isMuted) return;
+            try {
+                const now = Tone.now();
+                const entry = ON_MY_WAY_NOTES[bearState.melodyIndex % ON_MY_WAY_NOTES.length];
+                bearState.melodyIndex = (bearState.melodyIndex + 1) % ON_MY_WAY_NOTES.length;
+
+                const vel = isTiptoe ? 0.25 : 0.72;
+                synth.triggerAttackRelease(entry.m, isTiptoe ? '32n' : '16n', now, vel);
+                if (entry.b && !isTiptoe) {
+                    bassSynth.triggerAttackRelease(entry.b, '8n', now, 0.55);
+                }
+            } catch (e) {
+                // Ignore rapid scheduling overlaps
+            }
+        }
+
+        function playSound(type) {
+            if (!audioReady || isMuted) return;
+            try {
+                const now = Tone.now();
+                if (type === 'tick') {
+                    synth.triggerAttackRelease('A5', '32n', now, 0.35);
+                } else if (type === 'hide') {
+                    noiseSynth.triggerAttackRelease('16n', now);
+                    synth.triggerAttackRelease(['C5', 'E5'], '16n', now + 0.02, 0.5);
+                } else if (type === 'splash') {
+                    noiseSynth.triggerAttackRelease('8n', now);
+                    synth.triggerAttackRelease(['D4', 'G4', 'B4'], '16n', now + 0.03, 0.45);
+                } else if (type === 'pickup') {
+                    synth.triggerAttackRelease('E5', '32n', now, 0.5);
+                    synth.triggerAttackRelease('A5', '16n', now + 0.06, 0.55);
+                } else if (type === 'throw') {
+                    synth.triggerAttackRelease('G4', '32n', now, 0.45);
+                    synth.triggerAttackRelease('C5', '32n', now + 0.05, 0.45);
+                } else if (type === 'land') {
+                    noiseSynth.triggerAttackRelease('32n', now);
+                    bassSynth.triggerAttackRelease('E3', '16n', now, 0.5);
+                } else if (type === 'eat') {
+                    noiseSynth.triggerAttackRelease('16n', now);
+                    synth.triggerAttackRelease('G5', '16n', now + 0.04, 0.6);
+                    synth.triggerAttackRelease('B5', '16n', now + 0.11, 0.6);
+                    synth.triggerAttackRelease('D6', '8n', now + 0.18, 0.65);
+                } else if (type === 'inspect') {
+                    synth.triggerAttackRelease('D4', '16n', now, 0.35);
+                } else if (type === 'win') {
+                    synth.triggerAttackRelease('C5', '16n', now, 0.6);
+                    synth.triggerAttackRelease('E5', '16n', now + 0.09, 0.6);
+                    synth.triggerAttackRelease('G5', '16n', now + 0.18, 0.65);
+                    synth.triggerAttackRelease('C6', '4n', now + 0.27, 0.7);
+                } else if (type === 'caught') {
+                    synth.triggerAttackRelease(['Eb4', 'Gb4'], '8n', now, 0.65);
+                    synth.triggerAttackRelease(['D4', 'F4'], '4n', now + 0.18, 0.7);
+                }
+            } catch (e) {
+                // Ignore rapid scheduling overlaps
+            }
+        }
+
+        // ============================================================================
+        // RANKINGS & LEADERBOARD HELPERS
+        // ============================================================================
+        function getRankInfo(pts) {
+            for (let i = 0; i < RANK_TIERS.length; i++) {
+                if (pts >= RANK_TIERS[i].min) return RANK_TIERS[i];
+            }
+            return RANK_TIERS[RANK_TIERS.length - 1];
+        }
+
+        function loadRankings() {
+            try {
+                const raw = localStorage.getItem(LEADERBOARD_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        inMemoryRankings = parsed;
+                        return parsed;
+                    }
+                }
+            } catch (e) {
+                // Sandboxed iframe fallback
+            }
+            return inMemoryRankings;
+        }
+
+        function saveRanking(playerName, finalScore, finalRound) {
+            const cleanName = (playerName || 'Kuma').trim().slice(0, 14) || 'Kuma';
+            lastPlayerName = cleanName;
+            const list = loadRankings().slice();
+            list.push({
+                name: cleanName,
+                score: finalScore,
+                round: finalRound,
+                rank: getRankInfo(finalScore).grade
+            });
+            list.sort((a, b) => b.score - a.score);
+            const top = list.slice(0, 6);
+            inMemoryRankings = top;
+            try {
+                localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(top));
+            } catch (e) {
+                // Ignore storage quota / sandbox restrictions
+            }
+            return top;
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // ============================================================================
+        // THREE.JS INITIALIZATION & STAGE BUILDER
+        // ============================================================================
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(SEASON_THEMES[0].bg);
+            scene.fog = new THREE.Fog(SEASON_THEMES[0].bg, 1150, 2600);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 10, 6000);
+            updateCameraPosition();
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Warm Forest Lighting
+            const ambient = new THREE.AmbientLight(0xffffff, 0.72);
+            scene.add(ambient);
+
+            dirLight = new THREE.DirectionalLight(0xfff6e5, 0.92);
+            dirLight.position.set(420, 760, 340);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 100;
+            dirLight.shadow.camera.far = 2400;
+            scene.add(dirLight);
+
+            // Scene Layers
+            stageGroup = new THREE.Group();
+            forestGroup = new THREE.Group();
+            particlesGroup = new THREE.Group();
+            tracksGroup = new THREE.Group();
+            itemsGroup = new THREE.Group();
+            effectsGroup = new THREE.Group();
+            humansGroup = new THREE.Group();
+
+            scene.add(stageGroup, forestGroup, particlesGroup, tracksGroup, itemsGroup, effectsGroup, humansGroup);
+
+            buildBear();
+            buildForestClearing(0, 1);
+
+            window.addEventListener('resize', onWindowResize);
+            setupCameraPointerControls(renderer.domElement);
+        }
+
+        function clearGroup(group) {
+            while (group.children.length > 0) {
+                group.remove(group.children[0]);
+            }
+        }
+
+        function updateStageDimensions(newSize, groundHex) {
+            stageSize = newSize;
+            halfStage = newSize / 2;
+            clearGroup(stageGroup);
+
+            // Main grass/snow voxel ground plane
+            const ground = new THREE.Mesh(
+                new THREE.PlaneGeometry(stageSize, stageSize),
+                new THREE.MeshLambertMaterial({ color: groundHex })
+            );
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            stageGroup.add(ground);
+
+            // Subtle 50-unit Voxel Painter Grid Helper
+            const divisions = Math.round(stageSize / VOXEL_SIZE);
+            const grid = new THREE.GridHelper(stageSize, divisions, 0x3f6212, 0x4d7c0f);
+            grid.position.y = 0.6;
+            grid.material.opacity = 0.16;
+            grid.material.transparent = true;
+            stageGroup.add(grid);
+
+            // Thick earthen/wooden voxel plinth beneath the stage
+            const plinth = new THREE.Mesh(
+                new THREE.BoxGeometry(stageSize + 24, 34, stageSize + 24),
+                new THREE.MeshLambertMaterial({ color: 0x5c4033 })
+            );
+            plinth.position.y = -17.5;
+            plinth.receiveShadow = true;
+            stageGroup.add(plinth);
+
+            // Update shadow frustum & fog for 1000 vs 1400 stage
+            const camSpan = halfStage + 220;
+            dirLight.shadow.camera.left = -camSpan;
+            dirLight.shadow.camera.right = camSpan;
+            dirLight.shadow.camera.top = camSpan;
+            dirLight.shadow.camera.bottom = -camSpan;
+            dirLight.shadow.camera.updateProjectionMatrix();
+
+            scene.fog.near = newSize > 1000 ? 1500 : 1150;
+            scene.fog.far = newSize > 1000 ? 3400 : 2600;
+
+            camRadius = newSize > 1000 ? 1480 : 1150;
+            updateCameraPosition();
+        }
+
+        function updateCameraPosition() {
+            if (!camera) return;
+            const x = camRadius * Math.sin(camPhi) * Math.sin(camTheta);
+            const y = camRadius * Math.cos(camPhi);
+            const z = camRadius * Math.sin(camPhi) * Math.cos(camTheta);
+            camera.position.set(x, Math.max(180, y), z);
+            camera.lookAt(0, 15, 0);
+        }
+
+        function onWindowResize() {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function setupCameraPointerControls(domEl) {
+            domEl.addEventListener('pointerdown', (e) => {
+                isDraggingCamera = true;
+                prevPointer.x = e.clientX;
+                prevPointer.y = e.clientY;
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (!isDraggingCamera) return;
+                const dx = e.clientX - prevPointer.x;
+                const dy = e.clientY - prevPointer.y;
+                prevPointer.x = e.clientX;
+                prevPointer.y = e.clientY;
+
+                camTheta -= dx * 0.006;
+                camPhi = Math.max(0.32, Math.min(1.22, camPhi - dy * 0.005));
+                updateCameraPosition();
+            });
+
+            window.addEventListener('pointerup', () => {
+                isDraggingCamera = false;
+            });
+
+            domEl.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const minR = stageSize > 1000 ? 780 : 620;
+                const maxR = stageSize > 1000 ? 2200 : 1750;
+                camRadius = Math.max(minR, Math.min(maxR, camRadius + e.deltaY * 0.85));
+                updateCameraPosition();
+            }, { passive: false });
+        }
+
+        // ============================================================================
+        // VOXEL PROP BUILDERS (JAPANESE FOREST)
+        // ============================================================================
+        function addVoxel(parent, w, h, d, x, y, z, colorHex, castShadow = true) {
+            const mesh = new THREE.Mesh(
+                new THREE.BoxGeometry(w, h, d),
+                new THREE.MeshLambertMaterial({ color: colorHex })
+            );
+            mesh.position.set(x, y, z);
+            mesh.castShadow = castShadow;
+            mesh.receiveShadow = true;
+            parent.add(mesh);
+            return mesh;
+        }
+
+        function buildWoodenGate() {
+            const group = new THREE.Group();
+            const darkWood = 0x5c3a21;
+            const midWood = 0x8b5a2b;
+            const lightWood = 0xa47148;
+
+            // Main timber posts
+            addVoxel(group, 14, 112, 14, -66, 56, 0, darkWood);
+            addVoxel(group, 14, 112, 14, 66, 56, 0, darkWood);
+
+            // Overhead beam & rustic wooden overhang roof
+            addVoxel(group, 168, 12, 18, 0, 108, 0, midWood);
+            addVoxel(group, 182, 8, 34, 0, 118, 0, darkWood);
+            addVoxel(group, 152, 6, 22, 0, 124, 0, lightWood);
+
+            // Wooden side fence wings
+            [-1, 1].forEach(side => {
+                addVoxel(group, 10, 48, 10, side * 108, 24, 0, darkWood);
+                addVoxel(group, 44, 6, 6, side * 88, 36, 0, midWood);
+                addVoxel(group, 44, 6, 6, side * 88, 18, 0, midWood);
+            });
+
+            // Open angled wooden gate doors
+            [-1, 1].forEach(side => {
+                const door = new THREE.Group();
+                addVoxel(door, 34, 52, 6, side * -17, 26, 0, lightWood);
+                addVoxel(door, 36, 6, 8, side * -17, 40, 0, darkWood);
+                addVoxel(door, 36, 6, 8, side * -17, 14, 0, darkWood);
+                door.position.set(side * 60, 0, 4);
+                door.rotation.y = side * 0.95;
+                group.add(door);
+            });
+
+            return group;
+        }
+
+        function buildSakuraTree(leafColor) {
+            const group = new THREE.Group();
+            addVoxel(group, 22, 88, 22, 0, 44, 0, 0x6b4226);
+            addVoxel(group, 30, 12, 30, 0, 6, 0, 0x5c3a21);
+            addVoxel(group, 92, 34, 92, 0, 96, 0, leafColor);
+            addVoxel(group, 68, 28, 68, -10, 122, 6, leafColor);
+            addVoxel(group, 52, 22, 52, 18, 114, -14, leafColor);
+            return group;
+        }
+
+        function buildCedarTree(colors) {
+            const group = new THREE.Group();
+            addVoxel(group, 20, 68, 20, 0, 34, 0, 0x5c3a21);
+            addVoxel(group, 80, 26, 80, 0, 68, 0, colors[0]);
+            addVoxel(group, 62, 26, 62, 0, 94, 0, colors[1]);
+            addVoxel(group, 42, 24, 42, 0, 118, 0, colors[0]);
+            addVoxel(group, 22, 22, 22, 0, 140, 0, colors[1]);
+            return group;
+        }
+
+        function buildAzaleaShrub(bloomColor, isWinter) {
+            const group = new THREE.Group();
+            const baseGreen = isWinter ? 0x475569 : 0x2d6a4f;
+            addVoxel(group, 66, 32, 66, 0, 16, 0, baseGreen);
+            addVoxel(group, 50, 22, 50, 6, 36, -4, isWinter ? 0x64748b : 0x40916c);
+            const dots = [[-20, 32, 16], [18, 34, 18], [-12, 46, -10], [16, 42, -16], [0, 48, 4]];
+            dots.forEach(([x, y, z]) => addVoxel(group, 10, 8, 10, x, y, z, bloomColor));
+            return group;
+        }
+
+        function buildJapaneseBench() {
+            const group = new THREE.Group();
+            addVoxel(group, 86, 8, 32, 0, 22, 0, 0xa47148);
+            addVoxel(group, 86, 22, 6, 0, 36, -13, 0x8b5a2b);
+            addVoxel(group, 10, 22, 26, -32, 11, 0, 0x5c3a21);
+            addVoxel(group, 10, 22, 26, 32, 11, 0, 0x5c3a21);
+            return group;
+        }
+
+        function buildStoneLantern() {
+            const group = new THREE.Group();
+            addVoxel(group, 34, 10, 34, 0, 5, 0, 0x78716c);
+            addVoxel(group, 16, 34, 16, 0, 27, 0, 0xa8a29e);
+            addVoxel(group, 30, 8, 30, 0, 48, 0, 0x78716c);
+            addVoxel(group, 20, 18, 20, 0, 61, 0, 0xfef08a, false);
+            addVoxel(group, 42, 10, 42, 0, 74, 0, 0x78716c);
+            addVoxel(group, 22, 10, 22, 0, 84, 0, 0x57534e);
+            return group;
+        }
+
+        function buildBambooGrove() {
+            const group = new THREE.Group();
+            const stalks = [[-16, -14, 112], [14, -12, 126], [-6, 14, 104], [18, 12, 118], [0, 0, 134]];
+            stalks.forEach(([x, z, h]) => {
+                addVoxel(group, 9, h, 9, x, h / 2, z, 0x4d7c0f);
+                addVoxel(group, 11, 3, 11, x, h * 0.35, z, 0x84cc16);
+                addVoxel(group, 11, 3, 11, x, h * 0.7, z, 0x84cc16);
+                addVoxel(group, 26, 8, 16, x + 6, h - 6, z, 0x65a30d);
+            });
+            return group;
+        }
+
+        function buildMossyBoulder(isWinter) {
+            const group = new THREE.Group();
+            addVoxel(group, 64, 38, 56, 0, 19, 0, 0x78716c);
+            addVoxel(group, 46, 22, 42, -6, 44, 4, 0x8c8580);
+            addVoxel(group, 36, 8, 34, -4, 56, 4, isWinter ? 0xf8fafc : 0x4d7c0f);
+            return group;
+        }
+
+        function buildPicnicTableWithFood() {
+            const group = new THREE.Group();
+            const tableWood = 0x9c6644;
+            const darkWood = 0x6f4518;
+
+            // Table top & legs
+            addVoxel(group, 86, 7, 46, 0, 30, 0, tableWood);
+            addVoxel(group, 8, 30, 38, -28, 15, 0, darkWood);
+            addVoxel(group, 8, 30, 38, 28, 15, 0, darkWood);
+            // Attached side benches
+            addVoxel(group, 82, 5, 14, 0, 16, 32, tableWood);
+            addVoxel(group, 82, 5, 14, 0, 16, -32, tableWood);
+
+            // Decorative red-and-white cloth runner
+            addVoxel(group, 34, 1.5, 48, 0, 34.2, 0, 0xef4444, false);
+
+            // Small decorative plate & thermos
+            addVoxel(group, 14, 2, 14, -22, 34.5, 6, 0xf8fafc);
+            addVoxel(group, 6, 12, 6, -24, 39.5, -10, 0x38bdf8);
+
+            // Edible Picnic Basket (hidden once eaten)
+            const basketMesh = new THREE.Group();
+            addVoxel(basketMesh, 24, 14, 18, 0, 7, 0, 0xd97706);
+            addVoxel(basketMesh, 26, 4, 20, 0, 15, 0, 0xf59e0b);
+            addVoxel(basketMesh, 4, 10, 16, 0, 21, 0, 0x92400e);
+            addVoxel(basketMesh, 12, 3, 12, 0, 16.5, 0, 0xfef2f2);
+            basketMesh.position.set(14, 33.5, 0);
+            group.add(basketMesh);
+
+            return { group, basketMesh };
+        }
+
+        // Flowing river curve helper
+        function getRiverZ(x) {
+            return -170 + Math.sin(x * 0.0055) * 32;
+        }
+
+        function buildWoodenBridge() {
+            const group = new THREE.Group();
+            const deckWood = 0xa47148;
+            const postWood = 0x5c3a21;
+            const railWood = 0x8b5a2b;
+
+            for (let i = -3; i <= 3; i++) {
+                const zPos = i * 16;
+                const archY = 7 + (1 - Math.abs(i) / 3.5) * 6;
+                addVoxel(group, 64, 4, 13, 0, archY, zPos, deckWood);
+            }
+            [-30, 30].forEach(xSide => {
+                addVoxel(group, 6, 22, 6, xSide, 16, -46, postWood);
+                addVoxel(group, 6, 22, 6, xSide, 16, 0, postWood);
+                addVoxel(group, 6, 22, 6, xSide, 16, 46, postWood);
+                addVoxel(group, 5, 5, 98, xSide, 24, 0, railWood);
+            });
+            return group;
+        }
+
+        function createUsedCrossMarker() {
+            const group = new THREE.Group();
+            const mat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+            const bar1 = new THREE.Mesh(new THREE.BoxGeometry(52, 3, 7), mat);
+            bar1.rotation.y = Math.PI / 4;
+            const bar2 = new THREE.Mesh(new THREE.BoxGeometry(52, 3, 7), mat);
+            bar2.rotation.y = -Math.PI / 4;
+            group.add(bar1, bar2);
+            group.visible = false;
+            return group;
+        }
+
+        // ============================================================================
+        // CHARACTERS: VOXEL BEAR & MULTI-HUMAN AI ENTITIES
+        // ============================================================================
+        function buildBear() {
+            bearGroup = new THREE.Group();
+            const fur = 0x6b3e26;
+            const snoutColor = 0xc99a72;
+            const darkColor = 0x1e1b18;
+
+            // Body
+            const body = addVoxel(bearGroup, 28, 24, 34, 0, 22, 0, fur);
+            // Head
+            const head = addVoxel(bearGroup, 24, 22, 22, 0, 38, 14, fur);
+            addVoxel(bearGroup, 12, 9, 8, 0, 35, 26, snoutColor);
+            addVoxel(bearGroup, 5, 4, 3, 0, 38, 30, darkColor);
+            // Eyes
+            addVoxel(bearGroup, 3.5, 3.5, 2, -6, 41, 25, darkColor);
+            addVoxel(bearGroup, 3.5, 3.5, 2, 6, 41, 25, darkColor);
+            // Ears
+            addVoxel(bearGroup, 7, 7, 5, -9, 50, 12, fur);
+            addVoxel(bearGroup, 7, 7, 5, 9, 50, 12, fur);
+            // Tail
+            addVoxel(bearGroup, 8, 8, 8, 0, 24, -19, fur);
+
+            // Articulated Legs
+            const makeLeg = (x, z) => {
+                const pivot = new THREE.Group();
+                pivot.position.set(x, 12, z);
+                addVoxel(pivot, 9, 14, 9, 0, -6, 0, 0x522e1a);
+                bearGroup.add(pivot);
+                return pivot;
+            };
+
+            bearParts = {
+                body,
+                head,
+                fl: makeLeg(-10, 10),
+                fr: makeLeg(10, 10),
+                bl: makeLeg(-10, -10),
+                br: makeLeg(10, -10)
+            };
+
+            scene.add(bearGroup);
+        }
+
+        function createHumanEntity(humanType, ai, spawnX, spawnZ) {
+            const group = new THREE.Group();
+            const skin = 0xf1c27d;
+            const pants = 0x334155;
+
+            // Torso (Shirt color indicates preference)
+            addVoxel(group, 22, 26, 14, 0, 36, 0, humanType.shirtColor);
+            // Backpack
+            addVoxel(group, 16, 20, 8, 0, 37, -10, 0x78350f);
+
+            // Head & Hiker Hat (No overhead marker)
+            const headPivot = new THREE.Group();
+            headPivot.position.set(0, 50, 0);
+            addVoxel(headPivot, 16, 16, 16, 0, 8, 0, skin);
+            addVoxel(headPivot, 22, 4, 22, 0, 16, 0, humanType.hatColor);
+            addVoxel(headPivot, 16, 7, 16, 0, 20, 0, humanType.hatColor);
+            addVoxel(headPivot, 2.5, 2.5, 2, -4, 9, 8.2, 0x111827);
+            addVoxel(headPivot, 2.5, 2.5, 2, 4, 9, 8.2, 0x111827);
+            group.add(headPivot);
+
+            // Limbs
+            const makeLimb = (w, h, d, px, py, pz, col) => {
+                const pivot = new THREE.Group();
+                pivot.position.set(px, py, pz);
+                addVoxel(pivot, w, h, d, 0, -h / 2 + 2, 0, col);
+                group.add(pivot);
+                return pivot;
+            };
+
+            const leftLeg = makeLimb(8, 22, 8, -6, 22, 0, pants);
+            const rightLeg = makeLimb(8, 22, 8, 6, 22, 0, pants);
+            const leftArm = makeLimb(7, 22, 7, -15, 46, 0, humanType.shirtColor);
+            const rightArm = makeLimb(7, 22, 7, 15, 46, 0, humanType.shirtColor);
+
+            // Honest 3D Vision Cone matching AI's exact range & FOV
+            const coneLen = ai.visionRange;
+            const coneHalfWidth = Math.tan(ai.visionHalfAngle) * coneLen;
+            const shape = new THREE.Shape();
+            shape.moveTo(0, 0);
+            shape.lineTo(-coneHalfWidth, coneLen);
+            shape.lineTo(coneHalfWidth, coneLen);
+            shape.closePath();
+
+            const coneGeo = new THREE.ShapeGeometry(shape);
+            coneGeo.rotateX(Math.PI / 2);
+            const coneMat = new THREE.MeshBasicMaterial({
+                color: 0xfacc15,
+                transparent: true,
+                opacity: 0.2,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const visionCone = new THREE.Mesh(coneGeo, coneMat);
+            visionCone.position.set(0, 3.2, 6);
+            group.add(visionCone);
+
+            group.position.set(spawnX, 0, spawnZ);
+            humansGroup.add(group);
+
+            return {
+                group,
+                type: humanType,
+                parts: { head: headPivot, leftLeg, rightLeg, leftArm, rightArm, visionCone },
+                x: spawnX,
+                z: spawnZ,
+                angle: Math.PI,
+                speed: ai.walkSpeed,
+                targets: [],
+                checkedSpotIds: new Set(),
+                currentTargetIdx: 0,
+                phase: 'WALKING', // WALKING | INSPECTING | INVESTIGATING_SOUND | LEAVING | CAUGHT | DONE
+                inspectTimer: 0,
+                active: true,
+                walkCycle: 0,
+                followingTrack: false,
+                soundTarget: null
+            };
+        }
+
+        // ============================================================================
+        // SEASONAL MAP VARIATIONS & FOREST BUILDER
+        // ============================================================================
+        function getSeasonalMapVariation(theme, isExpanded) {
+            const seasonLayouts = {
+                spring: {
+                    pathCurvePhase: 0.75,
+                    picnicPos: { x: 155, z: 120 },
+                    layout: [
+                        { type: 'sakura',  name: 'Sakura Tree',    x: -290, z: -290, rot: 0.2 },
+                        { type: 'cedar',   name: 'Sugi Cedar',     x: 260,  z: -300, rot: 0.4 },
+                        { type: 'shrub',   name: 'Azalea Shrub',   x: -140, z: -40,  rot: 0.5 },
+                        { type: 'bench',   name: 'Wooden Bench',   x: 260,  z: -30,  rot: -0.3 },
+                        { type: 'lantern', name: 'Stone Lantern',  x: -310, z: 110,  rot: 0.0 },
+                        { type: 'bamboo',  name: 'Bamboo Grove',   x: 310,  z: 210,  rot: 0.6 },
+                        { type: 'boulder', name: 'Mossy Boulder',  x: -220, z: 270,  rot: 0.3 },
+                        { type: 'sakura',  name: 'Cherry Blossom', x: 75,   z: -320, rot: 1.1 },
+                        { type: 'shrub',   name: 'Pink Azalea',    x: 115,  z: 275,  rot: 0.8 },
+                        { type: 'cedar',   name: 'Tall Cedar',     x: -355, z: -60,  rot: 0.2 },
+                        { type: 'sakura',  name: 'Blossom Tree',   x: 350,  z: -160, rot: 0.9 },
+                        { type: 'cedar',   name: 'Forest Cedar',   x: -95,  z: -335, rot: 0.5 }
+                    ]
+                },
+                summer: {
+                    pathCurvePhase: 1.05,
+                    picnicPos: { x: -165, z: 95 },
+                    layout: [
+                        { type: 'cedar',   name: 'Sugi Cedar',     x: -310, z: -295, rot: 0.3 },
+                        { type: 'sakura',  name: 'Green Canopy',   x: 275,  z: -290, rot: 0.8 },
+                        { type: 'bamboo',  name: 'Bamboo Grove',   x: -280, z: -25,  rot: 0.4 },
+                        { type: 'shrub',   name: 'Summer Shrub',   x: 170,  z: -15,  rot: 0.2 },
+                        { type: 'bench',   name: 'Park Bench',     x: 310,  z: 145,  rot: 0.4 },
+                        { type: 'lantern', name: 'Garden Lantern', x: -320, z: 230,  rot: 0.0 },
+                        { type: 'boulder', name: 'Shaded Boulder', x: 95,   z: 270,  rot: 0.7 },
+                        { type: 'sakura',  name: 'Oak Tree',       x: -60,  z: -325, rot: 0.1 },
+                        { type: 'shrub',   name: 'Fern Bush',      x: -115, z: 275,  rot: 1.0 },
+                        { type: 'cedar',   name: 'Pine Cedar',     x: 345,  z: -95,  rot: 0.6 },
+                        { type: 'sakura',  name: 'Maple Canopy',   x: 105,  z: -320, rot: 1.2 },
+                        { type: 'cedar',   name: 'Shade Cedar',    x: -345, z: 105,  rot: 0.4 }
+                    ]
+                },
+                fall: {
+                    pathCurvePhase: 0.6,
+                    picnicPos: { x: 180, z: -15 },
+                    layout: [
+                        { type: 'sakura',  name: 'Red Maple',      x: -280, z: -305, rot: 0.5 },
+                        { type: 'sakura',  name: 'Autumn Maple',   x: 280,  z: -295, rot: 0.9 },
+                        { type: 'boulder', name: 'Mossy Boulder',  x: -165, z: -20,  rot: 0.2 },
+                        { type: 'shrub',   name: 'Crimson Bush',   x: 295,  z: 185,  rot: 0.7 },
+                        { type: 'bench',   name: 'Maple Bench',    x: -270, z: 165,  rot: -0.4 },
+                        { type: 'lantern', name: 'Stone Lantern',  x: 110,  z: 265,  rot: 0.0 },
+                        { type: 'bamboo',  name: 'Bamboo Grove',   x: -120, z: 275,  rot: 0.3 },
+                        { type: 'cedar',   name: 'Sugi Cedar',     x: 65,   z: -325, rot: 0.4 },
+                        { type: 'shrub',   name: 'Autumn Shrub',   x: -340, z: -10,  rot: 0.8 },
+                        { type: 'cedar',   name: 'Amber Cedar',    x: 345,  z: -15,  rot: 0.1 },
+                        { type: 'sakura',  name: 'Golden Maple',   x: -105, z: -325, rot: 1.0 },
+                        { type: 'cedar',   name: 'Tall Cedar',     x: 335,  z: 270,  rot: 0.6 }
+                    ]
+                },
+                winter: {
+                    pathCurvePhase: 0.9,
+                    picnicPos: { x: -150, z: 225 },
+                    layout: [
+                        { type: 'cedar',   name: 'Snowy Cedar',    x: -300, z: -295, rot: 0.1 },
+                        { type: 'sakura',  name: 'Frosted Tree',   x: 265,  z: -300, rot: 0.6 },
+                        { type: 'boulder', name: 'Snow Boulder',   x: 190,  z: -20,  rot: 0.4 },
+                        { type: 'shrub',   name: 'Frost Shrub',    x: -265, z: 20,   rot: 0.3 },
+                        { type: 'bench',   name: 'Wooden Bench',   x: 175,  z: 245,  rot: 0.2 },
+                        { type: 'lantern', name: 'Snow Lantern',   x: -325, z: 185,  rot: 0.0 },
+                        { type: 'bamboo',  name: 'Winter Bamboo',  x: 325,  z: 120,  rot: 0.5 },
+                        { type: 'sakura',  name: 'White Canopy',   x: -85,  z: -330, rot: 0.8 },
+                        { type: 'shrub',   name: 'Snowy Bush',     x: -40,  z: 45,   rot: 0.9 },
+                        { type: 'cedar',   name: 'Pine Cedar',     x: 345,  z: -80,  rot: 0.2 },
+                        { type: 'cedar',   name: 'Winter Cedar',   x: 95,   z: -325, rot: 0.7 },
+                        { type: 'sakura',  name: 'Frost Canopy',   x: -345, z: -85,  rot: 0.4 }
+                    ]
+                }
+            };
+
+            const base = seasonLayouts[theme.id] || seasonLayouts.spring;
+            const layout = base.layout.map(item => ({ ...item }));
+
+            // Stage 11+ Expanded Forest (1400x1400) adds outer ring hiding spots
+            if (isExpanded) {
+                const extras = [
+                    { type: 'sakura',  name: 'Outer Canopy',   x: -540, z: -470, rot: 0.4 },
+                    { type: 'cedar',   name: 'Deep Cedar',     x: 530,  z: -480, rot: 0.7 },
+                    { type: 'shrub',   name: 'Outer Shrub',    x: -545, z: 80,   rot: 0.2 },
+                    { type: 'bench',   name: 'Trail Bench',    x: 540,  z: 70,   rot: -0.5 },
+                    { type: 'lantern', name: 'Path Lantern',   x: -520, z: 420,  rot: 0.0 },
+                    { type: 'bamboo',  name: 'Outer Bamboo',   x: 520,  z: 430,  rot: 0.8 },
+                    { type: 'boulder', name: 'Giant Boulder',  x: -230, z: -530, rot: 0.3 },
+                    { type: 'sakura',  name: 'North Tree',     x: 230,  z: -525, rot: 1.0 }
+                ];
+                extras.forEach(e => layout.push(e));
+            }
+
+            return {
+                pathCurvePhase: base.pathCurvePhase,
+                picnicPos: { ...base.picnicPos },
+                layout
+            };
+        }
+
+        function buildForestClearing(seasonIdx, currentRound) {
+            clearGroup(forestGroup);
+            clearGroup(particlesGroup);
+            clearGroup(tracksGroup);
+            clearGroup(itemsGroup);
+            clearGroup(effectsGroup);
+
+            hidingSpots = [];
+            decorativeObstacles = [];
+            fallingPetals = [];
+            riverFoamParticles = [];
+            collectiblePinecones = [];
+            activePineconeProjectiles = [];
+            pawTracks = [];
+            soundRipples = [];
+            foodItems = [];
+
+            const theme = SEASON_THEMES[seasonIdx % SEASON_THEMES.length];
+            const isWinter = theme.id === 'winter';
+            const isExpanded = currentRound > 10;
+            const targetSize = isExpanded ? 1400 : 1000;
+
+            currentClearingSeasonIdx = seasonIdx % SEASON_THEMES.length;
+            currentClearingExpanded = isExpanded;
+
+            updateStageDimensions(targetSize, theme.ground);
+            scene.background = new THREE.Color(theme.bg);
+            scene.fog.color = new THREE.Color(theme.bg);
+
+            const variation = getSeasonalMapVariation(theme, isExpanded);
+
+            // 1. Small Flowing Forest River with Mossy Banks & Wooden Footbridge
+            const riverWidth = 82;
+            const riverSegments = isExpanded ? 46 : 34;
+            const segStep = stageSize / riverSegments;
+            const waterColor = isWinter ? 0x7dd3fc : 0x38bdf8;
+            const bedColor = isWinter ? 0x334155 : 0x1e3a5f;
+            const bankColor = isWinter ? 0xcbd5e1 : 0x6b705c;
+
+            for (let i = 0; i < riverSegments; i++) {
+                const rx = -halfStage + segStep * (i + 0.5);
+                const rz = getRiverZ(rx);
+                const nextZ = getRiverZ(rx + segStep);
+                const slopeAngle = Math.atan2(nextZ - rz, segStep);
+
+                const bed = new THREE.Mesh(
+                    new THREE.BoxGeometry(segStep + 10, 2, riverWidth + 16),
+                    new THREE.MeshLambertMaterial({ color: bedColor })
+                );
+                bed.position.set(rx, 0.9, rz);
+                bed.rotation.y = -slopeAngle;
+                bed.receiveShadow = true;
+                forestGroup.add(bed);
+
+                const water = new THREE.Mesh(
+                    new THREE.BoxGeometry(segStep + 10, 4, riverWidth),
+                    new THREE.MeshLambertMaterial({
+                        color: waterColor,
+                        transparent: true,
+                        opacity: 0.78
+                    })
+                );
+                water.position.set(rx, 2.5, rz);
+                water.rotation.y = -slopeAngle;
+                water.receiveShadow = true;
+                forestGroup.add(water);
+
+                if (i % 3 === 0 && Math.abs(rx) > 55) {
+                    const side = (i % 2 === 0) ? 1 : -1;
+                    addVoxel(forestGroup, 16, 7, 14, rx, 3.5, rz + side * (riverWidth / 2 + 8), bankColor);
+                }
+            }
+
+            // Wooden footbridge across the river
+            const bridge = buildWoodenBridge();
+            bridge.position.set(0, 0, getRiverZ(0));
+            forestGroup.add(bridge);
+
+            // Animated river foam streaks
+            const foamGeo = new THREE.BoxGeometry(22, 1.5, 5);
+            const foamMat = new THREE.MeshBasicMaterial({
+                color: 0xe0f2fe,
+                transparent: true,
+                opacity: 0.78
+            });
+            const foamCount = isExpanded ? 36 : 26;
+            for (let i = 0; i < foamCount; i++) {
+                const foam = new THREE.Mesh(foamGeo, foamMat);
+                const fx = -halfStage + Math.random() * stageSize;
+                const laneOffset = (Math.random() - 0.5) * (riverWidth - 22);
+                foam.position.set(fx, 5.1, getRiverZ(fx) + laneOffset);
+                particlesGroup.add(foam);
+                riverFoamParticles.push({
+                    mesh: foam,
+                    x: fx,
+                    laneOffset,
+                    speed: 55 + Math.random() * 45,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+
+            // 2. Rustic Wooden Forest Gate at the southern entrance
+            const gateZ = halfStage - 85;
+            const gate = buildWoodenGate();
+            gate.position.set(0, 0, gateZ);
+            forestGroup.add(gate);
+            decorativeObstacles.push({ x: -66, z: gateZ, radius: 18 });
+            decorativeObstacles.push({ x: 66, z: gateZ, radius: 18 });
+
+            // 3. Stepping-stone path (skipping where the river/bridge sits)
+            const stoneCount = isExpanded ? 12 : 8;
+            for (let i = 0; i < stoneCount; i++) {
+                const zPos = (gateZ + 40) - i * 82;
+                const xPos = Math.sin(i * variation.pathCurvePhase) * 28;
+                if (Math.abs(zPos - getRiverZ(xPos)) < 58) continue;
+                addVoxel(forestGroup, 40, 3, 30, xPos, 1.5, zPos, 0xbdbdbd, false);
+            }
+
+            // 4. Park Picnic Table with Edible Picnic Basket (No food on the floor)
+            const picnicPos = { ...variation.picnicPos };
+            const picnicRiverZ = getRiverZ(picnicPos.x);
+            if (Math.abs(picnicPos.z - picnicRiverZ) < 88) {
+                picnicPos.z = picnicPos.z >= picnicRiverZ ? picnicRiverZ + 96 : picnicRiverZ - 96;
+            }
+            const builtPicnic = buildPicnicTableWithFood();
+            builtPicnic.group.position.set(picnicPos.x, 0, picnicPos.z);
+            forestGroup.add(builtPicnic.group);
+            decorativeObstacles.push({ x: picnicPos.x, z: picnicPos.z, radius: 44 });
+
+            foodItems.push({
+                name: 'Picnic Basket',
+                emoji: '🧺',
+                x: picnicPos.x,
+                z: picnicPos.z,
+                interactRadius: 96,
+                eaten: false,
+                isPicnicBasket: true,
+                mesh: builtPicnic.basketMesh
+            });
+
+            // 5. Seasonal Hiding Spots
+            variation.layout.forEach((item, index) => {
+                let spotX = item.x;
+                let spotZ = item.z;
+                const riverZHere = getRiverZ(spotX);
+                if (Math.abs(spotZ - riverZHere) < 84) {
+                    spotZ = spotZ >= riverZHere ? riverZHere + 90 : riverZHere - 90;
+                }
+                // Keep clear of picnic table
+                if (Math.hypot(spotX - picnicPos.x, spotZ - picnicPos.z) < 95) {
+                    spotX += spotX >= 0 ? 75 : -75;
+                }
+
+                let prop;
+                let colRadius = 30;
+                let intRadius = 86;
+
+                if (item.type === 'sakura') {
+                    prop = buildSakuraTree(theme.treeLeaf);
+                    colRadius = 24;
+                } else if (item.type === 'cedar') {
+                    prop = buildCedarTree(theme.cedarColors);
+                    colRadius = 24;
+                } else if (item.type === 'shrub') {
+                    prop = buildAzaleaShrub(theme.shrubBloom, isWinter);
+                    colRadius = 32;
+                } else if (item.type === 'bench') {
+                    prop = buildJapaneseBench();
+                    colRadius = 34;
+                } else if (item.type === 'lantern') {
+                    prop = buildStoneLantern();
+                    colRadius = 22;
+                } else if (item.type === 'bamboo') {
+                    prop = buildBambooGrove();
+                    colRadius = 30;
+                } else {
+                    prop = buildMossyBoulder(isWinter);
+                    colRadius = 32;
+                }
+
+                prop.position.set(spotX, 0, spotZ);
+                prop.rotation.y = item.rot;
+                forestGroup.add(prop);
+
+                const ringGeo = new THREE.RingGeometry(46, 54, 28);
+                ringGeo.rotateX(-Math.PI / 2);
+                const ringMat = new THREE.MeshBasicMaterial({
+                    color: 0x4ade80,
+                    transparent: true,
+                    opacity: 0.22,
+                    side: THREE.DoubleSide
+                });
+                const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+                ringMesh.position.set(spotX, 2, spotZ);
+                forestGroup.add(ringMesh);
+
+                const usedMarker = createUsedCrossMarker();
+                usedMarker.position.set(spotX, 5, spotZ);
+                forestGroup.add(usedMarker);
+
+                hidingSpots.push({
+                    id: index,
+                    name: item.name,
+                    type: item.type,
+                    x: spotX,
+                    z: spotZ,
+                    collisionRadius: colRadius,
+                    interactRadius: intRadius,
+                    used: false,
+                    isRiver: false,
+                    group: prop,
+                    ringMesh,
+                    usedMarker
+                });
+            });
+
+            // 6. Forest River as a Hideable Water Spot
+            const riverDefaultX = -180;
+            const riverDefaultZ = getRiverZ(riverDefaultX);
+            const riverRingGeo = new THREE.RingGeometry(36, 44, 28);
+            riverRingGeo.rotateX(-Math.PI / 2);
+            const riverRingMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.35,
+                side: THREE.DoubleSide
+            });
+            const riverRingMesh = new THREE.Mesh(riverRingGeo, riverRingMat);
+            riverRingMesh.position.set(riverDefaultX, 5.5, riverDefaultZ);
+            forestGroup.add(riverRingMesh);
+
+            const riverUsedMarker = createUsedCrossMarker();
+            riverUsedMarker.position.set(riverDefaultX, 7, riverDefaultZ);
+            forestGroup.add(riverUsedMarker);
+
+            hidingSpots.push({
+                id: hidingSpots.length,
+                name: 'Forest River',
+                type: 'river',
+                x: riverDefaultX,
+                z: riverDefaultZ,
+                collisionRadius: 0,
+                interactRadius: 82,
+                used: false,
+                isRiver: true,
+                group: null,
+                ringMesh: riverRingMesh,
+                usedMarker: riverUsedMarker
+            });
+
+            // 7. Lightly Spaced Interior Edge Trees (inside the map only, no outside trees)
+            const edgeOffset = halfStage - 55;
+            const step = isExpanded ? 245 : 225;
+            const edgeCoords = [];
+            for (let x = -edgeOffset; x <= edgeOffset; x += step) {
+                edgeCoords.push({ x, z: -edgeOffset });
+                if (Math.abs(x) > 175) {
+                    edgeCoords.push({ x, z: edgeOffset });
+                }
+            }
+            for (let z = -edgeOffset + step; z <= edgeOffset - step; z += step) {
+                edgeCoords.push({ x: -edgeOffset, z });
+                edgeCoords.push({ x: edgeOffset, z });
+            }
+
+            edgeCoords.forEach((pt, idx) => {
+                if (Math.abs(pt.z - getRiverZ(pt.x)) < 78) return;
+                const overlapsSpot = hidingSpots.some(s => !s.isRiver && Math.hypot(s.x - pt.x, s.z - pt.z) < 92);
+                const overlapsDeco = decorativeObstacles.some(d => Math.hypot(d.x - pt.x, d.z - pt.z) < 92);
+                if (overlapsSpot || overlapsDeco) return;
+
+                const tree = (idx % 2 === 0)
+                    ? buildSakuraTree(theme.treeLeaf)
+                    : buildCedarTree(theme.cedarColors);
+                tree.position.set(pt.x, 0, pt.z);
+                tree.rotation.y = (idx * 1.1) % (Math.PI * 2);
+                tree.scale.setScalar(0.88 + (idx % 3) * 0.08);
+                forestGroup.add(tree);
+                decorativeObstacles.push({ x: pt.x, z: pt.z, radius: 24 });
+            });
+
+            // 8. Drifting Seasonal Petals / Leaves / Snowflakes
+            const petalGeo = new THREE.BoxGeometry(6, 1.5, 6);
+            const petalMat = new THREE.MeshBasicMaterial({ color: theme.petalColor });
+            const petalCount = isExpanded ? 52 : 36;
+            for (let i = 0; i < petalCount; i++) {
+                const mesh = new THREE.Mesh(petalGeo, petalMat);
+                mesh.position.set(
+                    (Math.random() - 0.5) * (stageSize - 80),
+                    40 + Math.random() * 240,
+                    (Math.random() - 0.5) * (stageSize - 80)
+                );
+                particlesGroup.add(mesh);
+                fallingPetals.push({
+                    mesh,
+                    speedY: 20 + Math.random() * 24,
+                    driftX: (Math.random() - 0.5) * 40,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        // ============================================================================
+        // PINECONES, PAW TRACKS & SOUND RIPPLES
+        // ============================================================================
+        function spawnRoundPinecones() {
+            clearGroup(itemsGroup);
+            collectiblePinecones = [];
+            activePineconeProjectiles = [];
+
+            const count = round > 10 ? 4 : 2;
+            const margin = halfStage - 110;
+
+            for (let i = 0; i < count; i++) {
+                let px = 0, pz = 0, valid = false;
+                for (let tries = 0; tries < 25; tries++) {
+                    px = (Math.random() - 0.5) * margin * 1.8;
+                    pz = (Math.random() - 0.5) * margin * 1.8;
+                    if (Math.abs(pz - getRiverZ(px)) < 68) continue;
+                    const nearSpot = hidingSpots.some(s => !s.isRiver && Math.hypot(s.x - px, s.z - pz) < 68);
+                    const nearDeco = decorativeObstacles.some(d => Math.hypot(d.x - px, d.z - pz) < 68);
+                    if (!nearSpot && !nearDeco) {
+                        valid = true;
+                        break;
+                    }
+                }
+                if (!valid) continue;
+
+                const coneGroup = new THREE.Group();
+                addVoxel(coneGroup, 10, 12, 10, 0, 8, 0, 0x7c2d12);
+                addVoxel(coneGroup, 13, 6, 13, 0, 8, 0, 0x9a3412);
+                addVoxel(coneGroup, 6, 4, 6, 0, 15, 0, 0xb45309);
+
+                // Subtle golden glow ring
+                const glow = new THREE.Mesh(
+                    new THREE.RingGeometry(12, 16, 18),
+                    new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+                );
+                glow.rotation.x = -Math.PI / 2;
+                glow.position.y = 1.8;
+                coneGroup.add(glow);
+
+                coneGroup.position.set(px, 0, pz);
+                itemsGroup.add(coneGroup);
+                collectiblePinecones.push({
+                    mesh: coneGroup,
+                    x: px,
+                    z: pz,
+                    collected: false,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        function spawnPawTrack(x, z, angle) {
+            if (Math.abs(z - getRiverZ(x)) < 42) return; // No paw prints on water
+            const trackGroup = new THREE.Group();
+            const mat = new THREE.MeshBasicMaterial({
+                color: 0x451a03,
+                transparent: true,
+                opacity: 0.65
+            });
+            const pad = new THREE.Mesh(new THREE.BoxGeometry(8, 1.2, 8), mat);
+            trackGroup.add(pad);
+            [-4, 0, 4].forEach(tx => {
+                const toe = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.2, 2.6), mat);
+                toe.position.set(tx, 0, 5.5);
+                trackGroup.add(toe);
+            });
+            trackGroup.position.set(x, 1.2, z);
+            trackGroup.rotation.y = angle;
+            tracksGroup.add(trackGroup);
+
+            pawTracks.push({
+                mesh: trackGroup,
+                mat,
+                x,
+                z,
+                createdAt: performance.now(),
+                noticed: false
+            });
+
+            if (pawTracks.length > 48) {
+                const old = pawTracks.shift();
+                tracksGroup.remove(old.mesh);
+            }
+        }
+
+        function spawnSoundRipple(x, z, colorHex = 0xf59e0b) {
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(10, 15, 28),
+                new THREE.MeshBasicMaterial({
+                    color: colorHex,
+                    transparent: true,
+                    opacity: 0.85,
+                    side: THREE.DoubleSide
+                })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.set(x, 4, z);
+            effectsGroup.add(ring);
+            soundRipples.push({ mesh: ring, age: 0, maxAge: 0.85 });
+        }
+
+        function throwPineconeDistraction() {
+            if (gameState !== GAME_STATES.SEARCHING || pineconeCount <= 0) return;
+            const activeHumans = humans.filter(h => h.active && h.phase !== 'CAUGHT' && h.phase !== 'DONE');
+            if (activeHumans.length === 0) return;
+
+            // Pick a decoy spot that isn't where the bear is currently hiding
+            const candidates = hidingSpots.filter(s => s.id !== bearState.hiddenSpotId);
+            if (candidates.length === 0) return;
+
+            // Choose the human closest to the bear to distract
+            activeHumans.sort((a, b) =>
+                Math.hypot(a.x - bearState.x, a.z - bearState.z) -
+                Math.hypot(b.x - bearState.x, b.z - bearState.z)
+            );
+            const targetHuman = activeHumans[0];
+
+            // Pick a spot away from the bear so it lures the human away
+            candidates.sort((a, b) =>
+                Math.hypot(b.x - bearState.x, b.z - bearState.z) -
+                Math.hypot(a.x - bearState.x, a.z - bearState.z)
+            );
+            const decoySpot = candidates[Math.floor(Math.random() * Math.min(4, candidates.length))];
+
+            pineconeCount--;
+            updateHUD();
+            playSound('throw');
+
+            const proj = new THREE.Mesh(
+                new THREE.BoxGeometry(10, 12, 10),
+                new THREE.MeshLambertMaterial({ color: 0x9a3412 })
+            );
+            proj.position.set(bearState.x, 32, bearState.z);
+            effectsGroup.add(proj);
+
+            activePineconeProjectiles.push({
+                mesh: proj,
+                startX: bearState.x,
+                startZ: bearState.z,
+                endX: decoySpot.x,
+                endZ: decoySpot.z,
+                t: 0,
+                duration: 0.45,
+                decoySpot,
+                targetHuman
+            });
+
+            showToast(`🌰 Tossed pinecone toward ${decoySpot.name}!`);
+        }
+
+        // ============================================================================
+        // AI DIFFICULTY PROFILE & HUMAN SEARCH LOGIC
+        // ============================================================================
+        function getAIProfile(currentRound) {
+            const level = currentRound - 1;
+            const visionRange = Math.min(340, 155 + level * 14);
+            const visionHalfAngle = Math.min(0.68, 0.36 + level * 0.022);
+            return {
+                walkSpeed: Math.min(245, 118 + level * 9.5),
+                spotsToCheck: Math.min(6, 2 + Math.floor(currentRound / 3)),
+                inspectTime: Math.max(0.75, 1.35 - level * 0.04),
+                visionRange,
+                visionHalfAngle,
+                visionDot: Math.cos(visionHalfAngle),
+                hearingRadius: Math.min(265, 115 + level * 11),
+                trackDetectRadius: Math.min(185, 85 + level * 9)
+            };
+        }
+
+        function getHumanCountForRound(currentRound) {
+            if (currentRound > 10) return 3;
+            if (currentRound >= 5) return 2;
+            return 1;
+        }
+
+        function getPicnicBonus() {
+            return 250 + round * 50;
+        }
+
+        function pickHumanTypesForRound(count) {
+            const pool = HUMAN_TYPES.slice();
+            // Shuffle randomly so shirts rotate unpredictably
+            for (let i = pool.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [pool[i], pool[j]] = [pool[j], pool[i]];
+            }
+            const chosen = [];
+            for (let i = 0; i < count; i++) {
+                chosen.push(pool[i % pool.length]);
+            }
+            return chosen;
+        }
+
+        function buildTargetsForHuman(humanType, ai) {
+            const scored = hidingSpots.map(spot => {
+                let weight = 1 + Math.random() * 1.4;
+                if (humanType.prefTypes.includes(spot.type)) {
+                    weight += 2.6;
+                }
+                // Smarter humans skip already-used spots (unless the bear just hid there!)
+                if (spot.used && spot.id !== bearState.hiddenSpotId && round >= 3) {
+                    weight *= 0.25;
+                }
+                // Fresh tracks near a spot raise its priority
+                const nearTrack = pawTracks.some(tr => Math.hypot(tr.x - spot.x, tr.z - spot.z) < 95);
+                if (nearTrack) {
+                    weight += 1.6 + round * 0.15;
+                }
+                return { spot, weight };
+            });
+
+            scored.sort((a, b) => b.weight - a.weight);
+            return scored.slice(0, ai.spotsToCheck).map(item => item.spot);
+        }
+
+        // ============================================================================
+        // ROUND LIFECYCLE
+        // ============================================================================
+        let upcomingHumanTypes = [];
+
+        function startNewGame() {
+            initAudio();
+            round = 1;
+            score = 0;
+            pineconeCount = 0;
+            bearState.melodyIndex = 0;
+            buildForestClearing(0, 1);
+            startHidingPhase();
+        }
+
+        function startNextRound() {
+            initAudio();
+            round++;
+            const targetSeasonIdx = Math.floor((round - 1) / 5) % SEASON_THEMES.length;
+            const needExpanded = round > 10;
+            const unusedSpots = hidingSpots.filter(s => !s.used).length;
+
+            // Rebuild clearing every 5 levels (new season), on Stage 11 expansion, or if spots run low
+            if (targetSeasonIdx !== currentClearingSeasonIdx || needExpanded !== currentClearingExpanded || unusedSpots < 2) {
+                buildForestClearing(targetSeasonIdx, round);
+                if (round === 11) {
+                    showToast('🌲 The forest expanded! 3 humans incoming!');
+                } else if ((round - 1) % 5 === 0) {
+                    showToast(`✨ Season changed to ${SEASON_THEMES[targetSeasonIdx].label}!`);
+                }
+            } else {
+                // Reset picnic basket each round so players can risk going for it again
+                foodItems.forEach(f => {
+                    f.eaten = false;
+                    if (f.mesh) f.mesh.visible = true;
+                });
+                clearGroup(tracksGroup);
+                pawTracks = [];
+                clearGroup(effectsGroup);
+                soundRipples = [];
+            }
+
+            startHidingPhase();
+        }
+
+        function startHidingPhase() {
+            gameState = GAME_STATES.HIDING;
+            hideTimer = HIDE_TIME_LIMIT;
+            lastSecondTick = 10;
+            trackAlertCooldown = 0;
+            soundAlertCooldown = 0;
+
+            modalOverlay.classList.add('hidden');
+            clearGroup(humansGroup);
+            humans = [];
+
+            // Reset bear to center-south clearing
+            bearState.x = 0;
+            bearState.z = Math.min(220, halfStage - 220);
+            bearState.angle = Math.PI;
+            bearState.isHidden = false;
+            bearState.hiddenSpotId = null;
+            bearState.isMoving = false;
+            bearState.isTiptoeing = false;
+            bearState.tiptoeStamina = 100;
+            bearState.tiptoeExhausted = false;
+            bearState.sneakGraceTimer = 0;
+            bearState.nearestSpot = null;
+            bearState.nearestFood = null;
+
+            bearGroup.scale.set(1, 1, 1);
+            bearGroup.position.set(bearState.x, 0, bearState.z);
+            bearGroup.rotation.y = bearState.angle;
+
+            // Reset ring colors
+            hidingSpots.forEach(s => {
+                if (s.used) {
+                    s.ringMesh.material.color.setHex(0xef4444);
+                    s.ringMesh.material.opacity = 0.25;
+                } else {
+                    s.ringMesh.material.color.setHex(s.isRiver ? 0x38bdf8 : 0x4ade80);
+                    s.ringMesh.material.opacity = s.isRiver ? 0.35 : 0.22;
+                }
+            });
+
+            // Choose incoming humans & show their shirt colors in HUD
+            upcomingHumanTypes = pickHumanTypesForRound(getHumanCountForRound(round));
+            spawnRoundPinecones();
+
+            uiTimer.classList.remove('timer-urgent');
+            uiTimer.textContent = hideTimer.toFixed(1);
+            updateHUD();
+        }
+
+        function beginSearchPhase() {
+            if (gameState !== GAME_STATES.HIDING) return;
+            gameState = GAME_STATES.SEARCHING;
+            uiTimer.classList.remove('timer-urgent');
+
+            const ai = getAIProfile(round);
+            const count = upcomingHumanTypes.length;
+            const spawnZ = halfStage - 65;
+
+            clearGroup(humansGroup);
+            humans = [];
+
+            for (let i = 0; i < count; i++) {
+                const offsetX = (i - (count - 1) / 2) * 56;
+                const h = createHumanEntity(upcomingHumanTypes[i], ai, offsetX, spawnZ);
+                h.targets = buildTargetsForHuman(h.type, ai);
+                humans.push(h);
+            }
+
+            if (!bearState.isHidden) {
+                showToast('⚠️ Time up! Hold SHIFT to tiptoe and find cover!');
+            }
+            updateHUD();
+        }
+
+        function triggerRoundClear() {
+            if (gameState !== GAME_STATES.SEARCHING) return;
+            gameState = GAME_STATES.ROUND_CLEAR;
+            playSound('win');
+
+            const survivalBonus = 150 + round * 35;
+            const stealthBonus = pawTracks.length <= 6 ? 75 : 0;
+            score += survivalBonus + stealthBonus;
+            updateHUD();
+
+            const rank = getRankInfo(score);
+            modalTitle.textContent = `🌿 Stage ${round} Clear!`;
+            modalSubtitle.textContent = `Rank ${rank.grade} — ${rank.title}`;
+            modalBody.innerHTML = `
+                <div class="bg-slate-50 rounded-2xl p-3.5 text-sm space-y-1.5 border border-slate-100">
+                    <div class="flex justify-between"><span class="text-slate-500">Survived Stage ${round}</span><strong class="text-emerald-600">+${survivalBonus}</strong></div>
+                    ${stealthBonus ? `<div class="flex justify-between"><span class="text-slate-500">Stealth Bonus</span><strong class="text-sky-600">+${stealthBonus}</strong></div>` : ''}
+                    <div class="flex justify-between pt-1.5 border-t border-slate-200"><span class="font-semibold text-slate-700">Total Score</span><strong class="text-slate-900">${score}</strong></div>
+                </div>
+            `;
+            modalActions.innerHTML = `
+                <button id="btn-next-round" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-600 text-white font-game text-lg font-bold">
+                    Next Stage →
+                </button>
+            `;
+            document.getElementById('btn-next-round').addEventListener('click', startNextRound);
+            modalOverlay.classList.remove('hidden');
+        }
+
+        function triggerCaught(reason) {
+            if (gameState === GAME_STATES.GAME_OVER) return;
+            gameState = GAME_STATES.GAME_OVER;
+            updateHUD();
+
+            const rank = getRankInfo(score);
+            const rankings = loadRankings();
+
+            const renderRankingRows = (list) => list.map((r, idx) => `
+                <div class="flex items-center justify-between text-xs py-1 ${idx > 0 ? 'border-t border-slate-100' : ''}">
+                    <span class="font-semibold text-slate-700">${idx + 1}. ${escapeHtml(r.name)} <span class="text-slate-400 font-normal">(St.${r.round})</span></span>
+                    <span class="font-bold text-slate-800">${r.score} <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">${escapeHtml(r.rank)}</span></span>
+                </div>
+            `).join('');
+
+            modalTitle.textContent = '🐾 Caught!';
+            modalSubtitle.textContent = reason;
+            modalBody.innerHTML = `
+                <div class="bg-slate-50 rounded-2xl p-3 mb-3 border border-slate-100 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs text-slate-500">Final Score (Stage ${round})</div>
+                        <div class="font-game text-2xl font-bold text-slate-800">${score}</div>
+                    </div>
+                    <div class="text-right">
+                        <span class="font-game text-lg font-bold px-3 py-1 rounded-xl ${rank.color}">Rank ${rank.grade}</span>
+                        <div class="text-[11px] text-slate-500 mt-0.5">${rank.title}</div>
+                    </div>
+                </div>
+                <div id="name-entry-box" class="flex gap-2 mb-3">
+                    <input id="input-player-name" type="text" maxlength="14" value="${escapeHtml(lastPlayerName)}" placeholder="Your bear name..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                    <button id="btn-save-score" class="game-btn px-4 py-2 rounded-xl bg-amber-500 text-white font-game text-sm font-bold">Save</button>
+                </div>
+                <div class="bg-white rounded-2xl p-3 border border-slate-200">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Top Forest Rankings</div>
+                    <div id="rankings-list">${renderRankingRows(rankings)}</div>
+                </div>
+            `;
+            modalActions.innerHTML = `
+                <button id="btn-play-again" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-600 text-white font-game text-lg font-bold">
+                    Play Again
+                </button>
+            `;
+
+            const inputEl = document.getElementById('input-player-name');
+            const saveBtn = document.getElementById('btn-save-score');
+            const handleSave = () => {
+                const updated = saveRanking(inputEl.value, score, round);
+                document.getElementById('rankings-list').innerHTML = renderRankingRows(updated);
+                document.getElementById('name-entry-box').innerHTML = `
+                    <div class="w-full text-center text-xs font-semibold text-emerald-600 py-1.5 bg-emerald-50 rounded-xl">
+                        ✓ Saved to Top Forest Rankings!
+                    </div>
+                `;
+            };
+
+            saveBtn.addEventListener('click', handleSave);
+            inputEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') handleSave();
+            });
+            document.getElementById('btn-play-again').addEventListener('click', startNewGame);
+            modalOverlay.classList.remove('hidden');
+        }
+
+        function showStartMenu() {
+            gameState = GAME_STATES.MENU;
+            modalTitle.textContent = '🐻 Kuma Hide';
+            modalSubtitle.textContent = '10 seconds to hide. Never use the same spot twice.';
+            modalBody.innerHTML = `
+                <div class="flex flex-wrap justify-center gap-1.5 mb-3">
+                    <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">⬆️⬇️⬅️➡️ Move</span>
+                    <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700">SPACE Hide / Eat</span>
+                    <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-sky-100 text-sky-700">SHIFT Tiptoe</span>
+                    <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-700">E Throw 🌰</span>
+                </div>
+                <div class="flex justify-center gap-1.5 text-[11px] font-semibold">
+                    <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">🔵 Rocks</span>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">🟢 Trees</span>
+                    <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">🔴 Bushes</span>
+                </div>
+            `;
+            modalActions.innerHTML = `
+                <button id="btn-start-game" class="game-btn w-full py-3.5 rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-600 text-white font-game text-lg font-bold">
+                    Play
+                </button>
+            `;
+            document.getElementById('btn-start-game').addEventListener('click', startNewGame);
+            modalOverlay.classList.remove('hidden');
+        }
+
+        // ============================================================================
+        // BEAR ACTIONS: HIDE, EAT PICNIC BASKET, BREAK COVER
+        // ============================================================================
+        function tryHideAction() {
+            if (gameState !== GAME_STATES.HIDING && gameState !== GAME_STATES.SEARCHING) return;
+            if (bearState.isHidden) return;
+
+            // Priority 1: Eat Picnic Basket if next to the park table
+            if (bearState.nearestFood && !bearState.nearestFood.eaten) {
+                const food = bearState.nearestFood;
+                food.eaten = true;
+                if (food.mesh) food.mesh.visible = false;
+                const bonus = getPicnicBonus();
+                score += bonus;
+                playSound('eat');
+                showToast(`🧺 Ate the Picnic Basket! +${bonus} pts!`);
+                updateHUD();
+                return;
+            }
+
+            // Priority 2: Hide in nearest unused hiding spot (including the Forest River)
+            const spot = bearState.nearestSpot;
+            if (!spot || spot.used) return;
+
+            spot.used = true;
+            spot.usedMarker.position.set(spot.x, spot.isRiver ? 7 : 5, spot.z);
+            spot.usedMarker.visible = true;
+            spot.ringMesh.position.set(spot.x, spot.isRiver ? 5.5 : 2, spot.z);
+            spot.ringMesh.material.color.setHex(spot.isRiver ? 0x0ea5e9 : 0x22c55e);
+            spot.ringMesh.material.opacity = 0.65;
+
+            bearState.isHidden = true;
+            bearState.hiddenSpotId = spot.id;
+            bearState.isMoving = false;
+            bearState.isTiptoeing = false;
+            bearState.x = spot.x;
+            bearState.z = spot.z;
+
+            if (spot.isRiver) {
+                bearGroup.position.set(spot.x, -19, spot.z);
+                bearGroup.scale.set(0.88, 0.82, 0.88);
+                playSound('splash');
+            } else {
+                bearGroup.position.set(spot.x, -4, spot.z);
+                bearGroup.scale.set(0.68, 0.58, 0.68);
+                playSound('hide');
+            }
+
+            hidePrompt.classList.add('hidden');
+            btnHide.disabled = true;
+
+            if (gameState === GAME_STATES.HIDING) {
+                showToast(spot.isRiver
+                    ? '🌊 Submerged in the Forest River! Stay still...'
+                    : `🌿 Hidden in ${spot.name}! Stay quiet...`);
+                setTimeout(() => {
+                    if (gameState === GAME_STATES.HIDING && bearState.isHidden) {
+                        beginSearchPhase();
+                    }
+                }, 400);
+            } else {
+                showToast(spot.isRiver ? '🌊 Dived into the Forest River!' : `🌿 Slipped into ${spot.name}!`);
+            }
+            updateHUD();
+        }
+
+        function breakCoverToSneak() {
+            if (!bearState.isHidden) return;
+            const prevSpot = hidingSpots.find(s => s.id === bearState.hiddenSpotId);
+            if (prevSpot) {
+                prevSpot.ringMesh.material.color.setHex(0xef4444);
+                prevSpot.ringMesh.material.opacity = 0.25;
+                if (prevSpot.isRiver) {
+                    bearState.x = prevSpot.x;
+                    bearState.z = Math.min(halfStage - 45, prevSpot.z + 52);
+                } else {
+                    const angleOut = Math.atan2(-prevSpot.x, -prevSpot.z);
+                    bearState.x = prevSpot.x + Math.sin(angleOut) * (prevSpot.collisionRadius + 24);
+                    bearState.z = prevSpot.z + Math.cos(angleOut) * (prevSpot.collisionRadius + 24);
+                }
+            }
+
+            bearState.isHidden = false;
+            bearState.hiddenSpotId = null;
+            bearState.sneakGraceTimer = 0.45;
+            bearGroup.position.y = 0;
+            bearGroup.scale.set(1, 1, 1);
+            bearGroup.position.set(bearState.x, 0, bearState.z);
+            showToast('🐾 Sneaking out of cover! Hold SHIFT to tiptoe.');
+        }
+
+        // ============================================================================
+        // HUD & TOAST UPDATES
+        // ============================================================================
+        function showToast(msg) {
+            toastText.textContent = msg;
+            toastBanner.classList.remove('hidden');
+            toastBanner.classList.remove('toast-active');
+            void toastBanner.offsetWidth;
+            toastBanner.classList.add('toast-active');
+
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastBanner.classList.add('hidden');
+            }, 2400);
+        }
+
+        function updateHUD() {
+            const theme = SEASON_THEMES[Math.floor((round - 1) / 5) % SEASON_THEMES.length];
+            const rank = getRankInfo(score);
+
+            uiRound.textContent = round;
+            uiSeasonBadge.textContent = theme.label;
+            uiSeasonBadge.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full ${theme.badgeClass}`;
+            uiScore.textContent = score;
+            uiRankBadge.textContent = rank.grade;
+            uiRankBadge.className = `font-game text-xs font-bold px-2 py-0.5 rounded-lg ${rank.color}`;
+            uiPinecones.textContent = pineconeCount;
+
+            uiHumansList.innerHTML = upcomingHumanTypes.map(t =>
+                `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${t.pillClass}">${t.shortTag}</span>`
+            ).join('');
+
+            btnPinecone.disabled = !(gameState === GAME_STATES.SEARCHING && pineconeCount > 0);
+
+            if (gameState === GAME_STATES.HIDING) {
+                timerCard.classList.remove('hidden');
+                uiPhaseLabel.textContent = 'Hide Now!';
+                uiPhaseLabel.className = 'font-game text-xs uppercase tracking-wider font-bold text-emerald-700';
+            } else if (gameState === GAME_STATES.SEARCHING) {
+                // Human searching UI card is removed/hidden during search phase
+                timerCard.classList.add('hidden');
+            } else if (gameState === GAME_STATES.ROUND_CLEAR) {
+                timerCard.classList.remove('hidden');
+                uiPhaseLabel.textContent = 'Safe!';
+                uiPhaseLabel.className = 'font-game text-xs uppercase tracking-wider font-bold text-emerald-600';
+                uiTimer.textContent = '✓';
+            } else if (gameState === GAME_STATES.GAME_OVER) {
+                timerCard.classList.remove('hidden');
+                uiPhaseLabel.textContent = 'Caught!';
+                uiPhaseLabel.className = 'font-game text-xs uppercase tracking-wider font-bold text-rose-600';
+                uiTimer.textContent = '!';
+            }
+        }
+
+        // ============================================================================
+        // UPDATE LOOPS: BEAR MOVEMENT, AI STEALTH & PARTICLES
+        // ============================================================================
+        function updateBearMovement(dt) {
+            if (gameState !== GAME_STATES.HIDING && gameState !== GAME_STATES.SEARCHING) return;
+
+            if (bearState.sneakGraceTimer > 0) {
+                bearState.sneakGraceTimer = Math.max(0, bearState.sneakGraceTimer - dt);
+            }
+
+            // Camera-relative movement direction
+            let rawX = 0;
+            let rawZ = 0;
+            if (keys.up) rawZ -= 1;
+            if (keys.down) rawZ += 1;
+            if (keys.left) rawX -= 1;
+            if (keys.right) rawX += 1;
+            const wantsMove = rawX !== 0 || rawZ !== 0;
+
+            // Allow breaking cover during SEARCHING to sneak to a new spot
+            if (bearState.isHidden) {
+                if (gameState === GAME_STATES.SEARCHING && wantsMove) {
+                    breakCoverToSneak();
+                } else {
+                    bearState.tiptoeStamina = Math.min(100, bearState.tiptoeStamina + 26 * dt);
+                    if (bearState.tiptoeStamina >= 25) bearState.tiptoeExhausted = false;
+                    uiTiptoeBar.style.width = `${bearState.tiptoeStamina}%`;
+                    return;
+                }
+            }
+
+            // Tiptoe stamina handling
+            const tryingTiptoe = keys.shift && !bearState.tiptoeExhausted;
+            bearState.isTiptoeing = tryingTiptoe && wantsMove;
+
+            if (bearState.isTiptoeing) {
+                bearState.tiptoeStamina = Math.max(0, bearState.tiptoeStamina - 34 * dt);
+                if (bearState.tiptoeStamina <= 0) {
+                    bearState.tiptoeExhausted = true;
+                    bearState.isTiptoeing = false;
+                    showToast('😮‍💨 Tiptoe stamina empty! Let go of SHIFT to recover.');
+                }
+            } else {
+                bearState.tiptoeStamina = Math.min(100, bearState.tiptoeStamina + 24 * dt);
+                if (bearState.tiptoeStamina >= 25) bearState.tiptoeExhausted = false;
+            }
+            uiTiptoeBar.style.width = `${bearState.tiptoeStamina}%`;
+            uiTiptoeBar.className = `h-full rounded-full transition-all duration-75 ${bearState.tiptoeExhausted ? 'bg-rose-400' : 'bg-sky-500'}`;
+
+            bearState.isMoving = wantsMove;
+
+            if (wantsMove) {
+                const len = Math.hypot(rawX, rawZ);
+                rawX /= len;
+                rawZ /= len;
+
+                // Align input with current camera orbit angle
+                const sinT = Math.sin(camTheta);
+                const cosT = Math.cos(camTheta);
+                const moveX = rawX * cosT + rawZ * sinT;
+                const moveZ = -rawX * sinT + rawZ * cosT;
+
+                const spd = bearState.isTiptoeing ? bearState.tiptoeSpeed : bearState.speed;
+                const stepDist = spd * dt;
+                bearState.x += moveX * stepDist;
+                bearState.z += moveZ * stepDist;
+
+                // Keep inside stage boundaries
+                const bound = halfStage - 30;
+                bearState.x = Math.max(-bound, Math.min(bound, bearState.x));
+                bearState.z = Math.max(-bound, Math.min(bound, bearState.z));
+
+                // Smooth obstacle collisions (river is wadeable)
+                const bearRadius = 21;
+                const solids = [...hidingSpots.filter(s => !s.isRiver), ...decorativeObstacles];
+                for (let i = 0; i < solids.length; i++) {
+                    const obs = solids[i];
+                    const dx = bearState.x - obs.x;
+                    const dz = bearState.z - obs.z;
+                    const dist = Math.hypot(dx, dz);
+                    const minDist = bearRadius + (obs.collisionRadius || obs.radius || 24);
+                    if (dist < minDist && dist > 0.01) {
+                        const push = minDist - dist;
+                        bearState.x += (dx / dist) * push;
+                        bearState.z += (dz / dist) * push;
+                    }
+                }
+
+                // Smoothly face movement direction
+                const targetAngle = Math.atan2(moveX, moveZ);
+                let diff = targetAngle - bearState.angle;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                bearState.angle += diff * Math.min(1, dt * 14);
+
+                // Walk cycle & "On My Way" musical footsteps
+                bearState.walkCycle += dt * (bearState.isTiptoeing ? 6 : 12);
+                const swing = Math.sin(bearState.walkCycle) * (bearState.isTiptoeing ? 0.3 : 0.6);
+                bearParts.fl.rotation.x = swing;
+                bearParts.br.rotation.x = swing;
+                bearParts.fr.rotation.x = -swing;
+                bearParts.bl.rotation.x = -swing;
+
+                bearState.stepDistance += stepDist;
+                if (bearState.stepDistance >= (bearState.isTiptoeing ? 58 : 44)) {
+                    bearState.stepDistance = 0;
+                    playBearStepNote(bearState.isTiptoeing);
+                }
+
+                // Leave paw tracks if NOT tiptoeing
+                if (!bearState.isTiptoeing) {
+                    bearState.trackDistance += stepDist;
+                    if (bearState.trackDistance >= 46) {
+                        bearState.trackDistance = 0;
+                        spawnPawTrack(bearState.x, bearState.z, bearState.angle);
+                    }
+                }
+            } else {
+                bearParts.fl.rotation.x = 0;
+                bearParts.fr.rotation.x = 0;
+                bearParts.bl.rotation.x = 0;
+                bearParts.br.rotation.x = 0;
+            }
+
+            // Slight crouch when tiptoeing, slight wade dip when walking in the river
+            const inWater = Math.abs(bearState.z - getRiverZ(bearState.x)) < 40;
+            const yOffset = inWater ? -5 : (bearState.isTiptoeing ? -3 : 0);
+            const scaleY = bearState.isTiptoeing ? 0.82 : 1.0;
+            bearGroup.position.set(bearState.x, yOffset, bearState.z);
+            bearGroup.rotation.y = bearState.angle;
+            bearGroup.scale.set(1, scaleY, 1);
+
+            // Auto-collect nearby pinecones
+            for (let i = 0; i < collectiblePinecones.length; i++) {
+                const c = collectiblePinecones[i];
+                if (!c.collected && Math.hypot(bearState.x - c.x, bearState.z - c.z) < 42) {
+                    c.collected = true;
+                    c.mesh.visible = false;
+                    pineconeCount++;
+                    playSound('pickup');
+                    showToast('🌰 Collected a Pinecone! Press E during search to distract.');
+                    updateHUD();
+                }
+            }
+
+            // Detect nearest edible picnic basket
+            let nearFood = null;
+            for (let i = 0; i < foodItems.length; i++) {
+                const f = foodItems[i];
+                if (!f.eaten && Math.hypot(bearState.x - f.x, bearState.z - f.z) < f.interactRadius) {
+                    nearFood = f;
+                    break;
+                }
+            }
+            bearState.nearestFood = nearFood;
+
+            // Detect nearest hiding spot (dynamically positioning river ring along the stream)
+            let nearest = null;
+            let nearestDist = Infinity;
+            hidingSpots.forEach(spot => {
+                if (spot.isRiver && !spot.used) {
+                    const riverZAtBear = getRiverZ(bearState.x);
+                    if (Math.abs(bearState.z - riverZAtBear) < 84) {
+                        const clampedX = Math.max(-halfStage + 60, Math.min(halfStage - 60, bearState.x));
+                        spot.x = clampedX;
+                        spot.z = getRiverZ(clampedX);
+                        spot.ringMesh.position.set(spot.x, 5.5, spot.z);
+                    }
+                }
+                const d = Math.hypot(bearState.x - spot.x, bearState.z - spot.z);
+                if (d < spot.interactRadius && d < nearestDist) {
+                    nearestDist = d;
+                    nearest = spot;
+                }
+                if (spot.used) {
+                    spot.ringMesh.material.color.setHex(0xef4444);
+                    spot.ringMesh.material.opacity = 0.25;
+                } else {
+                    spot.ringMesh.material.color.setHex(spot.isRiver ? 0x38bdf8 : 0x4ade80);
+                    spot.ringMesh.material.opacity = spot.isRiver ? 0.35 : 0.22;
+                }
+            });
+            bearState.nearestSpot = nearest;
+
+            // Update contextual Space / Hide / Eat prompt
+            if (bearState.nearestFood) {
+                const f = bearState.nearestFood;
+                const pts = getPicnicBonus();
+                hidePrompt.classList.remove('hidden');
+                hidePromptInner.textContent = `${f.emoji} Press SPACE to eat ${f.name} (+${pts} pts)!`;
+                hidePromptInner.className = 'font-game px-5 py-2 rounded-full shadow-lg border-2 text-sm sm:text-base font-bold whitespace-nowrap bg-amber-500 text-white border-amber-700';
+                btnHide.disabled = false;
+                btnHideIcon.textContent = f.emoji;
+                btnHideLabel.textContent = 'EAT';
+            } else if (nearest) {
+                hidePrompt.classList.remove('hidden');
+                btnHideIcon.textContent = nearest.isRiver ? '🌊' : '🌿';
+                btnHideLabel.textContent = 'HIDE';
+                if (nearest.used) {
+                    hidePromptInner.textContent = `❌ Already hid in ${nearest.name}!`;
+                    hidePromptInner.className = 'font-game px-5 py-2 rounded-full shadow-lg border-2 text-sm sm:text-base font-bold whitespace-nowrap bg-rose-500 text-white border-rose-700';
+                    nearest.ringMesh.material.opacity = 0.6;
+                    btnHide.disabled = true;
+                } else {
+                    hidePromptInner.textContent = nearest.isRiver
+                        ? '🌊 Press SPACE to hide in the Forest River'
+                        : `🌿 Press SPACE to hide in ${nearest.name}`;
+                    hidePromptInner.className = nearest.isRiver
+                        ? 'font-game px-5 py-2 rounded-full shadow-lg border-2 text-sm sm:text-base font-bold whitespace-nowrap bg-sky-500 text-white border-sky-700'
+                        : 'font-game px-5 py-2 rounded-full shadow-lg border-2 text-sm sm:text-base font-bold whitespace-nowrap bg-emerald-500 text-white border-emerald-700';
+                    nearest.ringMesh.material.opacity = 0.68;
+                    btnHide.disabled = false;
+                }
+            } else {
+                hidePrompt.classList.add('hidden');
+                btnHide.disabled = true;
+                btnHideIcon.textContent = '🌿';
+                btnHideLabel.textContent = 'HIDE';
+            }
+        }
+
+        function hasLineOfSightToBear(hx, hz, bx, bz) {
+            const dx = bx - hx;
+            const dz = bz - hz;
+            const segLenSq = dx * dx + dz * dz;
+            if (segLenSq < 1) return true;
+
+            const blockers = [...hidingSpots.filter(s => !s.isRiver), ...decorativeObstacles];
+            for (let i = 0; i < blockers.length; i++) {
+                const b = blockers[i];
+                const t = Math.max(0, Math.min(1, ((b.x - hx) * dx + (b.z - hz) * dz) / segLenSq));
+                const projX = hx + t * dx;
+                const projZ = hz + t * dz;
+                const r = (b.collisionRadius || b.radius || 24) * 0.92;
+                if (Math.hypot(b.x - projX, b.z - projZ) < r) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function checkSneakingBearSpottedByHuman(h, ai) {
+            if (bearState.isHidden || bearState.sneakGraceTimer > 0) return false;
+            const dx = bearState.x - h.x;
+            const dz = bearState.z - h.z;
+            const dist = Math.hypot(dx, dz);
+
+            if (dist < 42) {
+                return `You bumped right into the ${h.type.shirtLabel}!`;
+            }
+            if (dist < ai.visionRange) {
+                const fwdX = Math.sin(h.angle);
+                const fwdZ = Math.cos(h.angle);
+                const dot = (dx / dist) * fwdX + (dz / dist) * fwdZ;
+                if (dot > ai.visionDot && hasLineOfSightToBear(h.x, h.z, bearState.x, bearState.z)) {
+                    return `The ${h.type.shirtLabel} spotted you out in the open!`;
+                }
+            }
+            return false;
+        }
+
+        function checkHumanHearsFastWalking(h, ai) {
+            if (bearState.isHidden || !bearState.isMoving || bearState.isTiptoeing) return;
+            if (h.phase === 'CAUGHT' || h.phase === 'DONE') return;
+
+            const soundRadius = ai.hearingRadius * 2.1;
+            const dist = Math.hypot(bearState.x - h.x, bearState.z - h.z);
+            if (dist < soundRadius) {
+                const wasInvestigating = h.phase === 'INVESTIGATING_SOUND';
+                h.soundTarget = { x: bearState.x, z: bearState.z };
+                h.phase = 'INVESTIGATING_SOUND';
+                h.inspectTimer = 0;
+
+                if (!wasInvestigating && soundAlertCooldown <= 0) {
+                    soundAlertCooldown = 1.6;
+                    spawnSoundRipple(bearState.x, bearState.z, 0xf97316);
+                    playSound('inspect');
+                    showToast(`👂 ${h.type.shirtLabel} heard you walking too fast! Hold SHIFT!`);
+                }
+            }
+        }
+
+        function checkHumanDiscoversTracks(h, ai) {
+            if (h.followingTrack || pawTracks.length === 0) return;
+
+            let spottedTrack = null;
+            for (let i = pawTracks.length - 1; i >= 0; i--) {
+                const tr = pawTracks[i];
+                if (!tr.noticed && Math.hypot(tr.x - h.x, tr.z - h.z) < ai.trackDetectRadius) {
+                    spottedTrack = tr;
+                    break;
+                }
+            }
+            if (!spottedTrack) return;
+
+            // Highlight noticed tracks in red so they aren't re-triggered in a loop
+            const newestTrack = pawTracks[pawTracks.length - 1];
+            pawTracks.forEach(tr => {
+                if (Math.hypot(tr.x - spottedTrack.x, tr.z - spottedTrack.z) < 260) {
+                    tr.noticed = true;
+                    tr.mat.color.setHex(0xdc2626);
+                    tr.mat.opacity = 0.85;
+                }
+            });
+
+            // Find the hiding spot nearest to the freshest track that this human hasn't checked yet
+            let bestSpot = null;
+            let bestDist = Infinity;
+            hidingSpots.forEach(s => {
+                if (h.checkedSpotIds.has(s.id)) return;
+                const d = Math.hypot(s.x - newestTrack.x, s.z - newestTrack.z);
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestSpot = s;
+                }
+            });
+
+            const currentTarget = h.targets[h.currentTargetIdx];
+            if (bestSpot && bestDist < 190 && (!currentTarget || currentTarget.id !== bestSpot.id)) {
+                h.followingTrack = true;
+                h.targets.splice(h.currentTargetIdx, 0, bestSpot);
+                if (trackAlertCooldown <= 0) {
+                    trackAlertCooldown = 2.5;
+                    showToast(`🐾 ${h.type.shirtLabel} picked up your paw tracks!`);
+                }
+            }
+        }
+
+        function updateHumansAI(dt) {
+            if (gameState !== GAME_STATES.SEARCHING || humans.length === 0) return;
+
+            if (trackAlertCooldown > 0) trackAlertCooldown -= dt;
+            if (soundAlertCooldown > 0) soundAlertCooldown -= dt;
+
+            const ai = getAIProfile(round);
+            let allDone = true;
+
+            for (let i = 0; i < humans.length; i++) {
+                const h = humans[i];
+                if (!h.active || h.phase === 'DONE') continue;
+                allDone = false;
+
+                const spotReason = checkSneakingBearSpottedByHuman(h, ai);
+                if (spotReason) {
+                    h.phase = 'CAUGHT';
+                    h.angle = Math.atan2(bearState.x - h.x, bearState.z - h.z);
+                    h.group.rotation.y = h.angle;
+                    playSound('caught');
+                    setTimeout(() => triggerCaught(spotReason), 600);
+                    return;
+                }
+
+                // Humans hear fast footsteps and walk directly toward the sound
+                checkHumanHearsFastWalking(h, ai);
+
+                if (h.phase === 'INVESTIGATING_SOUND') {
+                    const st = h.soundTarget;
+                    if (!st) {
+                        h.phase = 'WALKING';
+                        continue;
+                    }
+                    const dx = st.x - h.x;
+                    const dz = st.z - h.z;
+                    const dist = Math.hypot(dx, dz);
+
+                    if (dist > 36) {
+                        const nx = dx / dist;
+                        const nz = dz / dist;
+                        const chaseSpeed = h.speed * 1.15;
+                        h.x += nx * chaseSpeed * dt;
+                        h.z += nz * chaseSpeed * dt;
+
+                        const targetAngle = Math.atan2(nx, nz);
+                        let diff = targetAngle - h.angle;
+                        while (diff > Math.PI) diff -= Math.PI * 2;
+                        while (diff < -Math.PI) diff += Math.PI * 2;
+                        h.angle += diff * Math.min(1, dt * 12);
+
+                        h.walkCycle += dt * (chaseSpeed * 0.068);
+                        const s = Math.sin(h.walkCycle) * 0.58;
+                        h.parts.leftLeg.rotation.x = s;
+                        h.parts.rightLeg.rotation.x = -s;
+                        h.parts.leftArm.rotation.x = -s * 0.85;
+                        h.parts.rightArm.rotation.x = s * 0.85;
+                    } else {
+                        h.parts.leftLeg.rotation.x = 0;
+                        h.parts.rightLeg.rotation.x = 0;
+                        h.inspectTimer += dt;
+                        h.parts.head.rotation.y = Math.sin(h.inspectTimer * 9) * 0.7;
+
+                        if (h.inspectTimer >= ai.inspectTime) {
+                            h.parts.head.rotation.y = 0;
+                            h.soundTarget = null;
+                            h.inspectTimer = 0;
+                            h.phase = h.currentTargetIdx < h.targets.length ? 'WALKING' : 'LEAVING';
+                        }
+                    }
+                } else if (h.phase === 'WALKING') {
+                    checkHumanDiscoversTracks(h, ai);
+
+                    const targetSpot = h.targets[h.currentTargetIdx];
+                    if (!targetSpot) {
+                        h.phase = 'LEAVING';
+                        continue;
+                    }
+
+                    targetSpot.ringMesh.material.color.setHex(0xf97316);
+                    targetSpot.ringMesh.material.opacity = 0.7;
+
+                    const dx = targetSpot.x - h.x;
+                    const dz = targetSpot.z - h.z;
+                    const dist = Math.hypot(dx, dz);
+
+                    if (dist > 60) {
+                        const nx = dx / dist;
+                        const nz = dz / dist;
+                        h.x += nx * h.speed * dt;
+                        h.z += nz * h.speed * dt;
+
+                        const targetAngle = Math.atan2(nx, nz);
+                        let diff = targetAngle - h.angle;
+                        while (diff > Math.PI) diff -= Math.PI * 2;
+                        while (diff < -Math.PI) diff += Math.PI * 2;
+                        h.angle += diff * Math.min(1, dt * 10);
+
+                        h.walkCycle += dt * (h.speed * 0.065);
+                        const s = Math.sin(h.walkCycle) * 0.55;
+                        h.parts.leftLeg.rotation.x = s;
+                        h.parts.rightLeg.rotation.x = -s;
+                        h.parts.leftArm.rotation.x = -s * 0.8;
+                        h.parts.rightArm.rotation.x = s * 0.8;
+                    } else {
+                        h.phase = 'INSPECTING';
+                        h.inspectTimer = ai.inspectTime;
+                        playSound('inspect');
+                        h.parts.leftLeg.rotation.x = 0;
+                        h.parts.rightLeg.rotation.x = 0;
+                    }
+                } else if (h.phase === 'INSPECTING') {
+                    const targetSpot = h.targets[h.currentTargetIdx];
+                    h.inspectTimer -= dt;
+                    h.parts.head.rotation.y = Math.sin(h.inspectTimer * 8) * 0.65;
+
+                    if (h.inspectTimer <= 0) {
+                        h.parts.head.rotation.y = 0;
+                        h.followingTrack = false;
+                        if (targetSpot) {
+                            h.checkedSpotIds.add(targetSpot.id);
+                        }
+
+                        if (bearState.isHidden && targetSpot && targetSpot.id === bearState.hiddenSpotId) {
+                            h.phase = 'CAUGHT';
+                            bearGroup.scale.set(1, 1, 1);
+                            bearGroup.position.y = 0;
+                            playSound('caught');
+                            setTimeout(() => {
+                                triggerCaught(`The ${h.type.shirtLabel} found you hiding in the ${targetSpot.name}!`);
+                            }, 650);
+                            return;
+                        } else {
+                            if (targetSpot) {
+                                targetSpot.ringMesh.material.color.setHex(targetSpot.used ? 0xef4444 : (targetSpot.isRiver ? 0x38bdf8 : 0x4ade80));
+                                targetSpot.ringMesh.material.opacity = targetSpot.isRiver ? 0.35 : 0.22;
+                            }
+                            h.currentTargetIdx++;
+                            if (h.currentTargetIdx >= h.targets.length) {
+                                h.phase = 'LEAVING';
+                            } else {
+                                h.phase = 'WALKING';
+                            }
+                        }
+                    }
+                } else if (h.phase === 'LEAVING') {
+                    const exitX = (i - (humans.length - 1) / 2) * 44;
+                    const exitZ = halfStage - 40;
+                    const dx = exitX - h.x;
+                    const dz = exitZ - h.z;
+                    const dist = Math.hypot(dx, dz);
+
+                    if (dist > 25) {
+                        const nx = dx / dist;
+                        const nz = dz / dist;
+                        h.x += nx * (h.speed * 1.15) * dt;
+                        h.z += nz * (h.speed * 1.15) * dt;
+                        h.angle = Math.atan2(nx, nz);
+
+                        h.walkCycle += dt * 10;
+                        const s = Math.sin(h.walkCycle) * 0.5;
+                        h.parts.leftLeg.rotation.x = s;
+                        h.parts.rightLeg.rotation.x = -s;
+                        h.parts.leftArm.rotation.x = -s * 0.8;
+                        h.parts.rightArm.rotation.x = s * 0.8;
+                    } else {
+                        h.active = false;
+                        h.phase = 'DONE';
+                        h.group.visible = false;
+                    }
+                }
+
+                h.group.position.set(h.x, 0, h.z);
+                h.group.rotation.y = h.angle;
+            }
+
+            if (allDone && gameState === GAME_STATES.SEARCHING) {
+                triggerRoundClear();
+            }
+        }
+
+        function updateParticlesAndEffects(dt, elapsed) {
+            // Drifting seasonal petals / snow
+            for (let i = 0; i < fallingPetals.length; i++) {
+                const p = fallingPetals[i];
+                p.mesh.position.y -= p.speedY * dt;
+                p.mesh.position.x += Math.sin(elapsed + p.phase) * 18 * dt + p.driftX * dt * 0.2;
+                p.mesh.rotation.x += dt * 1.8;
+                p.mesh.rotation.z += dt * 1.2;
+                if (p.mesh.position.y < 2) {
+                    p.mesh.position.y = 240 + Math.random() * 60;
+                    p.mesh.position.x = (Math.random() - 0.5) * (stageSize - 80);
+                    p.mesh.position.z = (Math.random() - 0.5) * (stageSize - 80);
+                }
+            }
+
+            // Animated flowing river foam streaks
+            for (let i = 0; i < riverFoamParticles.length; i++) {
+                const f = riverFoamParticles[i];
+                f.x += f.speed * dt;
+                if (f.x > halfStage - 12) f.x = -halfStage + 12;
+                const curZ = getRiverZ(f.x);
+                const nextZ = getRiverZ(f.x + 15);
+                f.mesh.position.set(f.x, 5.1 + Math.sin(elapsed * 4 + f.phase) * 0.35, curZ + f.laneOffset);
+                f.mesh.rotation.y = -Math.atan2(nextZ - curZ, 15);
+            }
+
+            // Bobbing collectible pinecones
+            for (let i = 0; i < collectiblePinecones.length; i++) {
+                const c = collectiblePinecones[i];
+                if (!c.collected) {
+                    c.mesh.rotation.y = elapsed * 1.6 + c.phase;
+                    c.mesh.position.y = Math.sin(elapsed * 3.5 + c.phase) * 3;
+                }
+            }
+
+            // Active thrown pinecone arcs
+            for (let i = activePineconeProjectiles.length - 1; i >= 0; i--) {
+                const p = activePineconeProjectiles[i];
+                p.t += dt / p.duration;
+                if (p.t >= 1) {
+                    effectsGroup.remove(p.mesh);
+                    activePineconeProjectiles.splice(i, 1);
+                    spawnSoundRipple(p.endX, p.endZ, 0xf59e0b);
+                    playSound('land');
+
+                    // Divert target human to the decoy spot
+                    const h = p.targetHuman;
+                    if (h && h.active && h.phase !== 'CAUGHT' && h.phase !== 'DONE') {
+                        h.soundTarget = null;
+                        h.followingTrack = false;
+                        h.phase = 'WALKING';
+                        const cur = h.targets[h.currentTargetIdx];
+                        if (!cur || cur.id !== p.decoySpot.id) {
+                            h.targets.splice(h.currentTargetIdx, 0, p.decoySpot);
+                        }
+                    }
+                } else {
+                    const x = p.startX + (p.endX - p.startX) * p.t;
+                    const z = p.startZ + (p.endZ - p.startZ) * p.t;
+                    const y = 32 * (1 - p.t) + Math.sin(p.t * Math.PI) * 145;
+                    p.mesh.position.set(x, y, z);
+                    p.mesh.rotation.x += dt * 10;
+                }
+            }
+
+            // Expanding sound ripples
+            for (let i = soundRipples.length - 1; i >= 0; i--) {
+                const r = soundRipples[i];
+                r.age += dt;
+                if (r.age >= r.maxAge) {
+                    effectsGroup.remove(r.mesh);
+                    soundRipples.splice(i, 1);
+                } else {
+                    const prog = r.age / r.maxAge;
+                    const s = 1 + prog * 7;
+                    r.mesh.scale.set(s, s, 1);
+                    r.mesh.material.opacity = 0.85 * (1 - prog);
+                }
+            }
+        }
+
+        // ============================================================================
+        // KEYBOARD & TOUCH INPUT BINDINGS
+        // ============================================================================
+        function setupControls() {
+            window.addEventListener('keydown', (e) => {
+                // Never hijack typing inside the leaderboard name input
+                if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+
+                initAudio();
+                const code = e.code;
+
+                if (code === 'ArrowUp' || code === 'KeyW') { e.preventDefault(); keys.up = true; }
+                else if (code === 'ArrowDown' || code === 'KeyS') { e.preventDefault(); keys.down = true; }
+                else if (code === 'ArrowLeft' || code === 'KeyA') { e.preventDefault(); keys.left = true; }
+                else if (code === 'ArrowRight' || code === 'KeyD') { e.preventDefault(); keys.right = true; }
+                else if (code === 'ShiftLeft' || code === 'ShiftRight') { keys.shift = true; }
+                else if (code === 'Space') {
+                    e.preventDefault();
+                    tryHideAction();
+                } else if (code === 'KeyE') {
+                    e.preventDefault();
+                    throwPineconeDistraction();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                const code = e.code;
+                if (code === 'ArrowUp' || code === 'KeyW') keys.up = false;
+                else if (code === 'ArrowDown' || code === 'KeyS') keys.down = false;
+                else if (code === 'ArrowLeft' || code === 'KeyA') keys.left = false;
+                else if (code === 'ArrowRight' || code === 'KeyD') keys.right = false;
+                else if (code === 'ShiftLeft' || code === 'ShiftRight') keys.shift = false;
+            });
+
+            window.addEventListener('blur', () => {
+                keys.up = keys.down = keys.left = keys.right = keys.shift = false;
+            });
+
+            // On-screen D-Pad & Hold Buttons
+            const bindHold = (elId, keyName) => {
+                const el = document.getElementById(elId);
+                const onStart = (e) => { e.preventDefault(); initAudio(); keys[keyName] = true; };
+                const onEnd = (e) => { e.preventDefault(); keys[keyName] = false; };
+                el.addEventListener('pointerdown', onStart);
+                el.addEventListener('pointerup', onEnd);
+                el.addEventListener('pointerleave', onEnd);
+                el.addEventListener('pointercancel', onEnd);
+            };
+
+            bindHold('btn-dpad-up', 'up');
+            bindHold('btn-dpad-down', 'down');
+            bindHold('btn-dpad-left', 'left');
+            bindHold('btn-dpad-right', 'right');
+            bindHold('btn-tiptoe', 'shift');
+
+            btnHide.addEventListener('click', () => { initAudio(); tryHideAction(); });
+            btnPinecone.addEventListener('click', () => { initAudio(); throwPineconeDistraction(); });
+
+            btnMute.addEventListener('click', () => {
+                initAudio();
+                isMuted = !isMuted;
+                btnMute.textContent = isMuted ? '🔇' : '🔊';
+            });
+        }
+
+        // ============================================================================
+        // MAIN ANIMATION LOOP
+        // ============================================================================
+        let prevTime = 0;
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.05, (now - prevTime) / 1000 || 0.016);
+            prevTime = now;
+            const elapsed = now * 0.001;
+
+            if (gameState === GAME_STATES.HIDING) {
+                hideTimer -= dt;
+                const clamped = Math.max(0, hideTimer);
+                uiTimer.textContent = clamped.toFixed(1);
+
+                const secInt = Math.ceil(clamped);
+                if (secInt <= 3 && secInt > 0 && secInt < lastSecondTick) {
+                    lastSecondTick = secInt;
+                    uiTimer.classList.add('timer-urgent');
+                    playSound('tick');
+                }
+
+                if (hideTimer <= 0) {
+                    beginSearchPhase();
+                }
+            }
+
+            updateBearMovement(dt);
+            updateHumansAI(dt);
+            updateParticlesAndEffects(dt, elapsed);
+
+            renderer.render(scene, camera);
+        }
+
+        // Start safely after window load
+        window.onload = function () {
+            initScene();
+            setupControls();
+            showStartMenu();
+            prevTime = performance.now();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
