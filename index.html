@@ -314,4 +314,81 @@
 
                     const body = Bodies.rectangle(x, y, bw, bh, {
                         restitution: 0.35, // light bouncy toy feel
-                        friction: 0.
+                        friction: 0.55,
+                        frictionAir: 0.015,
+                        density: 0.002,
+                        angle: angle,
+                        chamfer: { radius: 10 }
+                    });
+
+                    Composite.add(world, body);
+                    blockPairs.push({ el, body, bw, bh });
+                });
+            }
+
+            createBounds();
+            spawnBlocks();
+
+            // Enable mouse/touch dragging directly on the blocks container
+            const mouse = Mouse.create(container);
+            const mouseConstraint = MouseConstraint.create(engine, {
+                mouse: mouse,
+                constraint: {
+                    stiffness: 0.2,
+                    render: { visible: false }
+                }
+            });
+            Composite.add(world, mouseConstraint);
+
+            // Track drag vs. click so links only open when tapped/clicked, not when tossed around
+            let pointerDownPos = null;
+            let draggedLink = null;
+
+            blockElements.forEach(el => {
+                el.addEventListener('pointerdown', (e) => {
+                    pointerDownPos = { x: e.clientX, y: e.clientY };
+                    draggedLink = el;
+                });
+
+                el.addEventListener('click', (e) => {
+                    if (pointerDownPos) {
+                        const dx = e.clientX - pointerDownPos.x;
+                        const dy = e.clientY - pointerDownPos.y;
+                        const moved = Math.hypot(dx, dy);
+                        // If the user dragged the block more than 6px, cancel navigation
+                        if (moved > 6) {
+                            e.preventDefault();
+                        }
+                    }
+                    pointerDownPos = null;
+                    draggedLink = null;
+                });
+            });
+
+            // Sync HTML block elements to Matter.js physics bodies every frame
+            Events.on(engine, 'afterUpdate', () => {
+                for (let i = 0; i < blockPairs.length; i++) {
+                    const { el, body, bw, bh } = blockPairs[i];
+                    const x = body.position.x - bw / 2;
+                    const y = body.position.y - bh / 2;
+                    el.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${body.angle}rad)`;
+                }
+            });
+
+            // Start the physics loop
+            const runner = Runner.create();
+            Runner.run(runner, engine);
+
+            // Reset button to drop the blocks again
+            document.getElementById('reset-btn').addEventListener('click', () => {
+                spawnBlocks();
+            });
+
+            // Keep walls & TV shelf aligned if the browser window is resized
+            window.addEventListener('resize', () => {
+                createBounds();
+            });
+        });
+    </script>
+</body>
+</html>
