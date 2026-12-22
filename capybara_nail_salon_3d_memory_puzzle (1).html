@@ -1,0 +1,2580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+	<title>Capybara Nail Salon — 3D Memory Puzzle</title>
+	<script src="https://cdn.tailwindcss.com"></script>
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+	<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+	<style>
+		* {
+			box-sizing: border-box;
+			user-select: none;
+			-webkit-user-select: none;
+			touch-action: none;
+		}
+		input {
+			user-select: text;
+			-webkit-user-select: text;
+			touch-action: auto;
+		}
+		html, body {
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: #2b1b24;
+			font-family: 'Inter', sans-serif;
+		}
+		h1, h2, h3, .font-display {
+			font-family: 'Fredoka', sans-serif;
+		}
+		#canvas-container {
+			position: fixed;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			z-index: 1;
+		}
+		canvas {
+			display: block;
+			width: 100%;
+			height: 100%;
+		}
+
+		/* Cinematic Letterbox Bars */
+		.letterbox {
+			position: fixed;
+			left: 0;
+			right: 0;
+			height: 0;
+			background: #140a10;
+			z-index: 30;
+			transition: height 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+			pointer-events: none;
+		}
+		.letterbox-top { top: 0; }
+		.letterbox-bottom { bottom: 0; }
+		.letterbox.active { height: 9vh; }
+
+		/* Frosted Minimalistic Glass Surfaces */
+		.glass-pill {
+			background: rgba(255, 246, 250, 0.82);
+			backdrop-filter: blur(12px);
+			-webkit-backdrop-filter: blur(12px);
+			border: 1px solid rgba(255, 182, 213, 0.55);
+			box-shadow: 0 8px 24px rgba(59, 18, 39, 0.16);
+		}
+		.glass-card {
+			background: rgba(255, 248, 251, 0.92);
+			backdrop-filter: blur(16px);
+			-webkit-backdrop-filter: blur(16px);
+			border: 1.5px solid rgba(255, 173, 210, 0.7);
+			box-shadow: 0 20px 50px rgba(45, 12, 30, 0.32);
+		}
+
+		/* Tactile Salon Buttons */
+		.btn-salon {
+			background: linear-gradient(135deg, #ff5fa2 0%, #e11d74 100%);
+			box-shadow: 0 6px 18px rgba(225, 29, 116, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+			transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+		}
+		.btn-salon:hover { filter: brightness(1.06); transform: translateY(-1px); }
+		.btn-salon:active { transform: translateY(1px) scale(0.97); }
+
+		.btn-gold {
+			background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+			color: #451a03;
+			box-shadow: 0 6px 18px rgba(245, 158, 11, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+			transition: transform 0.14s ease, filter 0.14s ease;
+		}
+		.btn-gold:hover { filter: brightness(1.06); transform: translateY(-1px); }
+		.btn-gold:active { transform: translateY(1px) scale(0.97); }
+
+		.btn-soft {
+			background: rgba(255, 255, 255, 0.82);
+			border: 1px solid rgba(244, 114, 182, 0.45);
+			box-shadow: 0 4px 12px rgba(80, 20, 50, 0.1);
+			transition: transform 0.12s ease, background 0.12s ease;
+		}
+		.btn-soft:hover { background: rgba(255, 255, 255, 0.96); }
+		.btn-soft:active { transform: scale(0.95); }
+
+		.dpad-btn {
+			width: 44px;
+			height: 44px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			border-radius: 14px;
+			background: rgba(255, 248, 251, 0.85);
+			border: 1px solid rgba(244, 114, 182, 0.5);
+			color: #9d174d;
+			font-weight: 800;
+			font-size: 16px;
+			box-shadow: 0 4px 10px rgba(60, 15, 38, 0.16);
+		}
+		.dpad-btn:active {
+			transform: scale(0.92);
+			background: #fce7f3;
+		}
+
+		@keyframes toastPop {
+			0% { opacity: 0; transform: translate(-50%, 10px) scale(0.94); }
+			12% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+			85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+			100% { opacity: 0; transform: translate(-50%, -8px) scale(0.96); }
+		}
+		.toast-anim {
+			animation: toastPop 2.4s ease forwards;
+		}
+	</style>
+</head>
+<body>
+	<!-- 3D WebGL Stage -->
+	<div id="canvas-container"></div>
+
+	<!-- Cinematic Cutscene Letterbox -->
+	<div id="letterbox-top" class="letterbox letterbox-top"></div>
+	<div id="letterbox-bottom" class="letterbox letterbox-bottom"></div>
+
+	<!-- Minimalistic Top HUD (Stage, Score, Lives, Phase Banner) -->
+	<div id="hud-top" class="fixed top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pointer-events-none hidden w-full max-w-xl px-3">
+		<div class="glass-pill rounded-full px-4 py-1.5 flex items-center gap-4 text-xs sm:text-sm font-bold text-rose-900">
+			<span id="hud-stage" class="text-pink-600">Stage 1</span>
+			<span class="text-pink-300">|</span>
+			<span>Score <span id="hud-score" class="text-rose-700">0</span></span>
+			<span class="text-pink-300">|</span>
+			<span id="hud-lives" class="tracking-wider">❤️❤️❤️</span>
+		</div>
+
+		<div id="phase-banner" class="glass-pill rounded-2xl px-4 py-1.5 text-center transition-all duration-300">
+			<div id="phase-title" class="font-display text-sm sm:text-base font-bold text-rose-700 leading-tight">NAIL SALON</div>
+			<div id="phase-sub" class="text-[11px] text-rose-900/75 leading-tight">Get ready!</div>
+			<div id="pattern-preview-dots" class="hidden mt-1.5 flex items-center justify-center gap-1.5 flex-wrap"></div>
+		</div>
+	</div>
+
+	<!-- Minimalistic Right-Side Controls Panel -->
+	<div id="hud-right" class="fixed right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col items-end gap-2.5 hidden pointer-events-none">
+		<!-- Quick Utility Buttons -->
+		<div class="flex items-center gap-1.5 pointer-events-auto">
+			<button id="btn-reset-cam" title="Reset Camera" class="btn-soft rounded-full w-9 h-9 flex items-center justify-center text-sm text-rose-700 cursor-pointer">
+				🎥
+			</button>
+			<button id="btn-toggle-sound" title="Toggle Sound" class="btn-soft rounded-full w-9 h-9 flex items-center justify-center text-sm text-rose-700 cursor-pointer">
+				🔊
+			</button>
+		</div>
+
+		<!-- Brush & Nail Progress Pill -->
+		<div class="glass-pill rounded-2xl p-2.5 w-36 pointer-events-auto text-right">
+			<div class="text-[10px] font-bold uppercase tracking-wider text-pink-500">Held Polish</div>
+			<div class="flex items-center justify-end gap-1.5 mt-0.5 mb-2">
+				<span id="held-polish-name" class="text-xs font-bold text-rose-900 truncate">None</span>
+				<span id="held-polish-swatch" class="w-4 h-4 rounded-full border border-rose-300 inline-block bg-transparent shrink-0"></span>
+			</div>
+
+			<div class="text-[10px] font-bold uppercase tracking-wider text-pink-500">Nails Painted</div>
+			<div id="nail-progress-dots" class="flex items-center justify-end gap-1 flex-wrap mt-1"></div>
+		</div>
+
+		<!-- Submit Button (Appears when all active nails are painted) -->
+		<button id="btn-submit-nails" class="hidden pointer-events-auto btn-gold rounded-full px-4 py-2 text-xs font-extrabold cursor-pointer">
+			✨ SHOW NAILS (ENTER)
+		</button>
+
+		<!-- Compact Key Legend (Desktop) -->
+		<div class="hidden md:block glass-pill rounded-2xl px-3 py-2 text-[11px] text-rose-900/80 text-right space-y-0.5">
+			<div><strong class="text-rose-700">WASD / Arrows</strong> Hop</div>
+			<div><strong class="text-rose-700">SPACE</strong> Dip / Paint</div>
+			<div><strong class="text-rose-700">ENTER</strong> Submit</div>
+			<div><strong class="text-rose-700">Drag</strong> Orbit Cam</div>
+		</div>
+
+		<!-- Touch Controls (Mobile / Tablet, Right-Aligned) -->
+		<div class="flex flex-col items-center gap-1.5 pointer-events-auto md:hidden mt-1">
+			<button id="touch-up" class="dpad-btn" aria-label="Hop Up">▲</button>
+			<div class="flex items-center gap-1.5">
+				<button id="touch-left" class="dpad-btn" aria-label="Hop Left">◀</button>
+				<button id="touch-down" class="dpad-btn" aria-label="Hop Down">▼</button>
+				<button id="touch-right" class="dpad-btn" aria-label="Hop Right">▶</button>
+			</div>
+			<button id="touch-action" class="btn-salon rounded-full px-5 py-2 text-xs font-bold text-white mt-1 w-full">
+				💅 DIP / PAINT
+			</button>
+		</div>
+	</div>
+
+	<!-- Floating Toast Message -->
+	<div id="toast-container" class="fixed bottom-5 left-1/2 z-30 pointer-events-none"></div>
+
+	<!-- Start Screen Modal -->
+	<div id="modal-start" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-rose-950/50 backdrop-blur-sm">
+		<div class="glass-card rounded-3xl max-w-sm w-full p-6 text-center">
+			<div class="text-4xl mb-1">💅🐾</div>
+			<h1 class="font-display text-3xl font-bold text-rose-600 mb-1">Capybara Nail Salon</h1>
+			<p class="text-xs text-rose-900/75 mb-4">
+				Memorize the giant's nail pattern, hop tile-by-tile across the salon, and paint every marked nail. Clear Stage 5 to unlock the Freestyle Bonus &amp; Two-Hand Mode!
+			</p>
+
+			<div class="bg-white/65 rounded-2xl p-3.5 mb-5 text-left space-y-1.5 text-xs text-rose-900/85 border border-pink-100">
+				<div><strong>WASD / Arrows</strong> — Hop tile-by-tile</div>
+				<div><strong>SPACE</strong> — Dip polish &amp; paint nails</div>
+				<div><strong>ENTER</strong> — Show finished nails</div>
+			</div>
+
+			<div class="flex flex-col gap-2.5">
+				<button id="btn-start-game" class="btn-salon rounded-full px-8 py-3 text-base font-bold text-white cursor-pointer w-full">
+					✨ OPEN SALON
+				</button>
+				<button id="btn-start-bonus" class="btn-soft rounded-full px-6 py-2.5 text-sm font-bold text-rose-700 cursor-pointer w-full">
+					🎨 BONUS FREESTYLE
+				</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- End Screen: Rank & Leaderboard Modal -->
+	<div id="modal-gameover" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-rose-950/50 backdrop-blur-sm hidden">
+		<div class="glass-card rounded-3xl max-w-sm w-full p-6 text-center">
+			<div class="inline-flex items-center justify-center gap-2 px-4 py-1 rounded-full bg-rose-100 border border-pink-200 mb-2">
+				<span id="go-rank-badge" class="text-lg font-extrabold text-rose-600">RANK A</span>
+				<span id="go-rank-title" class="text-xs font-bold text-rose-800">Glossy Pro</span>
+			</div>
+			<h2 id="go-heading" class="font-display text-2xl font-bold text-rose-600 mb-1">Salon Closed</h2>
+			<p id="go-subtitle" class="text-rose-900/70 mb-3 text-xs">
+				Enter your stylist name to save your Salon Rank!
+			</p>
+
+			<div class="grid grid-cols-2 gap-2.5 mb-4">
+				<div class="bg-white/75 rounded-xl p-2 border border-pink-100">
+					<div class="text-[10px] font-bold uppercase text-pink-400">Score</div>
+					<div id="go-score" class="text-xl font-bold text-rose-800">0</div>
+				</div>
+				<div class="bg-white/75 rounded-xl p-2 border border-pink-100">
+					<div class="text-[10px] font-bold uppercase text-pink-400">Stages</div>
+					<div id="go-rounds" class="text-xl font-bold text-rose-800">0</div>
+				</div>
+			</div>
+
+			<!-- Player Name Entry for Ranking -->
+			<div id="rank-entry-box" class="flex items-center gap-2 mb-4">
+				<input id="player-name-input" type="text" maxlength="16" placeholder="Your stylist name..."
+					class="flex-1 rounded-full px-3.5 py-2 text-xs font-semibold bg-white/95 border border-pink-200 text-rose-900 placeholder-rose-400 focus:outline-none focus:ring-2 focus:ring-pink-400" />
+				<button id="btn-save-rank" class="btn-gold rounded-full px-4 py-2 text-xs font-bold cursor-pointer whitespace-nowrap">
+					SAVE
+				</button>
+			</div>
+
+			<!-- Top 5 Salon Leaderboard -->
+			<div class="bg-white/70 rounded-2xl p-3 mb-4 border border-pink-100 text-left">
+				<div class="text-[10px] font-bold uppercase tracking-wider text-pink-500 mb-1.5 text-center">
+					🏆 Top Salon Stylists
+				</div>
+				<div id="leaderboard-list" class="space-y-1 text-xs text-rose-900/85"></div>
+			</div>
+
+			<div class="flex gap-2">
+				<button id="btn-restart-game" class="btn-salon rounded-full px-5 py-2.5 text-sm font-bold text-white cursor-pointer flex-1">
+					🔄 PLAY AGAIN
+				</button>
+				<button id="btn-go-bonus" class="btn-soft rounded-full px-4 py-2.5 text-xs font-bold text-rose-700 cursor-pointer">
+					🎨 BONUS
+				</button>
+			</div>
+		</div>
+	</div>
+
+	<script>
+		// =========================================================================
+		// CAPYBARA NAIL SALON — 3D MEMORY PUZZLE (Three.js r128 + Tone.js)
+		// =========================================================================
+
+		// --- CONSTANTS & PALETTE ---
+		const TILE_SIZE = 50;
+		const GRID_MIN = -9;
+		const GRID_MAX = 8;
+		const BARE_NAIL_HEX = 0xfce7ef;
+
+		const POLISHES = [
+			{ name: 'Sakura Pink', hex: 0xff5fa2, css: '#ff5fa2' },
+			{ name: 'Ruby Glam',   hex: 0xe11d48, css: '#e11d48' },
+			{ name: 'Mint Matcha', hex: 0x34d399, css: '#34d399' },
+			{ name: 'Sky Pearl',   hex: 0x38bdf8, css: '#38bdf8' },
+			{ name: 'Gold Shimmer',hex: 0xfbbf24, css: '#fbbf24' },
+			{ name: 'Royal Lilac', hex: 0xa855f7, css: '#a855f7' }
+		];
+
+		// --- THREE.JS CORE ---
+		let scene, camera, renderer, clock;
+		let rollOverMesh;
+
+		// Camera orbit state
+		let camTheta = 0;
+		let camPhi = 0.62;
+		let camDist = 1120;
+		const DEFAULT_CAM = { theta: 0, phi: 0.62, dist: 1120 };
+		let isDraggingCam = false;
+		let lastPointerX = 0;
+		let lastPointerY = 0;
+		let screenShake = 0;
+
+		// --- SCENE ENTITIES ---
+		let giantHeadGroup, giantBodyGroup;
+		let giantRightHandGroup, giantLeftHandGroup;
+		let handGlowGroup, handGlowHalo1, handGlowHalo2, handGlowLight;
+		let capybaraGroup, capyBodyMesh, capyBrushTipMat;
+		const capyLegs = [];
+		const capyEars = [];
+
+		const fingerTips = [];      // 10 fingertips (0..4 right hand, 5..9 left hand)
+		const polishStations = [];  // 6 wall-aligned polish stations
+		const flyingProps = [];     // Salon stools, tables, bottles, voxels launched on crash
+		const wallBricks = [];      // Destructible back wall bricks
+		const lanterns = [];        // Swaying paper lanterns
+		const sakuraPetals = [];    // Ambient drifting petals
+		const particles = [];       // Transient burst particles
+		let sharedParticleGeo;
+
+		// --- GAME STATE ---
+		// 'IDLE' | 'CUTSCENE' | 'HAND_CRASH' | 'SHOW_PATTERN' | 'PLAYING' | 'EVALUATING' | 'GAMEOVER'
+		let gameState = 'IDLE';
+		let round = 1;
+		let score = 0;
+		let lives = 3;
+		let isBonusRound = false;
+		let bonusPlayedThisRun = false;
+		let standaloneBonus = false;
+		let rankSaved = false;
+
+		let activeNailIndices = []; // Nail indices required this round
+		let targetPattern = {};     // nailIndex -> polishIndex
+		let playerNails = {};       // nailIndex -> polishIndex | null
+		let heldPolishIndex = null;
+
+		let phaseTimer = 0;
+		let showPatternDuration = 3.8;
+		let cutsceneSmashed = false;
+		let cutsceneGlowTriggered = false;
+		let handCrashSmashed = false;
+		let giantMood = 'neutral';  // 'neutral' | 'happy' | 'angry'
+
+		function isTwoHandStage() {
+			return !isBonusRound && round > 5;
+		}
+
+		// --- PLAYER (TILE-HOPPING CAPYBARA) ---
+		const player = {
+			gx: 0,
+			gz: 6,
+			x: 25,
+			z: 325,
+			startX: 25,
+			startZ: 325,
+			targetX: 25,
+			targetZ: 325,
+			isHopping: false,
+			hopProgress: 0,
+			hopDuration: 0.165,
+			facing: Math.PI,
+			squash: 1
+		};
+
+		const keys = { up: false, down: false, left: false, right: false };
+
+		// =========================================================================
+		// SMOOTH RUPAUL-INSPIRED RUNWAY AUDIO ENGINE (Tone.js)
+		// =========================================================================
+		let audioReady = false;
+		let soundEnabled = true;
+		let lastWalkAudioTime = 0;
+		let walkFilter, walkDelay, hatFilter;
+		let synthChime, synthBass, noiseCrash;
+		let walkChordSynth, walkBassSynth, walkKickSynth, walkHatSynth, walkGlamSynth;
+		let walkStepIndex = 0;
+
+		// Lush 90s Diva Deep-House Runway Groove (Supermodel-inspired chords & octave bass)
+		const RUPAUL_RUNWAY_GROOVE = [
+			{ chord: ['D4', 'F4', 'A4', 'C5'],  bass: 'D2', kick: true,  hat: false, glam: 'A5' },
+			{ chord: null,                      bass: 'A2', kick: false, hat: true,  glam: null },
+			{ chord: ['D4', 'F4', 'A4', 'C5'],  bass: 'F2', kick: true,  hat: false, glam: null },
+			{ chord: ['F4', 'A4', 'C5', 'E5'],  bass: 'G2', kick: false, hat: true,  glam: 'C6' },
+			{ chord: ['G4', 'Bb4', 'D5', 'F5'], bass: 'G2', kick: true,  hat: false, glam: null },
+			{ chord: null,                      bass: 'D3', kick: false, hat: true,  glam: null },
+			{ chord: ['A4', 'C5', 'E5', 'G5'],  bass: 'A2', kick: true,  hat: false, glam: 'D6' },
+			{ chord: ['G4', 'Bb4', 'D5', 'F5'], bass: 'G2', kick: false, hat: true,  glam: null },
+			{ chord: ['F4', 'A4', 'C5', 'E5'],  bass: 'F2', kick: true,  hat: false, glam: 'C6' },
+			{ chord: null,                      bass: 'C3', kick: false, hat: true,  glam: null },
+			{ chord: ['G4', 'Bb4', 'D5', 'F5'], bass: 'G2', kick: true,  hat: false, glam: null },
+			{ chord: ['A4', 'C5', 'E5', 'G5'],  bass: 'A2', kick: false, hat: true,  glam: 'E6' },
+			{ chord: ['D4', 'F4', 'A4', 'C5'],  bass: 'D2', kick: true,  hat: false, glam: 'D6' },
+			{ chord: ['C4', 'E4', 'G4', 'Bb4'], bass: 'C2', kick: false, hat: true,  glam: null },
+			{ chord: ['D4', 'F4', 'A4', 'C5'],  bass: 'G2', kick: true,  hat: false, glam: null },
+			{ chord: ['E4', 'G4', 'B4', 'D5'],  bass: 'A2', kick: false, hat: true,  glam: 'A5' }
+		];
+
+		function initAudio() {
+			if (audioReady) return;
+			try {
+				if (typeof Tone === 'undefined') return;
+				Tone.start().catch(() => {});
+
+				// Warm lowpass & subtle stereo delay for silky, pleasant sound
+				walkFilter = new Tone.Filter(1500, 'lowpass').toDestination();
+				walkDelay = new Tone.FeedbackDelay('8n', 0.15).connect(walkFilter);
+				walkDelay.wet.value = 0.16;
+
+				synthChime = new Tone.PolySynth(Tone.Synth, {
+					oscillator: { type: 'sine' },
+					envelope: { attack: 0.015, decay: 0.25, sustain: 0.12, release: 0.45 }
+				}).connect(walkDelay);
+				synthChime.volume.value = -9;
+
+				synthBass = new Tone.MembraneSynth({
+					pitchDecay: 0.08,
+					octaves: 4,
+					envelope: { attack: 0.008, decay: 0.42, sustain: 0.01, release: 0.45 }
+				}).toDestination();
+				synthBass.volume.value = -6;
+
+				noiseCrash = new Tone.NoiseSynth({
+					noise: { type: 'pink' },
+					envelope: { attack: 0.008, decay: 0.32, sustain: 0, release: 0.18 }
+				}).connect(walkFilter);
+				noiseCrash.volume.value = -12;
+
+				// Warm Rhodes-style Diva House Chords
+				walkChordSynth = new Tone.PolySynth(Tone.Synth, {
+					oscillator: { type: 'triangle' },
+					envelope: { attack: 0.016, decay: 0.24, sustain: 0.08, release: 0.32 }
+				}).connect(walkDelay);
+				walkChordSynth.volume.value = -14;
+
+				// Silky Warm House Bass
+				walkBassSynth = new Tone.MonoSynth({
+					oscillator: { type: 'triangle' },
+					filter: { Q: 1.4, type: 'lowpass', rolloff: -24 },
+					envelope: { attack: 0.01, decay: 0.18, sustain: 0.06, release: 0.16 },
+					filterEnvelope: { attack: 0.01, decay: 0.16, sustain: 0.1, baseFrequency: 130, octaves: 1.9 }
+				}).connect(walkFilter);
+				walkBassSynth.volume.value = -10;
+
+				// Soft Deep-House Kick
+				walkKickSynth = new Tone.MembraneSynth({
+					pitchDecay: 0.04,
+					octaves: 3.5,
+					envelope: { attack: 0.004, decay: 0.18, sustain: 0, release: 0.1 }
+				}).toDestination();
+				walkKickSynth.volume.value = -12;
+
+				// Gentle Catwalk Brush Shaker
+				hatFilter = new Tone.Filter(5000, 'bandpass').toDestination();
+				walkHatSynth = new Tone.NoiseSynth({
+					noise: { type: 'pink' },
+					envelope: { attack: 0.004, decay: 0.042, sustain: 0, release: 0.02 }
+				}).connect(hatFilter);
+				walkHatSynth.volume.value = -24;
+
+				// Sparkling Runway Bell Accent
+				walkGlamSynth = new Tone.Synth({
+					oscillator: { type: 'sine' },
+					envelope: { attack: 0.012, decay: 0.22, sustain: 0, release: 0.28 }
+				}).connect(walkDelay);
+				walkGlamSynth.volume.value = -19;
+
+				audioReady = true;
+			} catch (e) {
+				console.warn('Audio init skipped:', e);
+			}
+		}
+
+		function playRuPaulWalkBeat() {
+			if (!soundEnabled || !audioReady || !walkChordSynth) return;
+			try {
+				const now = Math.max(Tone.now(), lastWalkAudioTime + 0.02);
+				lastWalkAudioTime = now;
+				const step = RUPAUL_RUNWAY_GROOVE[walkStepIndex % RUPAUL_RUNWAY_GROOVE.length];
+				walkStepIndex++;
+
+				if (step.kick)  walkKickSynth.triggerAttackRelease('C1', '16n', now);
+				if (step.hat)   walkHatSynth.triggerAttackRelease('32n', now);
+				if (step.bass)  walkBassSynth.triggerAttackRelease(step.bass, '8n', now);
+				if (step.chord) walkChordSynth.triggerAttackRelease(step.chord, '8n', now);
+				if (step.glam)  walkGlamSynth.triggerAttackRelease(step.glam, '8n', now + 0.025);
+			} catch (e) {
+				// Ignore transient WebAudio timing glitches
+			}
+		}
+
+		function playSound(type) {
+			if (!soundEnabled || !audioReady) return;
+			try {
+				const now = Math.max(Tone.now(), lastWalkAudioTime + 0.015);
+				lastWalkAudioTime = now;
+				if (type === 'crash') {
+					synthBass.triggerAttackRelease('C1', '4n', now);
+					noiseCrash.triggerAttackRelease('8n', now);
+				} else if (type === 'glow') {
+					synthChime.triggerAttackRelease(['D5', 'F#5', 'A5', 'D6'], '2n', now);
+				} else if (type === 'dip') {
+					synthChime.triggerAttackRelease(['G5', 'B5'], '16n', now);
+				} else if (type === 'paint') {
+					synthChime.triggerAttackRelease(['A5', 'D6'], '16n', now);
+				} else if (type === 'win') {
+					synthChime.triggerAttackRelease(['D5', 'F#5', 'A5'], '8n', now);
+					synthChime.triggerAttackRelease(['E5', 'G#5', 'B5'], '8n', now + 0.14);
+					synthChime.triggerAttackRelease(['F#5', 'A5', 'D6'], '2n', now + 0.28);
+				} else if (type === 'fail') {
+					synthChime.triggerAttackRelease(['Eb4', 'D4'], '4n', now);
+					synthBass.triggerAttackRelease('G1', '4n', now);
+				}
+			} catch (e) {
+				// Ignore transient WebAudio timing glitches
+			}
+		}
+
+		// =========================================================================
+		// PROCEDURAL CANVAS TEXTURES (NO EXTERNAL IMAGE URLS)
+		// =========================================================================
+
+		function createFloorTileTexture() {
+			// Calm, low-glare dusty-mauve ceramic salon tiles aligned to 50-unit grid
+			const c = document.createElement('canvas');
+			c.width = 256;
+			c.height = 256;
+			const ctx = c.getContext('2d');
+
+			ctx.fillStyle = '#c49ead';
+			ctx.fillRect(0, 0, 256, 256);
+
+			ctx.fillStyle = '#b48c9d';
+			ctx.fillRect(0, 0, 128, 128);
+			ctx.fillRect(128, 128, 128, 128);
+
+			ctx.strokeStyle = '#997182';
+			ctx.lineWidth = 4;
+			ctx.strokeRect(2, 2, 124, 124);
+			ctx.strokeRect(130, 2, 124, 124);
+			ctx.strokeRect(2, 130, 124, 124);
+			ctx.strokeRect(130, 130, 124, 124);
+
+			const tex = new THREE.CanvasTexture(c);
+			tex.wrapS = THREE.RepeatWrapping;
+			tex.wrapT = THREE.RepeatWrapping;
+			tex.repeat.set(10, 10);
+			return tex;
+		}
+
+		function createShojiTexture() {
+			const c = document.createElement('canvas');
+			c.width = 256;
+			c.height = 256;
+			const ctx = c.getContext('2d');
+			ctx.fillStyle = '#f3e4d7';
+			ctx.fillRect(0, 0, 256, 256);
+			ctx.strokeStyle = '#7c4a2d';
+			ctx.lineWidth = 8;
+			for (let i = 0; i <= 256; i += 64) {
+				ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+				ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+			}
+			const tex = new THREE.CanvasTexture(c);
+			tex.wrapS = THREE.RepeatWrapping;
+			tex.wrapT = THREE.RepeatWrapping;
+			tex.repeat.set(3, 2);
+			return tex;
+		}
+
+		function createSalonSignTexture() {
+			const c = document.createElement('canvas');
+			c.width = 512;
+			c.height = 128;
+			const ctx = c.getContext('2d');
+			ctx.fillStyle = '#3b1d2a';
+			ctx.fillRect(0, 0, 512, 128);
+			ctx.strokeStyle = '#f9a8d4';
+			ctx.lineWidth = 8;
+			ctx.strokeRect(10, 10, 492, 108);
+			ctx.fillStyle = '#ffe4ef';
+			ctx.font = 'bold 54px Fredoka, Inter, sans-serif';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.fillText('GLAM NAIL SALON', 256, 66);
+			return new THREE.CanvasTexture(c);
+		}
+
+		function createCapyFurTexture() {
+			const c = document.createElement('canvas');
+			c.width = 128;
+			c.height = 128;
+			const ctx = c.getContext('2d');
+			ctx.fillStyle = '#a3825c';
+			ctx.fillRect(0, 0, 128, 128);
+			for (let i = 0; i < 600; i++) {
+				const x = Math.random() * 128;
+				const y = Math.random() * 128;
+				ctx.fillStyle = Math.random() > 0.5 ? '#876745' : '#bda07b';
+				ctx.fillRect(x, y, 2, 6);
+			}
+			const tex = new THREE.CanvasTexture(c);
+			tex.wrapS = THREE.RepeatWrapping;
+			tex.wrapT = THREE.RepeatWrapping;
+			return tex;
+		}
+
+		function createPosterTexture(bgHex, accentHex, label) {
+			const c = document.createElement('canvas');
+			c.width = 128;
+			c.height = 170;
+			const ctx = c.getContext('2d');
+			ctx.fillStyle = bgHex;
+			ctx.fillRect(0, 0, 128, 170);
+			ctx.fillStyle = accentHex;
+			ctx.beginPath();
+			ctx.arc(64, 72, 34, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.fillStyle = '#ffffff';
+			ctx.font = 'bold 16px Inter, sans-serif';
+			ctx.textAlign = 'center';
+			ctx.fillText(label, 64, 142);
+			return new THREE.CanvasTexture(c);
+		}
+
+		// =========================================================================
+		// SCENE CONSTRUCTION
+		// =========================================================================
+
+		function initScene() {
+			const container = document.getElementById('canvas-container');
+			scene = new THREE.Scene();
+			scene.background = new THREE.Color(0x3a2431);
+			scene.fog = new THREE.Fog(0x3a2431, 1600, 3200);
+
+			camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 10, 6000);
+			camera.position.set(0, 650, 1050);
+			camera.lookAt(0, 60, -40);
+
+			renderer = new THREE.WebGLRenderer({ antialias: true });
+			renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+			renderer.setSize(window.innerWidth, window.innerHeight);
+			renderer.shadowMap.enabled = true;
+			renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+			container.appendChild(renderer.domElement);
+
+			clock = new THREE.Clock();
+			sharedParticleGeo = new THREE.BoxGeometry(10, 10, 10);
+
+			// --- LIGHTING (Soft, warm, low-glare) ---
+			const ambientLight = new THREE.AmbientLight(0xfce8f0, 0.68);
+			scene.add(ambientLight);
+
+			const hemiLight = new THREE.HemisphereLight(0xffdfec, 0xc79fb0, 0.34);
+			scene.add(hemiLight);
+
+			const dirLight = new THREE.DirectionalLight(0xfffaf8, 0.78);
+			dirLight.position.set(420, 920, 560);
+			dirLight.castShadow = true;
+			dirLight.shadow.mapSize.width = 1024;
+			dirLight.shadow.mapSize.height = 1024;
+			dirLight.shadow.camera.near = 100;
+			dirLight.shadow.camera.far = 2500;
+			dirLight.shadow.camera.left = -700;
+			dirLight.shadow.camera.right = 700;
+			dirLight.shadow.camera.top = 700;
+			dirLight.shadow.camera.bottom = -700;
+			scene.add(dirLight);
+
+			// --- VOXEL STAGE FLOOR & ROLLOVER HIGHLIGHT ---
+			const floorGeo = new THREE.PlaneGeometry(1000, 1000);
+			floorGeo.rotateX(-Math.PI / 2);
+			const floorMesh = new THREE.Mesh(
+				floorGeo,
+				new THREE.MeshLambertMaterial({ map: createFloorTileTexture() })
+			);
+			floorMesh.receiveShadow = true;
+			scene.add(floorMesh);
+
+			// Muted rose center runner carpet
+			const rugGeo = new THREE.PlaneGeometry(180, 430);
+			rugGeo.rotateX(-Math.PI / 2);
+			const rugMesh = new THREE.Mesh(
+				rugGeo,
+				new THREE.MeshLambertMaterial({ color: 0xc98ca7 })
+			);
+			rugMesh.position.set(0, 1.2, 230);
+			rugMesh.receiveShadow = true;
+			scene.add(rugMesh);
+
+			const gridHelper = new THREE.GridHelper(1000, 20, 0xa86180, 0xb87a95);
+			gridHelper.position.y = 1.6;
+			gridHelper.material.transparent = true;
+			gridHelper.material.opacity = 0.28;
+			scene.add(gridHelper);
+
+			// Voxel Painter roll-over highlight square
+			rollOverMesh = new THREE.Mesh(
+				new THREE.BoxGeometry(50, 4, 50),
+				new THREE.MeshBasicMaterial({ color: 0xff5fa2, opacity: 0.42, transparent: true })
+			);
+			rollOverMesh.position.set(player.x, 3, player.z);
+			scene.add(rollOverMesh);
+
+			// --- BUILD ENVIRONMENT, CHARACTERS & STATIONS ---
+			buildSalonEnvironment();
+			buildGiantCharacter();
+			buildGiantHands();
+			buildPolishStations();
+			buildCapybara();
+			buildFlyingProps();
+			buildSakuraPetals();
+		}
+
+		function buildSalonEnvironment() {
+			const shojiTex = createShojiTexture();
+			const wallMat = new THREE.MeshLambertMaterial({ map: shojiTex });
+			const woodMat = new THREE.MeshLambertMaterial({ color: 0x6b3e26 });
+			const trimMat = new THREE.MeshLambertMaterial({ color: 0x4d2b1a });
+			const goldMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+
+			// Side Walls (Left & Right)
+			const leftWall = new THREE.Mesh(new THREE.BoxGeometry(20, 340, 1000), wallMat);
+			leftWall.position.set(-510, 170, 0);
+			leftWall.receiveShadow = true;
+			scene.add(leftWall);
+
+			const rightWall = new THREE.Mesh(new THREE.BoxGeometry(20, 340, 1000), wallMat);
+			rightWall.position.set(510, 170, 0);
+			rightWall.receiveShadow = true;
+			scene.add(rightWall);
+
+			// Cedar Wood Wainscoting along side walls
+			[-498, 498].forEach(wx => {
+				const wainscot = new THREE.Mesh(new THREE.BoxGeometry(10, 95, 1000), woodMat);
+				wainscot.position.set(wx, 47.5, 0);
+				scene.add(wainscot);
+
+				const rail = new THREE.Mesh(new THREE.BoxGeometry(14, 10, 1000), trimMat);
+				rail.position.set(wx, 97, 0);
+				scene.add(rail);
+			});
+
+			// Back Wall Side Pillars (Left & Right permanent sections, leaving center 560px destructible!)
+			const backLeft = new THREE.Mesh(new THREE.BoxGeometry(230, 340, 24), wallMat);
+			backLeft.position.set(-395, 170, -510);
+			scene.add(backLeft);
+
+			const backRight = new THREE.Mesh(new THREE.BoxGeometry(230, 340, 24), wallMat);
+			backRight.position.set(395, 170, -510);
+			scene.add(backRight);
+
+			// Overhead Back Header Beam + Salon Sign (NO Japanese text)
+			const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(1040, 34, 34), trimMat);
+			headerBeam.position.set(0, 345, -510);
+			scene.add(headerBeam);
+
+			const signBoard = new THREE.Mesh(
+				new THREE.BoxGeometry(340, 74, 14),
+				new THREE.MeshBasicMaterial({ map: createSalonSignTexture() })
+			);
+			signBoard.position.set(0, 345, -490);
+			scene.add(signBoard);
+
+			// Destructible Center Back Wall Bricks (8 columns x 4 rows = 32 breakable blocks)
+			const brickGeo = new THREE.BoxGeometry(68, 72, 22);
+			for (let row = 0; row < 4; row++) {
+				for (let col = 0; col < 8; col++) {
+					const bx = -245 + col * 70;
+					const by = 38 + row * 74;
+					const bz = -508;
+					const brickMat = new THREE.MeshLambertMaterial({
+						color: (row + col) % 2 === 0 ? 0xf2dfd3 : 0xe5cbbd
+					});
+					const brick = new THREE.Mesh(brickGeo, brickMat);
+					brick.position.set(bx, by, bz);
+					brick.castShadow = true;
+					scene.add(brick);
+					wallBricks.push({
+						mesh: brick,
+						homePos: new THREE.Vector3(bx, by, bz),
+						vel: new THREE.Vector3(),
+						rotVel: new THREE.Vector3(),
+						broken: false
+					});
+				}
+			}
+
+			// Overhead Wooden Ceiling Rafters & Swaying Paper Lanterns
+			[-300, 0, 300].forEach(rz => {
+				const rafter = new THREE.Mesh(new THREE.BoxGeometry(1020, 14, 18), trimMat);
+				rafter.position.set(0, 355, rz);
+				scene.add(rafter);
+
+				[-280, 280].forEach((lx, idx) => {
+					const lanternGroup = new THREE.Group();
+					lanternGroup.position.set(lx, 350, rz);
+
+					const cord = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 42, 6), trimMat);
+					cord.position.y = -21;
+					lanternGroup.add(cord);
+
+					const bulb = new THREE.Mesh(
+						new THREE.SphereGeometry(24, 14, 12),
+						new THREE.MeshBasicMaterial({ color: idx === 0 ? 0xffd1e6 : 0xffe4b5 })
+					);
+					bulb.scale.set(1, 1.25, 1);
+					bulb.position.y = -58;
+					lanternGroup.add(bulb);
+
+					const cap = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 6, 10), trimMat);
+					cap.position.y = -32;
+					lanternGroup.add(cap);
+
+					scene.add(lanternGroup);
+					lanterns.push({ group: lanternGroup, phase: (rz + lx) * 0.01 });
+				});
+			});
+
+			// Illuminated Hollywood Vanity Mirrors & Framed Nail Art Posters on Side Walls
+			const posterConfigs = [
+				{ x: -494, z: -310, rotY: Math.PI / 2,  bg: '#fbcfe8', ac: '#db2777', lbl: 'GLOSS' },
+				{ x: -494, z: 360,  rotY: Math.PI / 2,  bg: '#ddd6fe', ac: '#7c3aed', lbl: 'SHINE' },
+				{ x: 494,  z: -310, rotY: -Math.PI / 2, bg: '#fef08a', ac: '#d97706', lbl: 'GLAM' },
+				{ x: 494,  z: 360,  rotY: -Math.PI / 2, bg: '#bae6fd', ac: '#0284c7', lbl: 'LUXE' }
+			];
+			posterConfigs.forEach(p => {
+				const frame = new THREE.Mesh(new THREE.BoxGeometry(84, 112, 8), goldMat);
+				frame.position.set(p.x, 210, p.z);
+				frame.rotation.y = p.rotY;
+				scene.add(frame);
+
+				const art = new THREE.Mesh(
+					new THREE.PlaneGeometry(72, 100),
+					new THREE.MeshBasicMaterial({ map: createPosterTexture(p.bg, p.ac, p.lbl) })
+				);
+				art.position.set(p.x + (p.x < 0 ? 5 : -5), 210, p.z);
+				art.rotation.y = p.rotY;
+				scene.add(art);
+			});
+
+			// Wall-Mounted Polish Display Racks (stocked with mini colorful bottles)
+			[-490, 490].forEach(wx => {
+				const dir = wx < 0 ? 1 : -1;
+				[-75, 125].forEach(sz => {
+					for (let tier = 0; tier < 2; tier++) {
+						const shelf = new THREE.Mesh(new THREE.BoxGeometry(16, 6, 120), woodMat);
+						shelf.position.set(wx + dir * 6, 170 + tier * 42, sz);
+						scene.add(shelf);
+
+						for (let b = 0; b < 6; b++) {
+							const mini = new THREE.Mesh(
+								new THREE.CylinderGeometry(4, 4.5, 16, 8),
+								new THREE.MeshLambertMaterial({ color: POLISHES[(b + tier * 2) % POLISHES.length].hex })
+							);
+							mini.position.set(wx + dir * 8, 181 + tier * 42, sz - 45 + b * 18);
+							scene.add(mini);
+						}
+					}
+				});
+			});
+
+			// Potted Sakura Trees in Back Corners
+			[-420, 420].forEach(tx => {
+				const tree = new THREE.Group();
+				tree.position.set(tx, 0, -420);
+
+				const pot = new THREE.Mesh(
+					new THREE.CylinderGeometry(32, 24, 48, 12),
+					new THREE.MeshLambertMaterial({ color: 0x8b4513 })
+				);
+				pot.position.y = 24;
+				pot.castShadow = true;
+				tree.add(pot);
+
+				const trunk = new THREE.Mesh(
+					new THREE.CylinderGeometry(8, 13, 145, 8),
+					woodMat
+				);
+				trunk.position.y = 115;
+				trunk.castShadow = true;
+				tree.add(trunk);
+
+				const blossomMat = new THREE.MeshLambertMaterial({ color: 0xffb7d5 });
+				[
+					[0, 195, 0, 48],
+					[-32, 175, 16, 36],
+					[34, 178, -12, 38],
+					[0, 170, 32, 34]
+				].forEach(([bx, by, bz, br]) => {
+					const puff = new THREE.Mesh(new THREE.SphereGeometry(br, 10, 10), blossomMat);
+					puff.position.set(bx, by, bz);
+					tree.add(puff);
+				});
+
+				scene.add(tree);
+			});
+
+			// Salon Reception Desk & Waiting Bench at Front Corners
+			const desk = new THREE.Mesh(
+				new THREE.BoxGeometry(150, 68, 56),
+				new THREE.MeshLambertMaterial({ color: 0x7c4a2d })
+			);
+			desk.position.set(-370, 34, 435);
+			desk.castShadow = true;
+			scene.add(desk);
+
+			const bench = new THREE.Mesh(
+				new THREE.BoxGeometry(150, 34, 52),
+				new THREE.MeshLambertMaterial({ color: 0xf472b6 })
+			);
+			bench.position.set(370, 17, 435);
+			bench.castShadow = true;
+			scene.add(bench);
+		}
+
+		function buildGiantCharacter() {
+			// Giant man overlooking the salon (bald head, dramatic lashes, rosy blush, glossy lips, yellow polo with red collar)
+			const skinMat = new THREE.MeshLambertMaterial({ color: 0xdca583 });
+			const poloYellow = new THREE.MeshLambertMaterial({ color: 0xf6d32d });
+			const collarRed = new THREE.MeshLambertMaterial({ color: 0xd93829 });
+			const blackMat = new THREE.MeshBasicMaterial({ color: 0x161014 });
+			const blushMat = new THREE.MeshBasicMaterial({ color: 0xff6b9d, transparent: true, opacity: 0.48 });
+			const lipMat = new THREE.MeshLambertMaterial({ color: 0xd94b6b });
+
+			giantBodyGroup = new THREE.Group();
+			giantBodyGroup.position.set(0, 0, -780);
+
+			// Torso (Yellow Polo)
+			const torso = new THREE.Mesh(new THREE.CylinderGeometry(230, 260, 420, 18), poloYellow);
+			torso.position.y = 200;
+			giantBodyGroup.add(torso);
+
+			// Shoulders
+			[-235, 235].forEach(sx => {
+				const sh = new THREE.Mesh(new THREE.SphereGeometry(95, 14, 14), poloYellow);
+				sh.position.set(sx, 360, 10);
+				giantBodyGroup.add(sh);
+			});
+
+			// Red Polo Collar & Placket
+			const collar = new THREE.Mesh(new THREE.TorusGeometry(96, 26, 10, 20), collarRed);
+			collar.rotation.x = Math.PI / 2 + 0.22;
+			collar.position.set(0, 412, 22);
+			giantBodyGroup.add(collar);
+
+			const placket = new THREE.Mesh(new THREE.BoxGeometry(36, 115, 22), collarRed);
+			placket.position.set(0, 345, 226);
+			giantBodyGroup.add(placket);
+
+			// Polo Buttons
+			[375, 335].forEach(by => {
+				const btn = new THREE.Mesh(
+					new THREE.CylinderGeometry(7, 7, 6, 10),
+					new THREE.MeshBasicMaterial({ color: 0xfff8f0 })
+				);
+				btn.rotation.x = Math.PI / 2;
+				btn.position.set(0, by, 239);
+				giantBodyGroup.add(btn);
+			});
+
+			// Neck
+			const neck = new THREE.Mesh(new THREE.CylinderGeometry(72, 82, 95, 16), skinMat);
+			neck.position.set(0, 445, 10);
+			giantBodyGroup.add(neck);
+
+			// Head Group
+			giantHeadGroup = new THREE.Group();
+			giantHeadGroup.position.set(0, 565, 20);
+
+			// Bald Head
+			const skull = new THREE.Mesh(new THREE.SphereGeometry(126, 24, 24), skinMat);
+			skull.scale.set(0.95, 1.14, 1.0);
+			giantHeadGroup.add(skull);
+
+			// Ears
+			[-118, 118].forEach(ex => {
+				const ear = new THREE.Mesh(new THREE.SphereGeometry(26, 12, 12), skinMat);
+				ear.scale.set(0.55, 1.15, 0.8);
+				ear.position.set(ex, -6, 0);
+				giantHeadGroup.add(ear);
+			});
+
+			// Eyes + Dramatic Black Eyelashes + Arched Brows
+			[-44, 44].forEach(ex => {
+				const white = new THREE.Mesh(
+					new THREE.SphereGeometry(20, 14, 14),
+					new THREE.MeshBasicMaterial({ color: 0xffffff })
+				);
+				white.scale.set(1.25, 0.82, 0.65);
+				white.position.set(ex, 16, 110);
+				giantHeadGroup.add(white);
+
+				const pupil = new THREE.Mesh(new THREE.SphereGeometry(11, 12, 12), blackMat);
+				pupil.position.set(ex, 16, 122);
+				giantHeadGroup.add(pupil);
+
+				// Dramatic Winged Eyelashes
+				for (let l = -2; l <= 2; l++) {
+					const lash = new THREE.Mesh(new THREE.BoxGeometry(3.5, 22, 3), blackMat);
+					lash.position.set(ex + l * 8.5, 32, 121);
+					lash.rotation.z = -l * 0.28 + (ex < 0 ? 0.15 : -0.15);
+					giantHeadGroup.add(lash);
+				}
+
+				// Eyebrow
+				const brow = new THREE.Mesh(new THREE.BoxGeometry(46, 8, 8), blackMat);
+				brow.position.set(ex, 50, 114);
+				brow.rotation.z = ex < 0 ? 0.12 : -0.12;
+				giantHeadGroup.add(brow);
+
+				// Rosy Blush
+				const blush = new THREE.Mesh(new THREE.CircleGeometry(28, 16), blushMat);
+				blush.position.set(ex * 1.45, -16, 114);
+				blush.rotation.y = ex < 0 ? -0.35 : 0.35;
+				giantHeadGroup.add(blush);
+			});
+
+			// Nose
+			const nose = new THREE.Mesh(new THREE.SphereGeometry(18, 12, 12), skinMat);
+			nose.scale.set(1.05, 0.9, 1.25);
+			nose.position.set(0, -8, 124);
+			giantHeadGroup.add(nose);
+
+			// Glossy Lips & Smile
+			const mouth = new THREE.Mesh(new THREE.TorusGeometry(28, 9, 10, 18, Math.PI), lipMat);
+			mouth.rotation.z = Math.PI;
+			mouth.position.set(0, -40, 115);
+			giantHeadGroup.add(mouth);
+
+			const teeth = new THREE.Mesh(
+				new THREE.BoxGeometry(38, 10, 8),
+				new THREE.MeshBasicMaterial({ color: 0xffffff })
+			);
+			teeth.position.set(0, -46, 113);
+			giantHeadGroup.add(teeth);
+
+			giantBodyGroup.add(giantHeadGroup);
+			scene.add(giantBodyGroup);
+		}
+
+		function buildGiantHands() {
+			const skinMat = new THREE.MeshLambertMaterial({ color: 0xdca583 });
+			const rightNames = ['R. Pinky', 'R. Ring', 'R. Middle', 'R. Index', 'R. Thumb'];
+			const leftNames  = ['L. Thumb', 'L. Index', 'L. Middle', 'L. Ring', 'L. Pinky'];
+
+			const createSingleHand = (isLeftHand, restCenterX, restCenterZ) => {
+				const handGroup = new THREE.Group();
+				handGroup.position.set(restCenterX, 0, restCenterZ);
+
+				// Forearm extending back through the broken wall
+				const arm = new THREE.Mesh(new THREE.CylinderGeometry(58, 70, 560, 16), skinMat);
+				arm.rotation.x = Math.PI / 2;
+				arm.position.set(0, 52, -320);
+				arm.castShadow = true;
+				handGroup.add(arm);
+
+				// Palm
+				const palm = new THREE.Mesh(new THREE.BoxGeometry(210, 62, 165), skinMat);
+				palm.position.set(0, 34, -20);
+				palm.castShadow = true;
+				handGroup.add(palm);
+
+				// 5 Anatomically mirrored fingers
+				const baseConfigs = [
+					{ x: -94, z: 75,  len: 108, r: 17, rotY: -0.22 }, // Pinky
+					{ x: -46, z: 95,  len: 138, r: 19, rotY: -0.09 }, // Ring
+					{ x: 4,   z: 104, len: 152, r: 20, rotY: 0.0   }, // Middle
+					{ x: 54,  z: 95,  len: 136, r: 19, rotY: 0.10  }, // Index
+					{ x: 112, z: 48,  len: 98,  r: 22, rotY: 0.42  }  // Thumb
+				];
+
+				const configs = isLeftHand
+					? [...baseConfigs].reverse().map(c => ({ ...c, x: -c.x, rotY: -c.rotY }))
+					: baseConfigs;
+
+				const nameList = isLeftHand ? leftNames : rightNames;
+
+				configs.forEach((cfg, localIdx) => {
+					const globalIdx = isLeftHand ? 5 + localIdx : localIdx;
+
+					const fingerPivot = new THREE.Group();
+					fingerPivot.position.set(cfg.x, 26, cfg.z - cfg.len * 0.48);
+					fingerPivot.rotation.y = cfg.rotY;
+
+					// Finger shaft (Cylinder + spherical tip, r128 safe)
+					const shaft = new THREE.Mesh(
+						new THREE.CylinderGeometry(cfg.r * 0.9, cfg.r, cfg.len, 14),
+						skinMat
+					);
+					shaft.rotation.x = Math.PI / 2;
+					shaft.position.z = cfg.len * 0.5;
+					shaft.castShadow = true;
+					fingerPivot.add(shaft);
+
+					const tipSphere = new THREE.Mesh(new THREE.SphereGeometry(cfg.r * 0.92, 14, 14), skinMat);
+					tipSphere.position.z = cfg.len;
+					fingerPivot.add(tipSphere);
+
+					// Glam Long Acrylic Nail
+					const nailMat = new THREE.MeshPhongMaterial({
+						color: BARE_NAIL_HEX,
+						shininess: 110,
+						specular: 0xffffff
+					});
+					const nailMesh = new THREE.Mesh(
+						new THREE.BoxGeometry(cfg.r * 1.45, 7, 46),
+						nailMat
+					);
+					nailMesh.position.set(0, cfg.r * 0.72, cfg.len + 14);
+					nailMesh.castShadow = true;
+					fingerPivot.add(nailMesh);
+
+					handGroup.add(fingerPivot);
+
+					// Compute exact world XZ of the nail tip
+					const tipDist = cfg.len + 14;
+					const localWorldX = cfg.x + Math.sin(cfg.rotY) * tipDist;
+					const localWorldZ = (cfg.z - cfg.len * 0.48) + Math.cos(cfg.rotY) * tipDist;
+					const worldX = restCenterX + localWorldX;
+					const worldZ = restCenterZ + localWorldZ;
+
+					// Pulsing Floor Target Ring beneath fingertip
+					const ringMat = new THREE.MeshBasicMaterial({
+						color: 0xff5fa2,
+						side: THREE.DoubleSide,
+						transparent: true,
+						opacity: 0.45
+					});
+					const ringMesh = new THREE.Mesh(new THREE.RingGeometry(24, 34, 24), ringMat);
+					ringMesh.rotation.x = -Math.PI / 2;
+					ringMesh.position.set(worldX, 3.2, worldZ);
+					ringMesh.visible = false;
+					scene.add(ringMesh);
+
+					fingerTips.push({
+						index: globalIdx,
+						isLeftHand: isLeftHand,
+						name: nameList[localIdx],
+						nailMesh: nailMesh,
+						nailMat: nailMat,
+						baseNailY: cfg.r * 0.72,
+						localWorldX: localWorldX,
+						worldX: worldX,
+						worldZ: worldZ,
+						ringMesh: ringMesh,
+						ringMat: ringMat
+					});
+				});
+
+				scene.add(handGroup);
+				return handGroup;
+			};
+
+			// Build both hands; Stages 1-5 show only Right Hand centered, Stage 6+ unlocks Both!
+			giantRightHandGroup = createSingleHand(false, 0, -105);
+			giantLeftHandGroup  = createSingleHand(true,  175, -105);
+			syncHandLayout(false);
+
+			// Cutscene Magical Glow Aura around the Giant's Face/Hand
+			handGlowGroup = new THREE.Group();
+			handGlowGroup.position.set(0, 495, -520);
+			handGlowGroup.visible = false;
+
+			handGlowHalo1 = new THREE.Mesh(
+				new THREE.RingGeometry(60, 130, 32),
+				new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+			);
+			handGlowGroup.add(handGlowHalo1);
+
+			handGlowHalo2 = new THREE.Mesh(
+				new THREE.RingGeometry(110, 185, 32),
+				new THREE.MeshBasicMaterial({ color: 0xff69b4, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+			);
+			handGlowGroup.add(handGlowHalo2);
+
+			handGlowLight = new THREE.PointLight(0xffe066, 2.5, 700);
+			handGlowGroup.add(handGlowLight);
+
+			scene.add(handGlowGroup);
+		}
+
+		function syncHandLayout(twoHands) {
+			if (!giantRightHandGroup || !giantLeftHandGroup) return;
+			giantLeftHandGroup.visible = twoHands;
+			const rightCenterX = twoHands ? -175 : 0;
+			const leftCenterX = 175;
+
+			fingerTips.forEach(ft => {
+				const centerX = ft.isLeftHand ? leftCenterX : rightCenterX;
+				ft.worldX = centerX + ft.localWorldX;
+				ft.ringMesh.position.x = ft.worldX;
+			});
+		}
+
+		function buildPolishStations() {
+			// 6 Giant Nail Polish Bottle Stations aligned along Left & Right walls
+			const coords = [
+				{ x: -425, z: -175 },
+				{ x: -425, z: 25 },
+				{ x: -425, z: 225 },
+				{ x: 425,  z: -175 },
+				{ x: 425,  z: 25 },
+				{ x: 425,  z: 225 }
+			];
+
+			POLISHES.forEach((p, idx) => {
+				const pos = coords[idx];
+				const stGroup = new THREE.Group();
+				stGroup.position.set(pos.x, 0, pos.z);
+
+				// Pedestal
+				const ped = new THREE.Mesh(
+					new THREE.CylinderGeometry(28, 32, 16, 16),
+					new THREE.MeshLambertMaterial({ color: 0xfff1f5 })
+				);
+				ped.position.y = 8;
+				ped.receiveShadow = true;
+				stGroup.add(ped);
+
+				// Glass Polish Bottle Body
+				const bottle = new THREE.Mesh(
+					new THREE.CylinderGeometry(20, 22, 46, 16),
+					new THREE.MeshPhongMaterial({ color: p.hex, shininess: 95 })
+				);
+				bottle.position.y = 39;
+				bottle.castShadow = true;
+				stGroup.add(bottle);
+
+				// Glossy Black Cap
+				const cap = new THREE.Mesh(
+					new THREE.CylinderGeometry(9, 10, 26, 12),
+					new THREE.MeshLambertMaterial({ color: 0x221820 })
+				);
+				cap.position.y = 74;
+				stGroup.add(cap);
+
+				// Floor Selection Ring
+				const ringMat = new THREE.MeshBasicMaterial({
+					color: p.hex,
+					side: THREE.DoubleSide,
+					transparent: true,
+					opacity: 0.45
+				});
+				const ringMesh = new THREE.Mesh(new THREE.RingGeometry(33, 41, 24), ringMat);
+				ringMesh.rotation.x = -Math.PI / 2;
+				ringMesh.position.y = 3.2;
+				stGroup.add(ringMesh);
+
+				scene.add(stGroup);
+				polishStations.push({
+					index: idx,
+					polish: p,
+					x: pos.x,
+					z: pos.z,
+					group: stGroup,
+					ringMesh: ringMesh,
+					ringMat: ringMat
+				});
+			});
+		}
+
+		function buildCapybara() {
+			capybaraGroup = new THREE.Group();
+			const furMat = new THREE.MeshLambertMaterial({ map: createCapyFurTexture() });
+			const darkFurMat = new THREE.MeshLambertMaterial({ color: 0x5c4430 });
+			const blackMat = new THREE.MeshBasicMaterial({ color: 0x181210 });
+
+			// Chunky Capybara Body
+			capyBodyMesh = new THREE.Group();
+
+			const torso = new THREE.Mesh(new THREE.SphereGeometry(22, 16, 14), furMat);
+			torso.scale.set(0.88, 0.85, 1.25);
+			torso.position.set(0, 24, 0);
+			torso.castShadow = true;
+			capyBodyMesh.add(torso);
+
+			// Iconic Boxy Capybara Head & Snout
+			const head = new THREE.Mesh(new THREE.BoxGeometry(22, 20, 26), furMat);
+			head.position.set(0, 34, 24);
+			head.castShadow = true;
+			capyBodyMesh.add(head);
+
+			const snout = new THREE.Mesh(new THREE.BoxGeometry(19, 15, 14), darkFurMat);
+			snout.position.set(0, 31, 38);
+			capyBodyMesh.add(snout);
+
+			// Chill Half-Lidded Eyes
+			[-11.2, 11.2].forEach(ex => {
+				const eye = new THREE.Mesh(new THREE.BoxGeometry(2, 3.2, 6), blackMat);
+				eye.position.set(ex, 38, 28);
+				capyBodyMesh.add(eye);
+			});
+
+			// Cute Wiggling Rounded Ears
+			[-9, 9].forEach(ex => {
+				const ear = new THREE.Mesh(new THREE.SphereGeometry(4.5, 8, 8), darkFurMat);
+				ear.scale.set(0.6, 1.1, 0.9);
+				ear.position.set(ex, 45, 16);
+				capyBodyMesh.add(ear);
+				capyEars.push(ear);
+			});
+
+			// Nail Polish Brush Held in Mouth!
+			const brushHandle = new THREE.Mesh(
+				new THREE.CylinderGeometry(2.2, 2.2, 24, 8),
+				new THREE.MeshLambertMaterial({ color: 0x261c22 })
+			);
+			brushHandle.rotation.x = Math.PI / 2;
+			brushHandle.position.set(6, 26, 48);
+			capyBodyMesh.add(brushHandle);
+
+			capyBrushTipMat = new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 90 });
+			const brushTip = new THREE.Mesh(new THREE.ConeGeometry(4.5, 11, 8), capyBrushTipMat);
+			brushTip.rotation.x = Math.PI / 2;
+			brushTip.position.set(6, 26, 63);
+			capyBodyMesh.add(brushTip);
+
+			capybaraGroup.add(capyBodyMesh);
+
+			// Four Sturdy Capybara Legs
+			[
+				[-11, 10, 14],
+				[11, 10, 14],
+				[-12, 10, -14],
+				[12, 10, -14]
+			].forEach(([lx, ly, lz]) => {
+				const leg = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 4.2, 18, 8), darkFurMat);
+				leg.position.set(lx, ly, lz);
+				leg.castShadow = true;
+				capybaraGroup.add(leg);
+				capyLegs.push(leg);
+			});
+
+			capybaraGroup.position.set(player.x, 0, player.z);
+			capybaraGroup.rotation.y = player.facing;
+			scene.add(capybaraGroup);
+		}
+
+		function buildFlyingProps() {
+			// Salon stools, side tables, and decorative voxels that get blasted flying when the hand crashes!
+			const propPositions = [
+				{ x: -160, z: -80,  type: 'stool' },
+				{ x: 160,  z: -80,  type: 'stool' },
+				{ x: -80,  z: -160, type: 'table' },
+				{ x: 80,   z: -160, type: 'table' },
+				{ x: 0,    z: -40,  type: 'stool' },
+				{ x: -220, z: 20,   type: 'voxel' },
+				{ x: 220,  z: 20,   type: 'voxel' },
+				{ x: -120, z: 60,   type: 'voxel' },
+				{ x: 120,  z: 60,   type: 'voxel' },
+				{ x: 0,    z: -200, type: 'voxel' }
+			];
+
+			propPositions.forEach((cfg, idx) => {
+				const g = new THREE.Group();
+				if (cfg.type === 'stool') {
+					const seat = new THREE.Mesh(
+						new THREE.CylinderGeometry(18, 18, 8, 12),
+						new THREE.MeshLambertMaterial({ color: 0xf472b6 })
+					);
+					seat.position.y = 26;
+					g.add(seat);
+					const base = new THREE.Mesh(
+						new THREE.CylinderGeometry(4, 14, 24, 10),
+						new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })
+					);
+					base.position.y = 12;
+					g.add(base);
+				} else if (cfg.type === 'table') {
+					const top = new THREE.Mesh(
+						new THREE.BoxGeometry(46, 8, 34),
+						new THREE.MeshLambertMaterial({ color: 0xfff1f5 })
+					);
+					top.position.y = 32;
+					g.add(top);
+					const leg = new THREE.Mesh(
+						new THREE.BoxGeometry(10, 30, 10),
+						new THREE.MeshLambertMaterial({ color: 0x7c4a2d })
+					);
+					leg.position.y = 15;
+					g.add(leg);
+				} else {
+					const vox = new THREE.Mesh(
+						new THREE.BoxGeometry(32, 32, 32),
+						new THREE.MeshLambertMaterial({ color: POLISHES[idx % POLISHES.length].hex })
+					);
+					vox.position.y = 16;
+					g.add(vox);
+				}
+
+				g.position.set(cfg.x, 0, cfg.z);
+				scene.add(g);
+				flyingProps.push({
+					mesh: g,
+					homePos: new THREE.Vector3(cfg.x, 0, cfg.z),
+					vel: new THREE.Vector3(),
+					rotVel: new THREE.Vector3(),
+					active: false
+				});
+			});
+		}
+
+		function buildSakuraPetals() {
+			const petalGeo = new THREE.PlaneGeometry(9, 6);
+			const petalMat = new THREE.MeshBasicMaterial({
+				color: 0xffb7d5,
+				side: THREE.DoubleSide,
+				transparent: true,
+				opacity: 0.72
+			});
+			for (let i = 0; i < 28; i++) {
+				const p = new THREE.Mesh(petalGeo, petalMat);
+				p.position.set(
+					(Math.random() - 0.5) * 900,
+					40 + Math.random() * 340,
+					(Math.random() - 0.5) * 900
+				);
+				p.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+				scene.add(p);
+				sakuraPetals.push({
+					mesh: p,
+					speedY: 16 + Math.random() * 18,
+					swayPhase: Math.random() * Math.PI * 2
+				});
+			}
+		}
+
+		// =========================================================================
+		// PROPS, WALL SMASH & PARTICLE EFFECTS
+		// =========================================================================
+
+		function resetSalonProps() {
+			flyingProps.forEach(p => {
+				p.mesh.position.copy(p.homePos);
+				p.mesh.rotation.set(0, 0, 0);
+				p.mesh.visible = true;
+				p.vel.set(0, 0, 0);
+				p.rotVel.set(0, 0, 0);
+				p.active = false;
+			});
+			wallBricks.forEach(b => {
+				b.mesh.position.copy(b.homePos);
+				b.mesh.rotation.set(0, 0, 0);
+				b.mesh.visible = true;
+				b.vel.set(0, 0, 0);
+				b.rotVel.set(0, 0, 0);
+				b.broken = false;
+			});
+		}
+
+		function launchSalonProps() {
+			// Blast salon props outward from center impact
+			flyingProps.forEach(p => {
+				const dirX = p.homePos.x === 0 ? (Math.random() - 0.5) : Math.sign(p.homePos.x);
+				p.vel.set(
+					dirX * (220 + Math.random() * 240),
+					260 + Math.random() * 260,
+					120 + Math.random() * 220
+				);
+				p.rotVel.set(
+					(Math.random() - 0.5) * 10,
+					(Math.random() - 0.5) * 10,
+					(Math.random() - 0.5) * 10
+				);
+				p.active = true;
+			});
+
+			// Shatter destructible back wall bricks forward into the room!
+			wallBricks.forEach(b => {
+				b.vel.set(
+					(b.homePos.x * 0.9) + (Math.random() - 0.5) * 160,
+					180 + Math.random() * 260,
+					280 + Math.random() * 340
+				);
+				b.rotVel.set(
+					(Math.random() - 0.5) * 11,
+					(Math.random() - 0.5) * 11,
+					(Math.random() - 0.5) * 11
+				);
+				b.broken = true;
+			});
+
+			// Impact dust & sparkle cloud
+			spawnParticles(0, 60, -180, 0xfde68a, 24, 340);
+			spawnParticles(0, 120, -450, 0xf5d0fe, 22, 360);
+		}
+
+		function spawnParticles(x, y, z, colorHex, count, speed) {
+			for (let i = 0; i < count; i++) {
+				const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1 });
+				const mesh = new THREE.Mesh(sharedParticleGeo, mat);
+				mesh.position.set(x, y, z);
+				scene.add(mesh);
+				particles.push({
+					mesh: mesh,
+					mat: mat,
+					vel: new THREE.Vector3(
+						(Math.random() - 0.5) * speed,
+						(0.4 + Math.random() * 0.8) * speed,
+						(Math.random() - 0.5) * speed
+					),
+					life: 0.7 + Math.random() * 0.45,
+					maxLife: 1.15
+				});
+			}
+		}
+
+		// =========================================================================
+		// PATTERN GENERATION, FREESTYLE JUDGE & GAME FLOW
+		// =========================================================================
+
+		function generatePattern() {
+			const twoHands = isTwoHandStage();
+			const shuffle = (arr) => arr.sort(() => Math.random() - 0.5);
+
+			if (!twoHands) {
+				// Stages 1–5: Single Hand (indices 0..4), scales from 3 nails -> 5 nails
+				const nailCount = Math.min(5, 2 + round);
+				activeNailIndices = shuffle([0, 1, 2, 3, 4]).slice(0, nailCount).sort((a, b) => a - b);
+			} else {
+				// Stage 6+: BOTH Hands (indices 0..9), scales from 6 nails -> all 10 nails!
+				const perHandCount = Math.min(5, 3 + (round - 6));
+				const chosenRight = shuffle([0, 1, 2, 3, 4]).slice(0, perHandCount);
+				const chosenLeft  = shuffle([5, 6, 7, 8, 9]).slice(0, perHandCount);
+				activeNailIndices = [...chosenRight, ...chosenLeft].sort((a, b) => a - b);
+			}
+
+			const colorPoolSize = Math.min(POLISHES.length, 3 + Math.min(3, round - 1));
+			targetPattern = {};
+			activeNailIndices.forEach(nailIdx => {
+				targetPattern[nailIdx] = Math.floor(Math.random() * colorPoolSize);
+			});
+
+			showPatternDuration = 3.2 + activeNailIndices.length * 0.25;
+		}
+
+		function evaluateFreestylePatterns(nails) {
+			const uniqueCount = new Set(nails).size;
+			const isMonochrome = uniqueCount === 1;
+			const isRainbow = uniqueCount === nails.length;
+			const isAlternating = nails.length === 5 &&
+				nails[0] === nails[2] && nails[2] === nails[4] &&
+				nails[1] === nails[3] && nails[0] !== nails[1];
+			const isSymmetric = nails.length === 5 &&
+				nails[0] === nails[4] && nails[1] === nails[3] && !isMonochrome;
+
+			const freq = {};
+			nails.forEach(c => { freq[c] = (freq[c] || 0) + 1; });
+			const counts = Object.values(freq).sort((a, b) => b - a);
+			const isAccentNail = counts[0] === 4 && counts[1] === 1;
+
+			let adjacentMatches = 0;
+			for (let i = 0; i < nails.length - 1; i++) {
+				if (nails[i] === nails[i + 1]) adjacentMatches++;
+			}
+
+			if (isAlternating) {
+				return { title: 'ALTERNATING DIVA! ✨', critique: 'Flawless ABABA rhythm! 10/10', bonus: 450 };
+			}
+			if (isSymmetric) {
+				return { title: 'SYMMETRY PERFECTION! 🦋', critique: 'Gorgeous mirrored balance! 10/10', bonus: 420 };
+			}
+			if (isRainbow) {
+				return { title: 'RAINBOW SUPERMODEL! 🌈', critique: 'Every nail pops with color! 10/10', bonus: 400 };
+			}
+			if (isAccentNail) {
+				return { title: 'SIGNATURE ACCENT! 💅', critique: 'Iconic statement nail! 9/10', bonus: 380 };
+			}
+			if (isMonochrome) {
+				return { title: 'MONOCHROME ICON! 💎', critique: 'Timeless sleek elegance! 9/10', bonus: 350 };
+			}
+			if (adjacentMatches >= 2) {
+				return { title: 'COLOR-BLOCK COUTURE! 🎨', critique: 'Bold studio pairings! 8/10', bonus: 320 };
+			}
+			return { title: 'AVANT-GARDE FREESTYLE! 🔥', critique: 'Wild creative energy! 7/10', bonus: 250 };
+		}
+
+		function resetPlayerPosition() {
+			player.gx = 0;
+			player.gz = 6;
+			player.x = player.gx * TILE_SIZE + TILE_SIZE / 2;
+			player.z = player.gz * TILE_SIZE + TILE_SIZE / 2;
+			player.startX = player.targetX = player.x;
+			player.startZ = player.targetZ = player.z;
+			player.isHopping = false;
+			player.hopProgress = 0;
+			player.facing = Math.PI;
+			capybaraGroup.position.set(player.x, 0, player.z);
+			capybaraGroup.rotation.y = player.facing;
+			rollOverMesh.position.set(player.x, 3, player.z);
+		}
+
+		function clearKeys() {
+			keys.up = keys.down = keys.left = keys.right = false;
+		}
+
+		function startNewGame() {
+			initAudio();
+			clearKeys();
+			round = 1;
+			score = 0;
+			lives = 3;
+			isBonusRound = false;
+			bonusPlayedThisRun = false;
+			standaloneBonus = false;
+			rankSaved = false;
+			heldPolishIndex = null;
+			activeNailIndices = [];
+			targetPattern = {};
+			playerNails = {};
+			giantMood = 'neutral';
+			capyBrushTipMat.color.setHex(0xffffff);
+
+			resetPlayerPosition();
+
+			document.getElementById('modal-start').classList.add('hidden');
+			document.getElementById('modal-gameover').classList.add('hidden');
+			document.getElementById('hud-top').classList.remove('hidden');
+			document.getElementById('hud-right').classList.remove('hidden');
+			document.getElementById('btn-submit-nails').classList.add('hidden');
+
+			updateTopHUD();
+			updateHeldBrushUI();
+			updateNailProgressUI();
+			startCutscene();
+		}
+
+		function startBonusRound(standalone = false) {
+			initAudio();
+			clearKeys();
+			isBonusRound = true;
+			standaloneBonus = standalone;
+			if (standalone) {
+				round = 1;
+				score = 0;
+				lives = 3;
+				rankSaved = false;
+				resetPlayerPosition();
+				document.getElementById('modal-start').classList.add('hidden');
+				document.getElementById('modal-gameover').classList.add('hidden');
+				document.getElementById('hud-top').classList.remove('hidden');
+				document.getElementById('hud-right').classList.remove('hidden');
+			}
+
+			document.getElementById('letterbox-top').classList.remove('active');
+			document.getElementById('letterbox-bottom').classList.remove('active');
+			document.getElementById('btn-submit-nails').classList.add('hidden');
+
+			giantMood = 'neutral';
+			syncHandLayout(false);
+			resetSalonProps();
+			giantRightHandGroup.position.set(0, 0, -105);
+			giantRightHandGroup.rotation.set(0, 0, 0);
+			handGlowGroup.visible = false;
+
+			activeNailIndices = [0, 1, 2, 3, 4];
+			playerNails = {};
+			activeNailIndices.forEach(idx => { playerNails[idx] = null; });
+			heldPolishIndex = null;
+			capyBrushTipMat.color.setHex(0xffffff);
+			fingerTips.forEach(ft => ft.nailMat.color.setHex(BARE_NAIL_HEX));
+
+			gameState = 'PLAYING';
+			phaseTimer = 0;
+			setFingerTargetRingsVisible(true);
+			updateTopHUD();
+			updateHeldBrushUI();
+			updateNailProgressUI();
+			setPhaseBanner('BONUS FREESTYLE! 🎨', 'Paint any pattern you like, then press ENTER!', false);
+			showToast('Freestyle Bonus! Paint a stylish pattern to be judged!');
+			playSound('glow');
+		}
+
+		function startCutscene() {
+			gameState = 'CUTSCENE';
+			phaseTimer = 0;
+			cutsceneSmashed = false;
+			cutsceneGlowTriggered = false;
+			syncHandLayout(false);
+			resetSalonProps();
+			setFingerTargetRingsVisible(false);
+			fingerTips.forEach(ft => ft.nailMat.color.setHex(BARE_NAIL_HEX));
+
+			giantRightHandGroup.position.set(0, 120, -680);
+			giantRightHandGroup.rotation.set(-0.9, 0, 0);
+			handGlowGroup.visible = false;
+
+			document.getElementById('letterbox-top').classList.add('active');
+			document.getElementById('letterbox-bottom').classList.add('active');
+			setPhaseBanner('THE GIANT ARRIVES', 'Brace yourself...', false);
+		}
+
+		function startRoundCrash() {
+			gameState = 'HAND_CRASH';
+			phaseTimer = 0;
+			handCrashSmashed = false;
+			giantMood = 'neutral';
+			const twoHands = isTwoHandStage();
+			syncHandLayout(twoHands);
+			resetSalonProps();
+			setFingerTargetRingsVisible(false);
+			document.getElementById('btn-submit-nails').classList.add('hidden');
+			fingerTips.forEach(ft => ft.nailMat.color.setHex(BARE_NAIL_HEX));
+
+			if (twoHands) {
+				giantRightHandGroup.position.set(-175, 620, -320);
+				giantRightHandGroup.rotation.set(0, 0, 0);
+				giantLeftHandGroup.position.set(175, 620, -320);
+				giantLeftHandGroup.rotation.set(0, 0, 0);
+				setPhaseBanner('DOUBLE HANDS! 🙌', 'Both giant hands incoming...', false);
+			} else {
+				giantRightHandGroup.position.set(0, 620, -320);
+				giantRightHandGroup.rotation.set(0, 0, 0);
+				setPhaseBanner('WATCH OUT!', 'Giant hand incoming...', false);
+			}
+		}
+
+		function enterShowPatternPhase() {
+			gameState = 'SHOW_PATTERN';
+			phaseTimer = 0;
+			const twoHands = isTwoHandStage();
+			syncHandLayout(twoHands);
+			generatePattern();
+
+			if (twoHands) {
+				giantRightHandGroup.position.set(-175, 0, -105);
+				giantRightHandGroup.rotation.set(0, 0, 0);
+				giantLeftHandGroup.position.set(175, 0, -105);
+				giantLeftHandGroup.rotation.set(0, 0, 0);
+			} else {
+				giantRightHandGroup.position.set(0, 0, -105);
+				giantRightHandGroup.rotation.set(0, 0, 0);
+			}
+			handGlowGroup.visible = false;
+
+			fingerTips.forEach(ft => {
+				if (activeNailIndices.includes(ft.index)) {
+					ft.nailMat.color.setHex(POLISHES[targetPattern[ft.index]].hex);
+				} else {
+					ft.nailMat.color.setHex(BARE_NAIL_HEX);
+				}
+			});
+
+			setPhaseBanner('MEMORIZE!', `Remember all ${activeNailIndices.length} nails!`, true);
+			playSound('glow');
+		}
+
+		function enterPlayingPhase() {
+			gameState = 'PLAYING';
+			phaseTimer = 0;
+			playerNails = {};
+			activeNailIndices.forEach(idx => { playerNails[idx] = null; });
+			heldPolishIndex = null;
+			capyBrushTipMat.color.setHex(0xffffff);
+
+			// Clear nails back to bare for the memory test!
+			fingerTips.forEach(ft => ft.nailMat.color.setHex(BARE_NAIL_HEX));
+			setFingerTargetRingsVisible(true);
+			updateHeldBrushUI();
+			updateNailProgressUI();
+			setPhaseBanner('PAINT TIME! 💅', 'Hop to polish stations & press SPACE!', false);
+		}
+
+		function setFingerTargetRingsVisible(visible) {
+			fingerTips.forEach(ft => {
+				ft.ringMesh.visible = visible && activeNailIndices.includes(ft.index);
+			});
+		}
+
+		function handlePlayerAction() {
+			if (gameState !== 'PLAYING') return;
+
+			// 1. Check proximity to any Nail Polish Station (dip brush)
+			let nearestStation = null;
+			let bestStationDist = 105;
+			for (const st of polishStations) {
+				const d = Math.hypot(player.x - st.x, player.z - st.z);
+				if (d < bestStationDist) {
+					bestStationDist = d;
+					nearestStation = st;
+				}
+			}
+			if (nearestStation) {
+				heldPolishIndex = nearestStation.index;
+				capyBrushTipMat.color.setHex(nearestStation.polish.hex);
+				updateHeldBrushUI();
+				playSound('dip');
+				spawnParticles(nearestStation.x, 55, nearestStation.z, nearestStation.polish.hex, 10, 180);
+				showToast(`Dipped ${nearestStation.polish.name}!`);
+				return;
+			}
+
+			// 2. Check proximity to any active giant fingertip (paint nail)
+			let nearestFinger = null;
+			let bestFingerDist = 92;
+			for (const idx of activeNailIndices) {
+				const ft = fingerTips[idx];
+				const d = Math.hypot(player.x - ft.worldX, player.z - ft.worldZ);
+				if (d < bestFingerDist) {
+					bestFingerDist = d;
+					nearestFinger = ft;
+				}
+			}
+			if (nearestFinger) {
+				if (heldPolishIndex === null) {
+					showToast('Hop to a polish bottle first & press SPACE!');
+					return;
+				}
+				const polish = POLISHES[heldPolishIndex];
+				playerNails[nearestFinger.index] = heldPolishIndex;
+				nearestFinger.nailMat.color.setHex(polish.hex);
+				nearestFinger.nailMesh.position.y = nearestFinger.baseNailY + 8; // little pop
+				playSound('paint');
+				spawnParticles(nearestFinger.worldX, 38, nearestFinger.worldZ, polish.hex, 12, 200);
+				updateNailProgressUI();
+
+				const allPainted = activeNailIndices.every(i => playerNails[i] !== null && playerNails[i] !== undefined);
+				if (allPainted) {
+					document.getElementById('btn-submit-nails').classList.remove('hidden');
+					showToast('All nails painted! Press ENTER to show the Giant!');
+				}
+				return;
+			}
+
+			showToast('Hop closer to a polish bottle or glowing fingertip!');
+		}
+
+		function submitNails() {
+			if (gameState !== 'PLAYING') return;
+			const allPainted = activeNailIndices.every(idx => playerNails[idx] !== null && playerNails[idx] !== undefined);
+			if (!allPainted) {
+				showToast('Paint every marked nail before submitting!');
+				return;
+			}
+
+			gameState = 'EVALUATING';
+			phaseTimer = 0;
+			setFingerTargetRingsVisible(false);
+			document.getElementById('btn-submit-nails').classList.add('hidden');
+
+			// --- BONUS FREESTYLE JUDGMENT ---
+			if (isBonusRound) {
+				const paintedColors = activeNailIndices.map(idx => playerNails[idx]);
+				const verdict = evaluateFreestylePatterns(paintedColors);
+				score += verdict.bonus;
+				giantMood = 'happy';
+				updateTopHUD();
+				playSound('win');
+				setPhaseBanner(verdict.title, `${verdict.critique} (+${verdict.bonus} pts)`, false);
+				showToast(`${verdict.title} +${verdict.bonus} pts!`);
+				POLISHES.forEach((p, idx) => {
+					spawnParticles(-200 + idx * 80, 120, -40, p.hex, 12, 280);
+				});
+				return;
+			}
+
+			// --- MEMORY ROUND EVALUATION ---
+			let correctCount = 0;
+			activeNailIndices.forEach(idx => {
+				if (playerNails[idx] === targetPattern[idx]) {
+					correctCount++;
+				}
+			});
+
+			const total = activeNailIndices.length;
+			if (correctCount === total) {
+				const pts = 100 * round;
+				score += pts;
+				giantMood = 'happy';
+				updateTopHUD();
+				playSound('win');
+				setPhaseBanner('FABULOUS! ✨', `Perfect ${total}/${total}! +${pts} pts`, false);
+				showToast(`PERFECT! +${pts} pts ✨`);
+				POLISHES.forEach((p, idx) => {
+					spawnParticles(-220 + idx * 88, 120, -40, p.hex, 10, 280);
+				});
+			} else {
+				lives--;
+				giantMood = 'angry';
+				updateTopHUD();
+				playSound('fail');
+				setPhaseBanner('OOPS! 💅', `${correctCount}/${total} nails matched`, false);
+				showToast(`Only ${correctCount}/${total} matched! -1 ❤️`);
+				screenShake = 14;
+			}
+		}
+
+		// =========================================================================
+		// RANKING & LEADERBOARD SYSTEM (localStorage with safe fallback)
+		// =========================================================================
+
+		const LEADERBOARD_KEY = 'capybara_nail_salon_ranks_v1';
+		let memoryLeaderboard = [
+			{ name: 'Capy Queen', score: 2200, rounds: 7, grade: 'S' },
+			{ name: 'Sakura Pro', score: 1350, rounds: 5, grade: 'A' },
+			{ name: 'Glam Paws',  score: 650,  rounds: 3, grade: 'B' }
+		];
+
+		function getRankInfo(pts) {
+			if (pts >= 2400) return { grade: 'S+', title: 'Runway Legend' };
+			if (pts >= 1500) return { grade: 'S',  title: 'Master Manicurist' };
+			if (pts >= 800)  return { grade: 'A',  title: 'Glossy Pro' };
+			if (pts >= 350)  return { grade: 'B',  title: 'Rising Stylist' };
+			return { grade: 'C', title: 'Nail Apprentice' };
+		}
+
+		function loadLeaderboard() {
+			try {
+				const raw = localStorage.getItem(LEADERBOARD_KEY);
+				if (!raw) return [...memoryLeaderboard];
+				const parsed = JSON.parse(raw);
+				return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...memoryLeaderboard];
+			} catch (e) {
+				return [...memoryLeaderboard];
+			}
+		}
+
+		function renderLeaderboard(highlightEntry = null) {
+			const listEl = document.getElementById('leaderboard-list');
+			const entries = loadLeaderboard().slice(0, 5);
+			listEl.innerHTML = '';
+			entries.forEach((entry, idx) => {
+				const isHighlighted = highlightEntry &&
+					entry.name === highlightEntry.name &&
+					entry.score === highlightEntry.score;
+				const row = document.createElement('div');
+				row.className = `flex items-center justify-between px-2.5 py-1 rounded-lg ${
+					isHighlighted ? 'bg-pink-100 font-bold text-rose-700' : 'bg-white/60'
+				}`;
+				const safeName = String(entry.name || 'Stylist').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+				row.innerHTML = `
+					<span class="truncate pr-2">${idx + 1}. ${safeName}</span>
+					<span class="whitespace-nowrap font-bold text-rose-600">${entry.grade} · ${entry.score}</span>
+				`;
+				listEl.appendChild(row);
+			});
+		}
+
+		function savePlayerRank() {
+			if (rankSaved) return;
+			const input = document.getElementById('player-name-input');
+			const cleanName = (input.value || '').trim().slice(0, 16) || 'Capy Stylist';
+			const rankInfo = getRankInfo(score);
+			const entry = {
+				name: cleanName,
+				score: score,
+				rounds: standaloneBonus ? 'Bonus' : Math.max(0, round - 1),
+				grade: rankInfo.grade
+			};
+
+			const entries = loadLeaderboard();
+			entries.push(entry);
+			entries.sort((a, b) => b.score - a.score);
+			const top5 = entries.slice(0, 5);
+			memoryLeaderboard = top5;
+			try {
+				localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(top5));
+			} catch (e) {
+				// Fallback to memoryLeaderboard silently
+			}
+
+			rankSaved = true;
+			document.getElementById('rank-entry-box').classList.add('hidden');
+			renderLeaderboard(entry);
+			showToast(`Saved ${cleanName} (${rankInfo.grade})!`);
+			playSound('dip');
+		}
+
+		function triggerGameOver(fromStandaloneBonus = false) {
+			gameState = 'GAMEOVER';
+			clearKeys();
+			rankSaved = false;
+			const rankInfo = getRankInfo(score);
+
+			document.getElementById('go-heading').textContent = fromStandaloneBonus ? 'Freestyle Complete!' : 'Salon Closed';
+			document.getElementById('go-rank-badge').textContent = `RANK ${rankInfo.grade}`;
+			document.getElementById('go-rank-title').textContent = rankInfo.title;
+			document.getElementById('go-score').textContent = score;
+			document.getElementById('go-rounds').textContent = fromStandaloneBonus ? 'Bonus' : Math.max(0, round - 1);
+
+			document.getElementById('rank-entry-box').classList.remove('hidden');
+			document.getElementById('player-name-input').value = '';
+
+			renderLeaderboard();
+			document.getElementById('modal-gameover').classList.remove('hidden');
+		}
+
+		// =========================================================================
+		// HUD UPDATES
+		// =========================================================================
+
+		function updateTopHUD() {
+			document.getElementById('hud-stage').textContent = isBonusRound ? '🎨 BONUS' : `Stage ${round}`;
+			document.getElementById('hud-score').textContent = score;
+			document.getElementById('hud-lives').textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives));
+		}
+
+		function setPhaseBanner(title, sub, showPatternDots = false) {
+			document.getElementById('phase-title').textContent = title;
+			document.getElementById('phase-sub').textContent = sub;
+			const dotsEl = document.getElementById('pattern-preview-dots');
+			if (showPatternDots) {
+				dotsEl.innerHTML = '';
+				activeNailIndices.forEach(idx => {
+					const dot = document.createElement('span');
+					dot.className = 'w-3.5 h-3.5 rounded-full border border-white shadow-sm inline-block';
+					dot.style.backgroundColor = POLISHES[targetPattern[idx]].css;
+					dotsEl.appendChild(dot);
+				});
+				dotsEl.classList.remove('hidden');
+			} else {
+				dotsEl.classList.add('hidden');
+			}
+		}
+
+		function updateHeldBrushUI() {
+			const nameEl = document.getElementById('held-polish-name');
+			const swatchEl = document.getElementById('held-polish-swatch');
+			if (heldPolishIndex === null) {
+				nameEl.textContent = 'None';
+				swatchEl.style.backgroundColor = 'transparent';
+			} else {
+				const p = POLISHES[heldPolishIndex];
+				nameEl.textContent = p.name;
+				swatchEl.style.backgroundColor = p.css;
+			}
+		}
+
+		function updateNailProgressUI() {
+			const dotsEl = document.getElementById('nail-progress-dots');
+			dotsEl.innerHTML = '';
+			activeNailIndices.forEach(idx => {
+				const paintedIdx = playerNails[idx];
+				const dot = document.createElement('span');
+				dot.className = 'w-3.5 h-3.5 rounded-full border border-rose-300 inline-block';
+				dot.style.backgroundColor = (paintedIdx !== null && paintedIdx !== undefined)
+					? POLISHES[paintedIdx].css
+					: 'rgba(255,255,255,0.5)';
+				dotsEl.appendChild(dot);
+			});
+		}
+
+		function showToast(msg) {
+			const container = document.getElementById('toast-container');
+			container.innerHTML = '';
+			const el = document.createElement('div');
+			el.className = 'glass-pill rounded-full px-4 py-1.5 text-xs font-bold text-rose-800 whitespace-nowrap toast-anim';
+			el.textContent = msg;
+			container.appendChild(el);
+		}
+
+		// =========================================================================
+		// INPUT & EVENT LISTENERS
+		// =========================================================================
+
+		function initEvents() {
+			window.addEventListener('resize', () => {
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+				renderer.setSize(window.innerWidth, window.innerHeight);
+			});
+
+			window.addEventListener('blur', clearKeys);
+
+			// Keyboard controls
+			window.addEventListener('keydown', (e) => {
+				if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+					if (e.code === 'Enter') savePlayerRank();
+					return;
+				}
+				const code = e.code;
+				if (code === 'ArrowUp' || code === 'KeyW')    { keys.up = true; e.preventDefault(); }
+				if (code === 'ArrowDown' || code === 'KeyS')  { keys.down = true; e.preventDefault(); }
+				if (code === 'ArrowLeft' || code === 'KeyA')  { keys.left = true; e.preventDefault(); }
+				if (code === 'ArrowRight' || code === 'KeyD') { keys.right = true; e.preventDefault(); }
+				if (code === 'Space') {
+					e.preventDefault();
+					if (!e.repeat) handlePlayerAction();
+				}
+				if (code === 'Enter') {
+					e.preventDefault();
+					if (!e.repeat) submitNails();
+				}
+			});
+
+			window.addEventListener('keyup', (e) => {
+				const code = e.code;
+				if (code === 'ArrowUp' || code === 'KeyW')    keys.up = false;
+				if (code === 'ArrowDown' || code === 'KeyS')  keys.down = false;
+				if (code === 'ArrowLeft' || code === 'KeyA')  keys.left = false;
+				if (code === 'ArrowRight' || code === 'KeyD') keys.right = false;
+			});
+
+			// Camera Orbit Drag (restricted strictly to the WebGL canvas)
+			const domEl = renderer.domElement;
+			domEl.addEventListener('mousedown', (e) => {
+				if (gameState === 'CUTSCENE') return;
+				isDraggingCam = true;
+				lastPointerX = e.clientX;
+				lastPointerY = e.clientY;
+			});
+			window.addEventListener('mousemove', (e) => {
+				if (!isDraggingCam) return;
+				const dx = e.clientX - lastPointerX;
+				const dy = e.clientY - lastPointerY;
+				lastPointerX = e.clientX;
+				lastPointerY = e.clientY;
+				camTheta -= dx * 0.0055;
+				camPhi = Math.max(0.24, Math.min(1.25, camPhi + dy * 0.005));
+			});
+			window.addEventListener('mouseup', () => { isDraggingCam = false; });
+
+			domEl.addEventListener('wheel', (e) => {
+				if (gameState === 'CUTSCENE') return;
+				camDist = Math.max(680, Math.min(1650, camDist + e.deltaY * 0.5));
+			}, { passive: true });
+
+			// HUD & Modal Buttons
+			document.getElementById('btn-start-game').addEventListener('click', startNewGame);
+			document.getElementById('btn-start-bonus').addEventListener('click', () => startBonusRound(true));
+			document.getElementById('btn-restart-game').addEventListener('click', startNewGame);
+			document.getElementById('btn-go-bonus').addEventListener('click', () => startBonusRound(true));
+			document.getElementById('btn-save-rank').addEventListener('click', savePlayerRank);
+			document.getElementById('btn-submit-nails').addEventListener('click', submitNails);
+
+			document.getElementById('btn-reset-cam').addEventListener('click', () => {
+				camTheta = DEFAULT_CAM.theta;
+				camPhi = DEFAULT_CAM.phi;
+				camDist = DEFAULT_CAM.dist;
+			});
+
+			document.getElementById('btn-toggle-sound').addEventListener('click', () => {
+				soundEnabled = !soundEnabled;
+				document.getElementById('btn-toggle-sound').textContent = soundEnabled ? '🔊' : '🔇';
+			});
+
+			// Mobile Touch D-Pad (with preventDefault to avoid double mouse+touch triggers)
+			const bindTouchDir = (id, dirKey) => {
+				const el = document.getElementById(id);
+				if (!el) return;
+				const onDown = (e) => { e.preventDefault(); keys[dirKey] = true; };
+				const onUp   = (e) => { e.preventDefault(); keys[dirKey] = false; };
+				el.addEventListener('touchstart', onDown, { passive: false });
+				el.addEventListener('touchend', onUp, { passive: false });
+				el.addEventListener('touchcancel', onUp, { passive: false });
+				el.addEventListener('mousedown', onDown);
+				el.addEventListener('mouseup', onUp);
+				el.addEventListener('mouseleave', () => { keys[dirKey] = false; });
+			};
+			bindTouchDir('touch-up', 'up');
+			bindTouchDir('touch-down', 'down');
+			bindTouchDir('touch-left', 'left');
+			bindTouchDir('touch-right', 'right');
+
+			const touchAction = document.getElementById('touch-action');
+			if (touchAction) {
+				touchAction.addEventListener('touchstart', (e) => {
+					e.preventDefault();
+					handlePlayerAction();
+				}, { passive: false });
+				touchAction.addEventListener('click', (e) => {
+					e.preventDefault();
+					handlePlayerAction();
+				});
+			}
+		}
+
+		// =========================================================================
+		// UPDATE LOOPS (CUTSCENE, CRASH, TILE-HOPPING PLAYER, PHYSICS, CAMERA)
+		// =========================================================================
+
+		function updateCutscene(dt, elapsed) {
+			phaseTimer += dt;
+
+			if (phaseTimer < 1.3) {
+				// Beat 1: Close-up on the Giant's Face
+				camera.position.lerp(new THREE.Vector3(0, 540, -260), dt * 4.5);
+				camera.lookAt(0, 550, -760);
+
+				giantRightHandGroup.position.lerp(new THREE.Vector3(0, 290, -640), dt * 3);
+				giantRightHandGroup.rotation.x = THREE.MathUtils.lerp(giantRightHandGroup.rotation.x, -1.1, dt * 3);
+			} else if (phaseTimer < 2.9) {
+				// Beat 2: Giant pushes his hand up to his face + Dazzling Glow!
+				camera.position.lerp(new THREE.Vector3(0, 530, -230), dt * 4);
+				camera.lookAt(0, 535, -730);
+
+				giantRightHandGroup.position.lerp(new THREE.Vector3(0, 475, -555), dt * 6);
+				giantRightHandGroup.rotation.x = THREE.MathUtils.lerp(giantRightHandGroup.rotation.x, -1.35, dt * 6);
+
+				handGlowGroup.visible = true;
+				const pulse = 1 + Math.sin(elapsed * 14) * 0.14;
+				handGlowHalo1.scale.set(pulse, pulse, 1);
+				handGlowHalo1.rotation.z += dt * 3.2;
+				handGlowHalo2.scale.set(1.15 / pulse, 1.15 / pulse, 1);
+				handGlowHalo2.rotation.z -= dt * 2.4;
+				handGlowLight.intensity = 2.6 + Math.sin(elapsed * 18) * 0.7;
+
+				if (!cutsceneGlowTriggered) {
+					cutsceneGlowTriggered = true;
+					setPhaseBanner('NAIL TIME ✨', 'Behold the fabulous hand!', false);
+					playSound('glow');
+					spawnParticles(0, 495, -520, 0xfde047, 18, 220);
+					spawnParticles(0, 495, -520, 0xff69b4, 16, 220);
+				}
+			} else if (phaseTimer < 3.55) {
+				// Beat 3: Sweep camera back & raise hand high for the smash
+				handGlowGroup.visible = false;
+				const targetX = Math.sin(camTheta) * Math.cos(camPhi) * camDist;
+				const targetY = Math.sin(camPhi) * camDist;
+				const targetZ = Math.cos(camTheta) * Math.cos(camPhi) * camDist;
+				camera.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), dt * 6);
+				camera.lookAt(0, 60, -40);
+
+				giantRightHandGroup.position.lerp(new THREE.Vector3(0, 650, -210), dt * 8);
+				giantRightHandGroup.rotation.x = THREE.MathUtils.lerp(giantRightHandGroup.rotation.x, 0, dt * 8);
+			} else if (phaseTimer < 4.35) {
+				// Beat 4: SMASH HAND DOWN ONTO STAGE & BREAK BACK WALL!
+				giantRightHandGroup.position.lerp(new THREE.Vector3(0, 0, -105), dt * 22);
+
+				if (!cutsceneSmashed && giantRightHandGroup.position.y < 75) {
+					cutsceneSmashed = true;
+					giantRightHandGroup.position.set(0, 0, -105);
+					screenShake = 36;
+					playSound('crash');
+					launchSalonProps();
+					setPhaseBanner('CRASH!! 💥', 'The hand smashed the back wall!', false);
+				}
+
+				if (screenShake > 0.2) {
+					camera.position.x += (Math.random() - 0.5) * screenShake;
+					camera.position.y += (Math.random() - 0.5) * screenShake;
+					screenShake *= Math.pow(0.04, dt);
+				}
+				camera.lookAt(0, 60, -40);
+			} else {
+				// Beat 5: End Cutscene -> Show Pattern
+				document.getElementById('letterbox-top').classList.remove('active');
+				document.getElementById('letterbox-bottom').classList.remove('active');
+				enterShowPatternPhase();
+			}
+		}
+
+		function updateHandCrash(dt) {
+			phaseTimer += dt;
+			const twoHands = isTwoHandStage();
+			const rightRestX = twoHands ? -175 : 0;
+
+			if (phaseTimer < 0.45) {
+				giantRightHandGroup.position.lerp(new THREE.Vector3(rightRestX, 640, -180), dt * 8);
+				if (twoHands) giantLeftHandGroup.position.lerp(new THREE.Vector3(175, 640, -180), dt * 8);
+			} else if (phaseTimer < 1.2) {
+				giantRightHandGroup.position.lerp(new THREE.Vector3(rightRestX, 0, -105), dt * 20);
+				if (twoHands) giantLeftHandGroup.position.lerp(new THREE.Vector3(175, 0, -105), dt * 20);
+
+				if (!handCrashSmashed && giantRightHandGroup.position.y < 70) {
+					handCrashSmashed = true;
+					giantRightHandGroup.position.set(rightRestX, 0, -105);
+					if (twoHands) giantLeftHandGroup.position.set(175, 0, -105);
+					screenShake = 32;
+					playSound('crash');
+					launchSalonProps();
+				}
+			} else {
+				enterShowPatternPhase();
+			}
+		}
+
+		function updatePlayer(dt, elapsed) {
+			const canMove = (gameState === 'PLAYING' || gameState === 'SHOW_PATTERN');
+
+			if (!player.isHopping && canMove) {
+				let rawX = 0;
+				let rawZ = 0;
+				if (keys.up) rawZ -= 1;
+				if (keys.down) rawZ += 1;
+				if (keys.left) rawX -= 1;
+				if (keys.right) rawX += 1;
+
+				if (rawX !== 0 || rawZ !== 0) {
+					// Camera-relative cardinal tile direction
+					const cosT = Math.cos(camTheta);
+					const sinT = Math.sin(camTheta);
+					const worldDirX = rawX * cosT + rawZ * sinT;
+					const worldDirZ = -rawX * sinT + rawZ * cosT;
+
+					let stepGX = 0;
+					let stepGZ = 0;
+					if (Math.abs(worldDirX) >= Math.abs(worldDirZ)) {
+						stepGX = Math.sign(worldDirX);
+					} else {
+						stepGZ = Math.sign(worldDirZ);
+					}
+
+					const nextGX = Math.max(GRID_MIN, Math.min(GRID_MAX, player.gx + stepGX));
+					const nextGZ = Math.max(GRID_MIN + 1, Math.min(GRID_MAX, player.gz + stepGZ));
+
+					if (nextGX !== player.gx || nextGZ !== player.gz) {
+						player.gx = nextGX;
+						player.gz = nextGZ;
+						player.startX = player.x;
+						player.startZ = player.z;
+						player.targetX = player.gx * TILE_SIZE + TILE_SIZE / 2;
+						player.targetZ = player.gz * TILE_SIZE + TILE_SIZE / 2;
+						player.facing = Math.atan2(player.targetX - player.startX, player.targetZ - player.startZ);
+						player.isHopping = true;
+						player.hopProgress = 0;
+
+						// Snap voxel rollover mesh ahead to target tile
+						rollOverMesh.position.set(player.targetX, 3, player.targetZ);
+
+						// Step the smooth RuPaul runway groove on every tile hop!
+						playRuPaulWalkBeat();
+					}
+				}
+			}
+
+			if (player.isHopping) {
+				player.hopProgress += dt / player.hopDuration;
+				if (player.hopProgress >= 1) {
+					player.hopProgress = 1;
+					player.isHopping = false;
+					player.x = player.targetX;
+					player.z = player.targetZ;
+					player.squash = 0.82; // cute landing squash
+					spawnParticles(player.x, 6, player.z, 0xfbcfe8, 3, 75);
+				} else {
+					const t = player.hopProgress;
+					player.x = THREE.MathUtils.lerp(player.startX, player.targetX, t);
+					player.z = THREE.MathUtils.lerp(player.startZ, player.targetZ, t);
+				}
+
+				const hopY = Math.sin(player.hopProgress * Math.PI) * 30;
+				capybaraGroup.position.set(player.x, hopY, player.z);
+
+				// Pattering legs mid-hop
+				const swing = Math.sin(player.hopProgress * Math.PI * 2) * 0.55;
+				capyLegs.forEach((leg, i) => {
+					leg.rotation.x = i % 2 === 0 ? swing : -swing;
+				});
+			} else {
+				capybaraGroup.position.set(player.x, 0, player.z);
+				capyLegs.forEach(leg => { leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, 0, dt * 14); });
+			}
+
+			// Smooth squash-and-stretch recovery & ear wiggle
+			player.squash = THREE.MathUtils.lerp(player.squash, 1, dt * 14);
+			capyBodyMesh.scale.set(2 - player.squash, player.squash, 2 - player.squash);
+			capybaraGroup.rotation.y = player.facing;
+
+			capyEars.forEach((ear, idx) => {
+				ear.rotation.z = Math.sin(elapsed * 5 + idx * 2) * 0.14;
+			});
+		}
+
+		function updateProximityHighlights(elapsed) {
+			const pulse = 1 + Math.sin(elapsed * 7) * 0.08;
+
+			polishStations.forEach(st => {
+				const d = Math.hypot(player.x - st.x, player.z - st.z);
+				const near = gameState === 'PLAYING' && d < 105;
+				st.ringMesh.scale.set(near ? pulse * 1.18 : 1, near ? pulse * 1.18 : 1, 1);
+				st.ringMat.opacity = near ? 0.9 : 0.35;
+			});
+
+			// Highlight nearest active fingertip clearly so player knows exactly which nail SPACE paints
+			let closestIdx = -1;
+			let closestDist = 92;
+			if (gameState === 'PLAYING') {
+				for (const idx of activeNailIndices) {
+					const ft = fingerTips[idx];
+					const d = Math.hypot(player.x - ft.worldX, player.z - ft.worldZ);
+					if (d < closestDist) {
+						closestDist = d;
+						closestIdx = idx;
+					}
+				}
+			}
+
+			fingerTips.forEach(ft => {
+				// Ease nail pop back down
+				ft.nailMesh.position.y = THREE.MathUtils.lerp(ft.nailMesh.position.y, ft.baseNailY, 0.18);
+
+				if (!ft.ringMesh.visible) return;
+				const isTarget = ft.index === closestIdx;
+				ft.ringMesh.scale.set(isTarget ? pulse * 1.24 : 1, isTarget ? pulse * 1.24 : 1, 1);
+				ft.ringMat.color.setHex(isTarget ? 0xfbbf24 : 0xff5fa2);
+				ft.ringMat.opacity = isTarget ? 0.95 : 0.42;
+			});
+		}
+
+		function updateCamera(dt) {
+			if (gameState === 'CUTSCENE') return;
+
+			const targetX = Math.sin(camTheta) * Math.cos(camPhi) * camDist;
+			const targetY = Math.sin(camPhi) * camDist;
+			const targetZ = Math.cos(camTheta) * Math.cos(camPhi) * camDist;
+
+			camera.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), dt * 6);
+
+			if (screenShake > 0.2) {
+				camera.position.x += (Math.random() - 0.5) * screenShake;
+				camera.position.y += (Math.random() - 0.5) * screenShake;
+				screenShake *= Math.pow(0.04, dt);
+			} else {
+				screenShake = 0;
+			}
+			camera.lookAt(0, 60, -40);
+		}
+
+		function updatePhysicsAndAmbience(dt, elapsed) {
+			// Giant head idle & mood expressions
+			if (giantHeadGroup) {
+				if (giantMood === 'happy') {
+					giantHeadGroup.position.y = 565 + Math.abs(Math.sin(elapsed * 8)) * 22;
+					giantHeadGroup.rotation.z = Math.sin(elapsed * 6) * 0.1;
+					giantHeadGroup.rotation.y = 0;
+				} else if (giantMood === 'angry') {
+					giantHeadGroup.position.y = 565;
+					giantHeadGroup.rotation.y = Math.sin(elapsed * 18) * 0.16;
+					giantHeadGroup.rotation.z = 0;
+				} else {
+					giantHeadGroup.position.y = 565 + Math.sin(elapsed * 1.8) * 7;
+					giantHeadGroup.rotation.y = Math.sin(elapsed * 0.9) * 0.06;
+					giantHeadGroup.rotation.z = 0;
+				}
+			}
+
+			// Swaying Paper Lanterns
+			lanterns.forEach(l => {
+				l.group.rotation.z = Math.sin(elapsed * 1.4 + l.phase) * 0.06;
+			});
+
+			// Drifting Sakura Petals
+			sakuraPetals.forEach(p => {
+				p.mesh.position.y -= p.speedY * dt;
+				p.mesh.position.x += Math.sin(elapsed * 1.5 + p.swayPhase) * 18 * dt;
+				p.mesh.rotation.x += dt * 1.2;
+				p.mesh.rotation.y += dt * 0.9;
+				if (p.mesh.position.y < 5) {
+					p.mesh.position.y = 360 + Math.random() * 60;
+					p.mesh.position.x = (Math.random() - 0.5) * 900;
+					p.mesh.position.z = (Math.random() - 0.5) * 900;
+				}
+			});
+
+			// Flying Salon Props
+			flyingProps.forEach(p => {
+				if (!p.active) return;
+				p.vel.y -= 780 * dt;
+				p.mesh.position.addScaledVector(p.vel, dt);
+				p.mesh.rotation.x += p.rotVel.x * dt;
+				p.mesh.rotation.y += p.rotVel.y * dt;
+				p.mesh.rotation.z += p.rotVel.z * dt;
+				if (p.mesh.position.y < -120) {
+					p.active = false;
+					p.mesh.visible = false;
+				}
+			});
+
+			// Shattered Back Wall Bricks
+			wallBricks.forEach(b => {
+				if (!b.broken) return;
+				b.vel.y -= 820 * dt;
+				b.mesh.position.addScaledVector(b.vel, dt);
+				b.mesh.rotation.x += b.rotVel.x * dt;
+				b.mesh.rotation.y += b.rotVel.y * dt;
+				b.mesh.rotation.z += b.rotVel.z * dt;
+				if (b.mesh.position.y < -120) {
+					b.broken = false;
+					b.mesh.visible = false;
+				}
+			});
+
+			// Burst Particles (with proper material disposal to prevent memory leaks)
+			for (let i = particles.length - 1; i >= 0; i--) {
+				const pt = particles[i];
+				pt.life -= dt;
+				if (pt.life <= 0) {
+					scene.remove(pt.mesh);
+					pt.mat.dispose();
+					particles.splice(i, 1);
+					continue;
+				}
+				pt.vel.y -= 420 * dt;
+				pt.mesh.position.addScaledVector(pt.vel, dt);
+				pt.mesh.rotation.x += dt * 6;
+				pt.mesh.rotation.y += dt * 5;
+				pt.mat.opacity = Math.max(0, pt.life / pt.maxLife);
+			}
+		}
+
+		// =========================================================================
+		// MAIN ANIMATION LOOP
+		// =========================================================================
+
+		function animate() {
+			requestAnimationFrame(animate);
+
+			const dt = Math.min(clock.getDelta(), 0.05);
+			const elapsed = clock.getElapsedTime();
+
+			if (gameState === 'CUTSCENE') {
+				updateCutscene(dt, elapsed);
+			} else if (gameState === 'HAND_CRASH') {
+				updateHandCrash(dt);
+			} else if (gameState === 'SHOW_PATTERN') {
+				phaseTimer += dt;
+				if (phaseTimer >= showPatternDuration) {
+					enterPlayingPhase();
+				}
+			} else if (gameState === 'EVALUATING') {
+				phaseTimer += dt;
+				if (phaseTimer >= 2.3) {
+					if (isBonusRound) {
+						isBonusRound = false;
+						if (standaloneBonus) {
+							triggerGameOver(true);
+						} else {
+							round = 6;
+							updateTopHUD();
+							showToast('STAGE 6: BOTH HANDS UNLOCKED! 🙌');
+							startRoundCrash();
+						}
+					} else if (giantMood === 'happy') {
+						if (round === 5 && !bonusPlayedThisRun) {
+							bonusPlayedThisRun = true;
+							startBonusRound(false);
+						} else {
+							round++;
+							updateTopHUD();
+							startRoundCrash();
+						}
+					} else if (lives <= 0) {
+						triggerGameOver(false);
+					} else {
+						startRoundCrash();
+					}
+				}
+			}
+
+			updatePlayer(dt, elapsed);
+			updateProximityHighlights(elapsed);
+			updateCamera(dt);
+			updatePhysicsAndAmbience(dt, elapsed);
+
+			renderer.render(scene, camera);
+		}
+
+		window.onload = function () {
+			initScene();
+			initEvents();
+			animate();
+		};
+	</script>
+</body>
+</html>

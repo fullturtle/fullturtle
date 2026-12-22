@@ -1,0 +1,2925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mole Tower Dig - English Garden 3D</title>
+
+    <!-- Tailwind CSS for crisp, responsive HUD & modal styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 for 3D WebGL Voxel World -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Tone.js for procedural sound effects & "ああああ - carnation" melody -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <!-- Google Fonts: Fredoka (playful) & Inter (clean UI) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #87ceeb;
+            font-family: 'Inter', sans-serif;
+            touch-action: none;
+        }
+
+        .font-game {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        #canvas-container canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Pulsing red/cyan danger vignette when tunnel floodwater closes in */
+        #danger-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+            box-shadow: inset 0 0 90px 26px rgba(0, 188, 212, 0.72), inset 0 0 40px 10px rgba(239, 68, 68, 0.55);
+        }
+
+        #danger-overlay.flood-danger {
+            opacity: 1;
+            animation: dangerPulse 0.85s infinite alternate ease-in-out;
+        }
+
+        @keyframes dangerPulse {
+            0% { opacity: 0.45; }
+            100% { opacity: 1; }
+        }
+
+        /* Minimalist frosted-glass buttons & pills */
+        .game-btn {
+            background: rgba(255, 255, 255, 0.72);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.55);
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+            color: #1c1917;
+            transition: transform 0.12s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+            cursor: pointer;
+        }
+
+        .game-btn:hover {
+            background: rgba(255, 255, 255, 0.9);
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+        }
+
+        .game-btn:active {
+            transform: scale(0.95);
+        }
+
+        .game-btn-green {
+            background: rgba(22, 163, 74, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            box-shadow: 0 4px 14px rgba(22, 163, 74, 0.28);
+            color: #ffffff;
+        }
+
+        .game-btn-green:hover {
+            background: rgba(21, 128, 61, 0.95);
+        }
+
+        .game-btn-blue {
+            background: rgba(2, 132, 199, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            box-shadow: 0 4px 14px rgba(2, 132, 199, 0.28);
+            color: #ffffff;
+        }
+
+        .game-btn-blue:hover {
+            background: rgba(3, 105, 161, 0.95);
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.68);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.55);
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+        }
+
+        /* Allow typing inside leaderboard name input */
+        input[type="text"] {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Three.js Canvas Mount -->
+    <div id="canvas-container"></div>
+
+    <!-- Flood Danger Vignette -->
+    <div id="danger-overlay"></div>
+
+    <!-- Minimalist Top HUD Header -->
+    <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+
+            <!-- Left: Compact Stats Pill -->
+            <div class="glass-panel rounded-full px-3.5 py-1.5 flex items-center gap-3 text-xs sm:text-sm text-stone-800 pointer-events-auto">
+                <div class="flex items-baseline gap-1">
+                    <span class="text-stone-500 font-medium">Lv</span>
+                    <span id="hud-level" class="font-game font-semibold text-emerald-700 text-sm sm:text-base">1</span>
+                </div>
+                <span class="text-stone-300">·</span>
+                <div class="flex items-baseline gap-1">
+                    <span class="text-stone-500 font-medium">Tier</span>
+                    <span id="hud-height" class="font-game font-semibold text-stone-800 text-sm sm:text-base">1 / 4</span>
+                </div>
+                <span class="text-stone-300">·</span>
+                <div class="flex items-baseline gap-1">
+                    <span id="hud-score" class="font-game font-semibold text-amber-700 text-sm sm:text-base">0</span>
+                    <span class="text-stone-500 text-[11px]">pts</span>
+                </div>
+            </div>
+
+            <!-- Center: Slim Flood Timer Pill -->
+            <div class="glass-panel rounded-full px-3.5 py-1.5 flex items-center gap-2.5 pointer-events-auto min-w-[155px] sm:min-w-[195px]">
+                <span id="flood-icon" class="text-sm sm:text-base leading-none">⏳</span>
+                <div class="flex-1">
+                    <div class="flex items-center justify-between text-[11px] font-semibold text-stone-700 leading-none mb-1">
+                        <span id="flood-label">Flood</span>
+                        <span id="flood-timer" class="tabular-nums">2:00</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-stone-900/10 rounded-full overflow-hidden">
+                        <div id="flood-bar" class="h-full bg-gradient-to-r from-sky-400 to-blue-500 rounded-full transition-all duration-150" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Clean Icon-Only Utility Controls -->
+            <div class="flex items-center gap-1.5 pointer-events-auto">
+                <button id="btn-season" class="game-btn w-9 h-9 rounded-full text-sm flex items-center justify-center" title="Change Season">
+                    <span id="season-icon">🌸</span>
+                </button>
+                <button id="btn-xray" class="game-btn w-9 h-9 rounded-full text-sm flex items-center justify-center" title="Toggle X-Ray View (X)">
+                    <span>👁️</span>
+                </button>
+                <button id="btn-sound" class="game-btn w-9 h-9 rounded-full text-sm flex items-center justify-center" title="Toggle Sound">
+                    <span id="sound-icon">🔊</span>
+                </button>
+                <button id="btn-leaderboard" class="game-btn w-9 h-9 rounded-full text-sm flex items-center justify-center" title="Garden Ledger">
+                    <span>🏆</span>
+                </button>
+            </div>
+
+        </div>
+    </header>
+
+    <!-- Non-intrusive Hint Toast (e.g., when trying to pop up outside the vegetable patch) -->
+    <div id="hint-toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-20 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div class="glass-panel rounded-full px-4 py-1.5 text-xs font-semibold text-stone-800 whitespace-nowrap">
+            🥕 Tunnel under the vegetable patch to pop up
+        </div>
+    </div>
+
+    <!-- Minimalist Bottom Controls Bar -->
+    <footer class="fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none">
+        <div class="max-w-6xl mx-auto flex items-end justify-between gap-2">
+
+            <!-- Left Whisper-Quiet Hint Pill (Desktop) -->
+            <div class="hidden md:flex glass-panel rounded-full px-3.5 py-1.5 text-[11px] font-medium text-stone-600 items-center gap-2 pointer-events-auto">
+                <span><strong class="text-stone-800">Arrows/WASD</strong> Move</span>
+                <span class="text-stone-300">·</span>
+                <span><strong class="text-stone-800">Space</strong> Up</span>
+                <span class="text-stone-300">·</span>
+                <span><strong class="text-stone-800">Q/Shift</strong> Down</span>
+                <span class="text-stone-300">·</span>
+                <span><strong class="text-stone-800">Drag</strong> Orbit</span>
+            </div>
+
+            <!-- Right Sleek Touch & Mouse Gamepad -->
+            <div class="mx-auto md:mx-0 flex items-center gap-2.5 pointer-events-auto">
+                <div class="grid grid-cols-3 gap-1 items-center justify-items-center">
+                    <div></div>
+                    <button id="pad-fwd" class="game-btn w-10 h-10 rounded-full text-xs font-bold flex items-center justify-center" aria-label="Move Forward">▲</button>
+                    <div></div>
+                    <button id="pad-left" class="game-btn w-10 h-10 rounded-full text-xs font-bold flex items-center justify-center" aria-label="Move Left">◀</button>
+                    <button id="pad-back" class="game-btn w-10 h-10 rounded-full text-xs font-bold flex items-center justify-center" aria-label="Move Back">▼</button>
+                    <button id="pad-right" class="game-btn w-10 h-10 rounded-full text-xs font-bold flex items-center justify-center" aria-label="Move Right">▶</button>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                    <button id="pad-up" class="game-btn game-btn-green px-3.5 py-2 rounded-full font-game font-semibold text-xs flex items-center justify-center gap-1" aria-label="Dig Up">
+                        <span>↑</span><span>UP</span>
+                    </button>
+                    <button id="pad-down" class="game-btn px-3.5 py-1.5 rounded-full font-game font-semibold text-xs flex items-center justify-center gap-1" aria-label="Dig Down">
+                        <span>↓</span><span>DN</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </footer>
+
+    <!-- Minimalist Modal Overlay -->
+    <div id="modal-overlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-stone-950/35 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl max-h-[88vh] overflow-y-auto" style="background: rgba(255,255,255,0.86);">
+            <div id="modal-badge" class="text-4xl mb-2">🐹🥕</div>
+            <h1 id="modal-title" class="font-game text-2xl font-bold text-stone-800 mb-1.5">Mole Tower Dig</h1>
+            <p id="modal-desc" class="text-xs sm:text-sm text-stone-600 leading-relaxed mb-4">
+                Dig upward through the 3D English garden dirt cube to harvest the vegetables on top.
+            </p>
+
+            <!-- Dynamic Extra Content (Stats, Score Submit Form, or Leaderboard Table) -->
+            <div id="modal-extra" class="mb-5"></div>
+
+            <!-- Action Buttons -->
+            <div id="modal-actions" class="flex flex-wrap items-center justify-center gap-2">
+                <button id="modal-primary-btn" class="game-btn game-btn-green font-game text-base px-7 py-2.5 rounded-full font-semibold">
+                    Start Digging
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. CONSTANTS & GLOBAL STATE
+        // ==========================================
+        const VOXEL_SIZE = 50;
+        const CELL_EMPTY = 0;
+        const CELL_DIRT = 1;
+        const CELL_BONE = 2;
+
+        const LEADERBOARD_KEY = 'moleTowerEnglishGardenScores_v1';
+        const DEFAULT_SCORES = [
+            { name: 'Barnaby', score: 1850, level: 5 },
+            { name: 'Beatrix', score: 1320, level: 4 },
+            { name: 'Pippin', score: 890, level: 3 },
+            { name: 'Humphrey', score: 540, level: 2 }
+        ];
+
+        // Three.js core objects
+        let camera, scene, renderer;
+        let towerGroup, waterGroup, particleGroup, gardenGroup, environmentGroup, seasonGroup;
+        let groundPlane;
+        let moleGroup, moleBodyGroup, moleHeadlamp, moleVegHat, molePawL, molePawR, moleTail;
+        let sunLight, hemiLight, ambientLight;
+        let cloudMeshes = [];
+        let gardenInsects = [];
+        let swayTrees = [];
+        let swayFlowers = [];
+        let sheepList = [];
+        let pondWaterMesh = null;
+        let windmillBlades = null;
+        let goalBeacon = null;
+        let goalVegCluster = null;
+
+        // Seasonal system state & dynamic materials
+        const SEASONS = [
+            {
+                id: 'spring', name: 'Spring', icon: '🌸',
+                sky: 0x6ec3f4, fog: 0x9ad7f8, fogDensity: 0.000085,
+                sunColor: 0xfff8e1, sunIntensity: 1.25, hemiSky: 0xdff5ff, hemiGround: 0x558b2f,
+                lawnTint: 0xffffff, grassTint: 0xffffff,
+                oakColors: [0x2e7d32, 0x388e3c, 0x4caf50], cypressColor: 0x1b5e20,
+                hedgeColor: 0x2e6f34, hedgeLightColor: 0x43a047,
+                hillColors: [0x4c9a3d, 0x5ca847, 0x3f8736, 0x67b350],
+                particleColors: [0xffb7c5, 0xffd1dc, 0xfff0f5], particleCount: 95, particleSpeedY: 22
+            },
+            {
+                id: 'summer', name: 'Summer', icon: '☀️',
+                sky: 0x38a3f1, fog: 0x7ec8fa, fogDensity: 0.00007,
+                sunColor: 0xfff3c4, sunIntensity: 1.4, hemiSky: 0xcbeeff, hemiGround: 0x3e7a28,
+                lawnTint: 0xe6ffd6, grassTint: 0xecffe0,
+                oakColors: [0x1f6b24, 0x2b8230, 0x38983d], cypressColor: 0x144d19,
+                hedgeColor: 0x235c28, hedgeLightColor: 0x2f7a35,
+                hillColors: [0x3d8c31, 0x4c9c3c, 0x337a29, 0x59aa45],
+                particleColors: [0xfff59d, 0xffe082, 0xffffff], particleCount: 70, particleSpeedY: 8
+            },
+            {
+                id: 'autumn', name: 'Autumn', icon: '🍂',
+                sky: 0xe8a87c, fog: 0xf0c29e, fogDensity: 0.000105,
+                sunColor: 0xffd29d, sunIntensity: 1.2, hemiSky: 0xffe8d6, hemiGround: 0x8d5524,
+                lawnTint: 0xd9c27e, grassTint: 0xd8b86a,
+                oakColors: [0xd95d24, 0xe88b1e, 0xb83b1d], cypressColor: 0x6b5b2a,
+                hedgeColor: 0x6d6127, hedgeLightColor: 0x99792a,
+                hillColors: [0x9e7b38, 0xb38a40, 0x87672f, 0xc29848],
+                particleColors: [0xe65100, 0xf57c00, 0xffb300, 0xc62828], particleCount: 110, particleSpeedY: 32
+            },
+            {
+                id: 'winter', name: 'Winter', icon: '❄️',
+                sky: 0xb8d4e8, fog: 0xd5e6f2, fogDensity: 0.000125,
+                sunColor: 0xe8f4ff, sunIntensity: 1.05, hemiSky: 0xeef7ff, hemiGround: 0x9cb3c2,
+                lawnTint: 0xeef6fc, grassTint: 0xf4f9ff,
+                oakColors: [0xcfe3f0, 0xdbeaf5, 0x9bb5a8], cypressColor: 0x5c7c73,
+                hedgeColor: 0x7c9a92, hedgeLightColor: 0xb8d1cc,
+                hillColors: [0xdceaf2, 0xe8f2f7, 0xc9dce8, 0xf2f8fc],
+                particleColors: [0xffffff, 0xe0f2fe, 0xf0f9ff], particleCount: 140, particleSpeedY: 42
+            }
+        ];
+        let currentSeasonIndex = 0;
+        let seasonalParticles = [];
+        let seasonalMaterials = {
+            lawn: null,
+            oak: [],
+            cypress: null,
+            hedge: null,
+            hedgeLight: null,
+            hills: []
+        };
+
+        // Shared procedural geometries & materials
+        let cubeGeo;
+        let dirtMaterials = [];
+        let dirtGhostMaterials = [];
+        let grassTopMaterial;
+        let boneMaterial;
+        let boneDirtMaterial;
+        let boneDirtGhostMaterial;
+        let waterCellBodyGeo, waterCellSurfGeo, waterCellBodyMat, waterCellSurfMat;
+
+        // Reusable vectors to avoid per-frame allocations
+        const tmpCamToMole = new THREE.Vector3();
+        const tmpCamToBlock = new THREE.Vector3();
+
+        // Game state
+        let gameState = 'menu'; // 'menu', 'playing', 'won', 'lost'
+        let level = 1;
+        let score = 0;
+        let gridWidth = 3;
+        let gridDepth = 3;
+        let gridHeight = 4;
+        let grid = [];        // 3D array [y][z][x] of cell types
+        let voxelMeshes = []; // 3D array [y][z][x] of Three.js meshes
+        let xrayMode = false;
+        let scoreSavedThisRun = false;
+        let lastModalConfig = null;
+        let isViewingLeaderboard = false;
+
+        // Mole 3D grid & smooth world position
+        let moleGridX = 1;
+        let moleGridY = 0;
+        let moleGridZ = 1;
+        let startGridX = 1;
+        let startGridZ = 1;
+        let goalGridX = 1;
+        let goalGridZ = 1;
+        let moleTargetPos = new THREE.Vector3();
+        let moleTargetRotY = 0;
+        let moleBobTime = 0;
+        let moleDigAnim = 0;
+        let moleSquash = 0;
+        let moveCooldown = 0;
+        let hintToastTimeout = null;
+
+        // End-of-round pop-up celebration animation state
+        let celebrateTimer = 0;
+        const CELEBRATE_DURATION = 2.5;
+        let celebrateStartY = 0;
+        let celebrateEndY = 0;
+
+        // Chasing tunnel flood water state
+        let floodDelay = 120;      // 2 minutes (120 seconds) before water enters the burrow
+        let floodTimer = 0;        // Elapsed seconds since level started
+        let waterWorldY = -15;     // Highest flooded water Y (for HUD & score bonus)
+        let floodFillRate = 1.15;  // Tunnel cells filled per second
+        let isFlooding = false;
+        let cellWater = [];        // 3D array [y][z][x] of fill level (0..1)
+        let waterCellMeshes = [];  // 3D array [y][z][x] of water voxel visual entries
+
+        // Particle system
+        let particles = [];
+
+        // Camera orbit state (mouse drag + smooth follow)
+        let camTheta = 0.62;      // Angled 3/4 view to showcase the 3D cube
+        let camPhi = 1.12;        // Vertical polar angle (radians)
+        let camDistance = 740;    // Zoom distance
+        let camTarget = new THREE.Vector3(0, 120, 0);
+        let isDragging = false;
+        let prevMouse = { x: 0, y: 0 };
+
+        // Touch swipe state
+        let touchStart = { x: 0, y: 0, time: 0 };
+
+        // Sound system (Tone.js)
+        let soundEnabled = true;
+        let audioInitialized = false;
+        let digSynth, boneSynth, winSynth, waterSynth, doomsdaySynth;
+        let songNoteIndex = 0;
+        let lastDigAudioTime = 0;
+
+        /**
+         * Lush Rhodes & bass chord sequence transcribed from "Doomsday" by MF Doom
+         * (B minor / 2 sharps, Bm7 <-> F#m7 groove). Each mole movement advances the song!
+         */
+        const DOOMSDAY_SEQUENCE = [
+            // Pickup bar (2/4): Bm7 anticipation hits
+            ['B2', 'D3', 'F#3', 'A3', 'D4'],
+            ['B2', 'D3', 'F#3', 'A3'],
+            ['B2', 'D3', 'F#3', 'A3', 'D4'],
+            // Main Loop Bar 2: Bm7 (high D5) -> syncopated F#m7 (C#5 -> B4)
+            ['B2', 'D3', 'F#3', 'A3', 'D5'],
+            ['F#2', 'A2', 'C#3', 'E3', 'C#5'],
+            ['F#2', 'A2', 'C#3', 'E3', 'B4'],
+            // Main Loop Bar 3: F#m7 hold + electric bass turnaround (F# -> G# -> A)
+            ['F#2', 'A2', 'C#3', 'E3', 'B4'],
+            ['G#2', 'E3', 'A3'],
+            ['A2', 'F#3', 'B3'],
+            // Main Loop Bar 4: Bm7 (melody A4) -> bass walk -> syncopated F#m7
+            ['B2', 'D3', 'F#3', 'A3', 'A4'],
+            ['D3', 'F#3', 'A3', 'B4'],
+            ['E3', 'B3', 'A4'],
+            ['F#2', 'A2', 'C#3', 'E3', 'A4'],
+            // Main Loop Bar 5: F#m7 resolve -> pickup back to Bm7
+            ['F#2', 'A2', 'C#3', 'E3', 'F#4'],
+            ['A2', 'C#3', 'E3', 'A4'],
+            // Lush Chorus Pad Section (Bars 14-20): Bm7 <-> F#m7 with descending top line
+            ['B2', 'D3', 'F#3', 'A3', 'D5'],
+            ['F#2', 'A2', 'C#3', 'E3', 'C#5'],
+            ['B2', 'D3', 'F#3', 'A3', 'B4'],
+            ['F#2', 'A2', 'C#3', 'E3', 'A4'],
+            ['B2', 'D3', 'F#3', 'A3', 'D5'],
+            ['F#2', 'A2', 'C#3', 'E3', 'C#5'],
+            ['B2', 'D3', 'F#3', 'A3', 'B4']
+        ];
+
+        // Timing & screen shake
+        let lastTime = 0;
+        let screenShake = 0;
+
+        // ==========================================
+        // 2. SOUND EFFECTS (TONE.JS)
+        // ==========================================
+        function initAudio() {
+            if (audioInitialized || typeof Tone === 'undefined') return;
+            try {
+                Tone.start();
+                // Warm electric-piano style PolySynth for "Doomsday" (MF Doom) movement groove
+                doomsdaySynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.015, decay: 0.45, sustain: 0.28, release: 0.65 }
+                }).toDestination();
+                doomsdaySynth.volume.value = -6;
+
+                // Subtle soft dirt crunch layered under digging
+                digSynth = new Tone.NoiseSynth({
+                    noise: { type: 'brown' },
+                    envelope: { attack: 0.005, decay: 0.06, sustain: 0 }
+                }).toDestination();
+                digSynth.volume.value = -19;
+
+                // Bone clatter / lose sound
+                boneSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'sawtooth' },
+                    envelope: { attack: 0.01, decay: 0.25, sustain: 0.05, release: 0.2 }
+                }).toDestination();
+                boneSynth.volume.value = -12;
+
+                // Garden harvest victory fanfare
+                winSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.02, decay: 0.2, sustain: 0.1, release: 0.3 }
+                }).toDestination();
+                winSynth.volume.value = -10;
+
+                // Water warning bloop
+                waterSynth = new Tone.Synth({
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.01, decay: 0.15, sustain: 0, release: 0.1 }
+                }).toDestination();
+                waterSynth.volume.value = -16;
+
+                audioInitialized = true;
+            } catch (e) {
+                console.warn('Audio init skipped:', e);
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled || !audioInitialized) return;
+            try {
+                if (Tone.context && Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                const now = Tone.now();
+                if (type === 'dig' || type === 'step') {
+                    const notes = DOOMSDAY_SEQUENCE[songNoteIndex % DOOMSDAY_SEQUENCE.length];
+                    doomsdaySynth.triggerAttackRelease(notes, '4n', now);
+                    songNoteIndex++;
+                    if (type === 'dig') {
+                        const safeDigTime = Math.max(now, lastDigAudioTime + 0.04);
+                        lastDigAudioTime = safeDigTime;
+                        digSynth.triggerAttackRelease('32n', safeDigTime);
+                    }
+                } else if (type === 'bone') {
+                    boneSynth.triggerAttackRelease(['C3', 'Eb3', 'F#3'], '8n', now);
+                    boneSynth.triggerAttackRelease(['A2', 'C3'], '4n', now + 0.16);
+                } else if (type === 'flood_lose') {
+                    waterSynth.triggerAttackRelease('E4', '8n', now);
+                    waterSynth.triggerAttackRelease('C4', '8n', now + 0.14);
+                    waterSynth.triggerAttackRelease('G3', '4n', now + 0.28);
+                } else if (type === 'flood_start') {
+                    waterSynth.triggerAttackRelease('C5', '16n', now);
+                    waterSynth.triggerAttackRelease('G4', '16n', now + 0.12);
+                } else if (type === 'win') {
+                    winSynth.triggerAttackRelease(['C4', 'E4', 'G4'], '8n', now);
+                    winSynth.triggerAttackRelease(['E4', 'G4', 'B4'], '8n', now + 0.14);
+                    winSynth.triggerAttackRelease(['C5', 'E5', 'G5'], '4n', now + 0.28);
+                }
+            } catch (e) {
+                // Ignore Web Audio scheduling edge cases
+            }
+        }
+
+        // ==========================================
+        // 3. LEADERBOARD (LOCAL STORAGE)
+        // ==========================================
+        function escapeHTML(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function getLeaderboard() {
+            try {
+                const raw = localStorage.getItem(LEADERBOARD_KEY);
+                if (!raw) {
+                    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(DEFAULT_SCORES));
+                    return DEFAULT_SCORES.slice();
+                }
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) return parsed;
+            } catch (e) {
+                console.warn('Leaderboard read fallback:', e);
+            }
+            return DEFAULT_SCORES.slice();
+        }
+
+        function saveScoreToLeaderboard(playerName, playerScore, playerLevel) {
+            const cleanName = (playerName || 'Garden Mole').trim().slice(0, 18) || 'Garden Mole';
+            const list = getLeaderboard();
+            list.push({ name: cleanName, score: playerScore, level: playerLevel });
+            list.sort((a, b) => b.score - a.score || b.level - a.level);
+            const trimmed = list.slice(0, 8);
+            try {
+                localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(trimmed));
+            } catch (e) {
+                console.warn('Leaderboard write skipped:', e);
+            }
+            return trimmed;
+        }
+
+        function buildLeaderboardHTML(highlightName = null, highlightScore = null) {
+            const list = getLeaderboard();
+            if (list.length === 0) {
+                return '<div class="text-sm text-stone-500 py-3">No records in the Garden Ledger yet!</div>';
+            }
+            const medals = ['🥇', '🥈', '🥉'];
+            const rows = list.map((entry, idx) => {
+                const isHighlight = highlightName !== null && entry.name === highlightName && entry.score === highlightScore;
+                const rowClass = isHighlight
+                    ? 'bg-emerald-100/90 border-emerald-400 font-bold'
+                    : 'bg-white/70 border-amber-900/10';
+                return `
+                    <div class="flex items-center justify-between px-3 py-1.5 rounded-xl border ${rowClass} text-xs sm:text-sm">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-6 text-center font-bold">${medals[idx] || (idx + 1) + '.'}</span>
+                            <span class="truncate text-stone-800">${escapeHTML(entry.name)}</span>
+                        </div>
+                        <div class="flex items-center gap-3 shrink-0">
+                            <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">Lv.${entry.level}</span>
+                            <span class="font-game font-bold text-amber-900 w-14 text-right">${entry.score}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <div class="text-left">
+                    <div class="text-xs font-bold uppercase tracking-wider text-amber-800 mb-1.5 text-center">🏆 English Garden Ledger</div>
+                    <div class="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-1">${rows}</div>
+                </div>
+            `;
+        }
+
+        // ==========================================
+        // 4. PROCEDURAL TEXTURES & MATERIALS
+        // ==========================================
+        function createVoxelTexture(baseHex, borderHex, speckleHex) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = baseHex;
+            ctx.fillRect(0, 0, 128, 128);
+
+            // Subtle soft depth gradient across each voxel face
+            const grad = ctx.createLinearGradient(0, 0, 128, 128);
+            grad.addColorStop(0, 'rgba(255,255,255,0.09)');
+            grad.addColorStop(1, 'rgba(0,0,0,0.14)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 128, 128);
+
+            // Organic soil pebbles & fine speckles
+            ctx.fillStyle = speckleHex;
+            for (let i = 0; i < 65; i++) {
+                const sx = Math.floor(Math.random() * 112) + 8;
+                const sy = Math.floor(Math.random() * 112) + 8;
+                const sw = 3 + Math.floor(Math.random() * 7);
+                const sh = 3 + Math.floor(Math.random() * 6);
+                ctx.fillRect(sx, sy, sw, sh);
+            }
+
+            // Tiny root fibers / mineral flecks for organic richness
+            ctx.fillStyle = 'rgba(255, 240, 220, 0.14)';
+            for (let i = 0; i < 16; i++) {
+                const rx = Math.floor(Math.random() * 108) + 10;
+                const ry = Math.floor(Math.random() * 108) + 10;
+                ctx.fillRect(rx, ry, 2 + Math.floor(Math.random() * 8), 2);
+            }
+
+            // Soft beveled border highlight & shadow
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(4, 4, 120, 120);
+
+            ctx.strokeStyle = borderHex;
+            ctx.lineWidth = 5;
+            ctx.strokeRect(2.5, 2.5, 123, 123);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        function createStripedLawnTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            // Classic manicured English garden mowed lawn stripes with subtle grass grain
+            const stripes = 8;
+            const stripeW = 256 / stripes;
+            for (let i = 0; i < stripes; i++) {
+                ctx.fillStyle = i % 2 === 0 ? '#5fa343' : '#6db34e';
+                ctx.fillRect(i * stripeW, 0, stripeW, 256);
+            }
+            for (let g = 0; g < 600; g++) {
+                ctx.fillStyle = g % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(20,55,15,0.06)';
+                ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 4);
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(10, 10);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        function initMaterials() {
+            cubeGeo = new THREE.BoxGeometry(VOXEL_SIZE, VOXEL_SIZE, VOXEL_SIZE);
+
+            // Layered rich English garden soil tones (PBR Standard Materials for crisp shadow shading)
+            const soilPalette = [
+                { base: '#7c4d2b', border: '#5c371d', speckle: '#693f22' },
+                { base: '#8d5934', border: '#6b4123', speckle: '#7a4b29' },
+                { base: '#6e4324', border: '#4f2f18', speckle: '#5c361c' },
+                { base: '#96633c', border: '#754a29', speckle: '#805230' }
+            ];
+
+            dirtMaterials = soilPalette.map(p => new THREE.MeshStandardMaterial({
+                map: createVoxelTexture(p.base, p.border, p.speckle),
+                roughness: 0.92,
+                metalness: 0.02
+            }));
+
+            // Very clear translucent cutaway ghost materials so deep interior blocks are easy to see
+            dirtGhostMaterials = soilPalette.map(p => new THREE.MeshLambertMaterial({
+                map: createVoxelTexture(p.base, p.border, p.speckle),
+                transparent: true,
+                opacity: 0.1,
+                depthWrite: false
+            }));
+
+            // Bone hazard soil block (subtle stony tint + ivory bones poking out)
+            const boneTex = createVoxelTexture('#7b5842', '#4a3224', '#d6cfc2');
+            boneDirtMaterial = new THREE.MeshStandardMaterial({ map: boneTex, roughness: 0.88, metalness: 0.04 });
+            boneDirtGhostMaterial = new THREE.MeshLambertMaterial({
+                map: boneTex,
+                transparent: true,
+                opacity: 0.24,
+                depthWrite: false
+            });
+
+            // Lush grass top cap
+            grassTopMaterial = new THREE.MeshStandardMaterial({
+                map: createVoxelTexture('#4caf50', '#2e7d32', '#66bb6a'),
+                roughness: 0.88,
+                metalness: 0.02
+            });
+
+            // Ivory dinosaur bone material
+            boneMaterial = new THREE.MeshStandardMaterial({
+                color: 0xf7f2e3,
+                emissive: 0x2b2216,
+                roughness: 0.55,
+                metalness: 0.05
+            });
+
+            // Shared geometries & materials for tunnel-chasing floodwater voxels
+            waterCellBodyGeo = new THREE.BoxGeometry(VOXEL_SIZE - 4, 1, VOXEL_SIZE - 4);
+            waterCellSurfGeo = new THREE.BoxGeometry(VOXEL_SIZE - 2, 4, VOXEL_SIZE - 2);
+            waterCellBodyMat = new THREE.MeshPhongMaterial({
+                color: 0x00bcd4,
+                emissive: 0x00566b,
+                transparent: true,
+                opacity: 0.68,
+                shininess: 100,
+                depthWrite: false
+            });
+            waterCellSurfMat = new THREE.MeshBasicMaterial({
+                color: 0xb2ebf2,
+                transparent: true,
+                opacity: 0.88,
+                depthWrite: false
+            });
+        }
+
+        // ==========================================
+        // 5. THREE.JS SCENE & ENGLISH GARDEN WORLD
+        // ==========================================
+        function initThree() {
+            const container = document.getElementById('canvas-container');
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 15000);
+
+            scene = new THREE.Scene();
+            // Expansive English spring sky blue with soft distant countryside haze
+            scene.background = new THREE.Color(0x6ec3f4);
+            scene.fog = new THREE.FogExp2(0x9ad7f8, 0.000085);
+
+            // Warm English spring sunlight + sky hemisphere light + crisp soft shadows
+            hemiLight = new THREE.HemisphereLight(0xdff5ff, 0x558b2f, 0.72);
+            scene.add(hemiLight);
+
+            ambientLight = new THREE.AmbientLight(0xfff8e7, 0.28);
+            scene.add(ambientLight);
+
+            sunLight = new THREE.DirectionalLight(0xfff8e1, 1.25);
+            sunLight.position.set(580, 980, 520);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 150;
+            sunLight.shadow.camera.far = 3200;
+            const d = 1250;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            sunLight.shadow.bias = -0.00045;
+            scene.add(sunLight);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.04;
+            container.appendChild(renderer.domElement);
+
+            initMaterials();
+
+            // Scene hierarchy groups
+            environmentGroup = new THREE.Group();
+            towerGroup = new THREE.Group();
+            gardenGroup = new THREE.Group();
+            waterGroup = new THREE.Group();
+            particleGroup = new THREE.Group();
+            seasonGroup = new THREE.Group();
+            scene.add(environmentGroup, towerGroup, gardenGroup, waterGroup, particleGroup, seasonGroup);
+
+            buildEnglishGardenEnvironment();
+            buildMole();
+            applySeason(0);
+        }
+
+        /**
+         * Enables shadow casting/receiving recursively across a 3D group.
+         */
+        function enableShadows(obj, cast = true, receive = true) {
+            obj.traverse(child => {
+                if (child.isMesh) {
+                    child.castShadow = cast;
+                    child.receiveShadow = receive;
+                }
+            });
+        }
+
+        /**
+         * Builds the expansive English Garden & Countryside background: striped lawn,
+         * rolling hills, distant ridges, oak & cypress trees, stone windmill, koi pond,
+         * white gazebo, Cotswold cottage, Victorian greenhouse, rose arches,
+         * wildflowers, drifting clouds, and flying bees & butterflies.
+         */
+        function buildEnglishGardenEnvironment() {
+            // 1. Manicured Striped English Lawn (expansive estate grounds)
+            const lawnGeo = new THREE.PlaneGeometry(11000, 11000);
+            lawnGeo.rotateX(-Math.PI / 2);
+            const lawnMat = new THREE.MeshStandardMaterial({
+                map: createStripedLawnTexture(),
+                roughness: 0.95,
+                metalness: 0.0
+            });
+            lawnMat.map.repeat.set(22, 22);
+            seasonalMaterials.lawn = lawnMat;
+            groundPlane = new THREE.Mesh(lawnGeo, lawnMat);
+            groundPlane.position.y = -1;
+            groundPlane.receiveShadow = true;
+            environmentGroup.add(groundPlane);
+
+            const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbcb8ad, roughness: 0.9 });
+            const darkStoneMat = new THREE.MeshStandardMaterial({ color: 0x8f8a7e, roughness: 0.92 });
+            const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x2e6f34, roughness: 0.88 });
+            const hedgeLightMat = new THREE.MeshStandardMaterial({ color: 0x3d8b40, roughness: 0.85 });
+            const whiteWoodMat = new THREE.MeshStandardMaterial({ color: 0xf9fafb, roughness: 0.65 });
+            seasonalMaterials.hedge = hedgeMat;
+            seasonalMaterials.hedgeLight = hedgeLightMat;
+
+            // 2. Cobblestone Cross Pathways
+            const pathNS = new THREE.Mesh(new THREE.BoxGeometry(76, 3, 2200), stoneMat);
+            pathNS.position.set(0, 0.5, 0);
+            pathNS.receiveShadow = true;
+            const pathEW = new THREE.Mesh(new THREE.BoxGeometry(2200, 3, 76), stoneMat);
+            pathEW.position.set(0, 0.5, 0);
+            pathEW.receiveShadow = true;
+            environmentGroup.add(pathNS, pathEW);
+
+            // 3. Perimeter Stone Walls & Clipped Boxwood Hedges
+            const gardenSpan = 1050;
+            const hedgeSegments = [
+                { x: -550, z: -gardenSpan, w: 950, d: 64 },
+                { x: 550, z: -gardenSpan, w: 950, d: 64 },
+                { x: -550, z: gardenSpan, w: 950, d: 64 },
+                { x: 550, z: gardenSpan, w: 950, d: 64 },
+                { x: -gardenSpan, z: -550, w: 64, d: 950 },
+                { x: -gardenSpan, z: 550, w: 64, d: 950 },
+                { x: gardenSpan, z: -550, w: 64, d: 950 },
+                { x: gardenSpan, z: 550, w: 64, d: 950 }
+            ];
+            hedgeSegments.forEach(seg => {
+                const wall = new THREE.Mesh(new THREE.BoxGeometry(seg.w, 28, seg.d + 10), darkStoneMat);
+                wall.position.set(seg.x, 14, seg.z);
+                wall.castShadow = true;
+                wall.receiveShadow = true;
+                const hedge = new THREE.Mesh(new THREE.BoxGeometry(seg.w - 8, 72, seg.d - 6), hedgeMat);
+                hedge.position.set(seg.x, 62, seg.z);
+                hedge.castShadow = true;
+                hedge.receiveShadow = true;
+                environmentGroup.add(wall, hedge);
+            });
+
+            // 4. Sculpted Corner Topiaries
+            const topiaryCoords = [
+                [-820, -820], [820, -820], [-820, 820], [820, 820],
+                [-460, -460], [460, -460], [-460, 460], [460, 460]
+            ];
+            topiaryCoords.forEach(([tx, tz]) => {
+                const pot = new THREE.Mesh(new THREE.CylinderGeometry(24, 18, 30, 10), new THREE.MeshStandardMaterial({ color: 0xb85d3b, roughness: 0.8 }));
+                pot.position.set(tx, 15, tz);
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(6, 7, 45, 8), new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.9 }));
+                trunk.position.set(tx, 50, tz);
+                const orb1 = new THREE.Mesh(new THREE.DodecahedronGeometry(34, 1), hedgeLightMat);
+                orb1.position.set(tx, 86, tz);
+                const orb2 = new THREE.Mesh(new THREE.DodecahedronGeometry(22, 1), hedgeMat);
+                orb2.position.set(tx, 130, tz);
+                [pot, trunk, orb1, orb2].forEach(m => { m.castShadow = true; m.receiveShadow = true; });
+                environmentGroup.add(pot, trunk, orb1, orb2);
+            });
+
+            // 5. Rose-Covered White Trellis Archways
+            const roseMat = new THREE.MeshLambertMaterial({ color: 0xe11d48 });
+            const archPositions = [
+                { x: 0, z: -860, rotY: 0 },
+                { x: 0, z: 860, rotY: 0 },
+                { x: -860, z: 0, rotY: Math.PI / 2 },
+                { x: 860, z: 0, rotY: Math.PI / 2 }
+            ];
+            archPositions.forEach(ap => {
+                const arch = new THREE.Group();
+                const leftPost = new THREE.Mesh(new THREE.BoxGeometry(14, 150, 14), whiteWoodMat);
+                leftPost.position.set(-58, 75, 0);
+                const rightPost = new THREE.Mesh(new THREE.BoxGeometry(14, 150, 14), whiteWoodMat);
+                rightPost.position.set(58, 75, 0);
+                const topBeam = new THREE.Mesh(new THREE.BoxGeometry(144, 16, 22), whiteWoodMat);
+                topBeam.position.set(0, 152, 0);
+                arch.add(leftPost, rightPost, topBeam);
+
+                for (let r = 0; r < 9; r++) {
+                    const rose = new THREE.Mesh(new THREE.SphereGeometry(7, 6, 6), roseMat);
+                    rose.position.set(-55 + r * 14, 156 + (r % 2) * 8, (r % 2 === 0 ? 10 : -10));
+                    arch.add(rose);
+                }
+                arch.position.set(ap.x, 0, ap.z);
+                arch.rotation.y = ap.rotY;
+                enableShadows(arch, true, true);
+                environmentGroup.add(arch);
+            });
+
+            // 6. Charming Cotswold Stone Cottage (Back-Left)
+            const cottage = new THREE.Group();
+            const cottageBody = new THREE.Mesh(
+                new THREE.BoxGeometry(280, 170, 210),
+                new THREE.MeshLambertMaterial({ color: 0xe8d7b5 })
+            );
+            cottageBody.position.y = 85;
+            const cottageRoof = new THREE.Mesh(
+                new THREE.ConeGeometry(225, 115, 4),
+                new THREE.MeshLambertMaterial({ color: 0x7c3f2c })
+            );
+            cottageRoof.position.y = 225;
+            cottageRoof.rotation.y = Math.PI / 4;
+            const chimney = new THREE.Mesh(new THREE.BoxGeometry(34, 90, 34), darkStoneMat);
+            chimney.position.set(70, 240, -25);
+            const door = new THREE.Mesh(new THREE.BoxGeometry(44, 80, 10), new THREE.MeshLambertMaterial({ color: 0x166534 }));
+            door.position.set(0, 40, 106);
+            const winMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+            const winL = new THREE.Mesh(new THREE.BoxGeometry(42, 42, 10), winMat);
+            winL.position.set(-75, 95, 106);
+            const winR = new THREE.Mesh(new THREE.BoxGeometry(42, 42, 10), winMat);
+            winR.position.set(75, 95, 106);
+            cottage.add(cottageBody, cottageRoof, chimney, door, winL, winR);
+            cottage.position.set(-780, 0, -720);
+            cottage.rotation.y = 0.45;
+            enableShadows(cottage, true, true);
+            environmentGroup.add(cottage);
+
+            // 7. Victorian Glass Greenhouse (Back-Right)
+            const greenhouse = new THREE.Group();
+            const glassMat = new THREE.MeshPhongMaterial({
+                color: 0xd8f3ff,
+                transparent: true,
+                opacity: 0.55,
+                shininess: 120
+            });
+            const ghBase = new THREE.Mesh(new THREE.BoxGeometry(230, 36, 160), stoneMat);
+            ghBase.position.y = 18;
+            const ghWalls = new THREE.Mesh(new THREE.BoxGeometry(220, 110, 150), glassMat);
+            ghWalls.position.y = 90;
+            const ghRoof = new THREE.Mesh(new THREE.CylinderGeometry(0, 145, 72, 4), glassMat);
+            ghRoof.position.y = 180;
+            ghRoof.rotation.y = Math.PI / 4;
+            const ghFrame = new THREE.Mesh(new THREE.BoxGeometry(226, 6, 156), whiteWoodMat);
+            ghFrame.position.y = 146;
+            greenhouse.add(ghBase, ghWalls, ghRoof, ghFrame);
+            greenhouse.position.set(760, 0, -680);
+            greenhouse.rotation.y = -0.35;
+            enableShadows(greenhouse, true, true);
+            environmentGroup.add(greenhouse);
+
+            // 8. White English Garden Bench & Stone Birdbath
+            const bench = new THREE.Group();
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(105, 10, 36), whiteWoodMat);
+            seat.position.y = 26;
+            const back = new THREE.Mesh(new THREE.BoxGeometry(105, 34, 8), whiteWoodMat);
+            back.position.set(0, 46, -15);
+            const legL = new THREE.Mesh(new THREE.BoxGeometry(10, 26, 32), whiteWoodMat);
+            legL.position.set(-44, 13, 0);
+            const legR = new THREE.Mesh(new THREE.BoxGeometry(10, 26, 32), whiteWoodMat);
+            legR.position.set(44, 13, 0);
+            bench.add(seat, back, legL, legR);
+            bench.position.set(-510, 0, 490);
+            bench.rotation.y = 0.7;
+            enableShadows(bench, true, true);
+            environmentGroup.add(bench);
+
+            const bathPed = new THREE.Mesh(new THREE.CylinderGeometry(12, 22, 60, 10), stoneMat);
+            bathPed.position.set(500, 30, 520);
+            bathPed.castShadow = true;
+            bathPed.receiveShadow = true;
+            const bathBowl = new THREE.Mesh(new THREE.CylinderGeometry(38, 18, 14, 12), stoneMat);
+            bathBowl.position.set(500, 64, 520);
+            bathBowl.castShadow = true;
+            bathBowl.receiveShadow = true;
+            const bathWater = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 4, 12), new THREE.MeshStandardMaterial({ color: 0x4dd0e1, roughness: 0.15, metalness: 0.1 }));
+            bathWater.position.set(500, 70, 520);
+            environmentGroup.add(bathPed, bathBowl, bathWater);
+
+            // 8b. Warm English Spring Sun high in the sky
+            const sunGroup = new THREE.Group();
+            const sunCore = new THREE.Mesh(
+                new THREE.SphereGeometry(140, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0xfff7b2, fog: false })
+            );
+            const sunHalo = new THREE.Mesh(
+                new THREE.SphereGeometry(195, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.25, fog: false })
+            );
+            sunGroup.add(sunCore, sunHalo);
+            sunGroup.position.set(2200, 1450, -2600);
+            environmentGroup.add(sunGroup);
+
+            // 8c. Rolling English Countryside Hills & Distant Horizon Ridges
+            const hillColors = [0x4c9a3d, 0x5ca847, 0x3f8736, 0x67b350];
+            const hillMats = hillColors.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }));
+            seasonalMaterials.hills = hillMats;
+            const hillSpecs = [
+                { x: -2100, z: -2200, rx: 1100, ry: 340, rz: 900, m: 0 },
+                { x: 0, z: -2700, rx: 1400, ry: 420, rz: 950, m: 1 },
+                { x: 2200, z: -2100, rx: 1150, ry: 360, rz: 920, m: 2 },
+                { x: 2800, z: -200, rx: 1050, ry: 310, rz: 1300, m: 3 },
+                { x: 2300, z: 2100, rx: 1200, ry: 370, rz: 1000, m: 0 },
+                { x: -100, z: 2850, rx: 1450, ry: 390, rz: 950, m: 1 },
+                { x: -2300, z: 2050, rx: 1150, ry: 350, rz: 1050, m: 2 },
+                { x: -2850, z: 100, rx: 1050, ry: 320, rz: 1350, m: 3 }
+            ];
+            const hillSphereGeo = new THREE.SphereGeometry(1, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+            hillSpecs.forEach(h => {
+                const hill = new THREE.Mesh(hillSphereGeo, hillMats[h.m]);
+                hill.scale.set(h.rx, h.ry, h.rz);
+                hill.position.set(h.x, -12, h.z);
+                hill.receiveShadow = true;
+                environmentGroup.add(hill);
+            });
+
+            // Distant hazy blue-green countryside hills on the far horizon
+            const farHillMat = new THREE.MeshLambertMaterial({ color: 0x5d9c8e });
+            for (let fh = 0; fh < 10; fh++) {
+                const ang = (fh / 10) * Math.PI * 2 + 0.25;
+                const dist = 4200 + (fh % 2) * 550;
+                const ridge = new THREE.Mesh(hillSphereGeo, farHillMat);
+                ridge.scale.set(1600 + (fh % 3) * 350, 520 + (fh % 3) * 140, 1100);
+                ridge.position.set(Math.cos(ang) * dist, -20, Math.sin(ang) * dist);
+                ridge.rotation.y = -ang;
+                environmentGroup.add(ridge);
+            }
+
+            // 8d. Lush English Oak & Cypress Trees across the estate & outer hills (with gentle wind sway!)
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.92 });
+            const oakMats = [
+                new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.86 }),
+                new THREE.MeshStandardMaterial({ color: 0x388e3c, roughness: 0.86 }),
+                new THREE.MeshStandardMaterial({ color: 0x4caf50, roughness: 0.86 })
+            ];
+            const cypressMat = new THREE.MeshStandardMaterial({ color: 0x1b5e20, roughness: 0.88 });
+            seasonalMaterials.oak = oakMats;
+            seasonalMaterials.cypress = cypressMat;
+
+            const treeCoords = [
+                [-1280, -980, 1.3, 'oak'], [-1420, -240, 1.15, 'oak'], [-1240, 620, 1.25, 'oak'],
+                [-950, 1280, 1.2, 'oak'], [320, 1340, 1.35, 'oak'], [1180, 1180, 1.25, 'oak'],
+                [1380, 320, 1.15, 'oak'], [1280, -480, 1.3, 'oak'], [1040, -1240, 1.2, 'oak'],
+                [-340, -1320, 1.3, 'oak'], [-1650, -1450, 1.5, 'oak'], [1650, -1420, 1.45, 'oak'],
+                [1720, 1380, 1.5, 'oak'], [-1680, 1420, 1.4, 'oak'],
+                [-620, -980, 1.0, 'cypress'], [620, -980, 1.05, 'cypress'],
+                [-980, -420, 0.95, 'cypress'], [980, 420, 1.0, 'cypress'],
+                [-560, 980, 1.05, 'cypress'], [560, 980, 0.95, 'cypress']
+            ];
+            treeCoords.forEach(([tx, tz, sc, type], idx) => {
+                const tree = new THREE.Group();
+                if (type === 'oak') {
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(16 * sc, 24 * sc, 110 * sc, 8), trunkMat);
+                    trunk.position.y = 55 * sc;
+                    tree.add(trunk);
+                    const mat = oakMats[idx % oakMats.length];
+                    const canopy1 = new THREE.Mesh(new THREE.DodecahedronGeometry(76 * sc, 1), mat);
+                    canopy1.position.set(0, 135 * sc, 0);
+                    const canopy2 = new THREE.Mesh(new THREE.DodecahedronGeometry(56 * sc, 1), mat);
+                    canopy2.position.set(42 * sc, 118 * sc, 20 * sc);
+                    const canopy3 = new THREE.Mesh(new THREE.DodecahedronGeometry(52 * sc, 1), mat);
+                    canopy3.position.set(-38 * sc, 122 * sc, -22 * sc);
+                    tree.add(canopy1, canopy2, canopy3);
+                } else {
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(8 * sc, 12 * sc, 55 * sc, 7), trunkMat);
+                    trunk.position.y = 27 * sc;
+                    const spire = new THREE.Mesh(new THREE.ConeGeometry(34 * sc, 175 * sc, 9), cypressMat);
+                    spire.position.y = 122 * sc;
+                    tree.add(trunk, spire);
+                }
+                tree.position.set(tx, 0, tz);
+                tree.userData = { swayPhase: idx * 0.7, swayAmp: 0.018 + (idx % 3) * 0.006 };
+                enableShadows(tree, true, true);
+                swayTrees.push(tree);
+                environmentGroup.add(tree);
+            });
+
+            // 8e. White English Garden Gazebo (Front-Left Estate)
+            const gazebo = new THREE.Group();
+            const gazeboBase = new THREE.Mesh(new THREE.CylinderGeometry(108, 116, 18, 8), stoneMat);
+            gazeboBase.position.y = 9;
+            gazebo.add(gazeboBase);
+            for (let p = 0; p < 8; p++) {
+                const ang = (p / 8) * Math.PI * 2;
+                const pillar = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 118, 8), whiteWoodMat);
+                pillar.position.set(Math.cos(ang) * 92, 74, Math.sin(ang) * 92);
+                gazebo.add(pillar);
+            }
+            const gazeboRoof = new THREE.Mesh(
+                new THREE.ConeGeometry(122, 66, 8),
+                new THREE.MeshStandardMaterial({ color: 0x3b6e5c, roughness: 0.7 })
+            );
+            gazeboRoof.position.y = 164;
+            const gazeboFinial = new THREE.Mesh(new THREE.SphereGeometry(9, 8, 8), whiteWoodMat);
+            gazeboFinial.position.y = 200;
+            gazebo.add(gazeboRoof, gazeboFinial);
+            gazebo.position.set(-720, 0, 740);
+            enableShadows(gazebo, true, true);
+            environmentGroup.add(gazebo);
+
+            // 8f. Sparkling Koi Pond with Lily Pads & Wooden Footbridge (Front-Right Estate)
+            const pondGroup = new THREE.Group();
+            const pondRim = new THREE.Mesh(new THREE.CylinderGeometry(168, 178, 10, 22), stoneMat);
+            pondRim.position.y = 3;
+            pondRim.scale.set(1.25, 1, 0.88);
+            pondWaterMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(156, 156, 6, 22),
+                new THREE.MeshStandardMaterial({ color: 0x26c6da, roughness: 0.14, metalness: 0.15 })
+            );
+            pondWaterMesh.position.y = 5;
+            pondWaterMesh.scale.set(1.22, 1, 0.85);
+            pondGroup.add(pondRim, pondWaterMesh);
+
+            const lilyMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.8 });
+            const lotusMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.6 });
+            for (let lp = 0; lp < 7; lp++) {
+                const lx = -90 + lp * 32 + Math.sin(lp * 2.1) * 28;
+                const lz = Math.cos(lp * 1.7) * 72;
+                const pad = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 2, 12), lilyMat);
+                pad.position.set(lx, 9, lz);
+                pondGroup.add(pad);
+                if (lp % 2 === 0) {
+                    const lotus = new THREE.Mesh(new THREE.DodecahedronGeometry(6, 0), lotusMat);
+                    lotus.position.set(lx, 13, lz);
+                    pondGroup.add(lotus);
+                }
+            }
+            const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.85 });
+            const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(72, 8, 220), bridgeMat);
+            bridgeDeck.position.set(20, 24, 0);
+            const railL = new THREE.Mesh(new THREE.BoxGeometry(6, 26, 220), bridgeMat);
+            railL.position.set(-14, 38, 0);
+            const railR = new THREE.Mesh(new THREE.BoxGeometry(6, 26, 220), bridgeMat);
+            railR.position.set(54, 38, 0);
+            pondGroup.add(bridgeDeck, railL, railR);
+            pondGroup.position.set(740, 0, 720);
+            pondGroup.rotation.y = -0.35;
+            enableShadows(pondGroup, true, true);
+            environmentGroup.add(pondGroup);
+
+            // 8g. Countryside Stone Windmill with Turning Sails (Far Back-Right Hill)
+            const windmill = new THREE.Group();
+            const wmTower = new THREE.Mesh(
+                new THREE.CylinderGeometry(44, 68, 260, 12),
+                new THREE.MeshStandardMaterial({ color: 0xe7dcc6, roughness: 0.9 })
+            );
+            wmTower.position.y = 130;
+            const wmCap = new THREE.Mesh(
+                new THREE.ConeGeometry(54, 64, 12),
+                new THREE.MeshStandardMaterial({ color: 0x6d3b2b, roughness: 0.85 })
+            );
+            wmCap.position.y = 290;
+            windmillBlades = new THREE.Group();
+            windmillBlades.position.set(0, 230, 52);
+            const sailFrameMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.85 });
+            const sailClothMat = new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.8 });
+            for (let b = 0; b < 4; b++) {
+                const arm = new THREE.Group();
+                arm.rotation.z = (b * Math.PI) / 2;
+                const spar = new THREE.Mesh(new THREE.BoxGeometry(8, 155, 6), sailFrameMat);
+                spar.position.y = 78;
+                const cloth = new THREE.Mesh(new THREE.BoxGeometry(34, 118, 2), sailClothMat);
+                cloth.position.set(18, 88, -2);
+                arm.add(spar, cloth);
+                windmillBlades.add(arm);
+            }
+            const wmHub = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 16, 10), sailFrameMat);
+            wmHub.rotation.x = Math.PI / 2;
+            windmillBlades.add(wmHub);
+            windmill.add(wmTower, wmCap, windmillBlades);
+            windmill.position.set(1480, 0, -1480);
+            windmill.rotation.y = -0.7;
+            enableShadows(windmill, true, true);
+            environmentGroup.add(windmill);
+
+            // 8h. Grazing Countryside Sheep on the outer meadow
+            const woolMat = new THREE.MeshStandardMaterial({ color: 0xfafaf9, roughness: 0.95 });
+            const sheepFaceMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.85 });
+            const sheepPositions = [
+                [-1220, -560, 0.6], [-1310, -470, 2.1], [-1160, -420, -0.8],
+                [1240, 140, 1.4], [1340, 220, -1.2]
+            ];
+            sheepPositions.forEach(([sx, sz, rot], idx) => {
+                const sheep = new THREE.Group();
+                const body = new THREE.Mesh(new THREE.DodecahedronGeometry(18, 1), woolMat);
+                body.scale.set(1.25, 0.95, 0.95);
+                body.position.y = 20;
+                const head = new THREE.Mesh(new THREE.SphereGeometry(8.5, 8, 8), sheepFaceMat);
+                head.position.set(20, 22, 0);
+                sheep.add(body, head);
+                [[-8, -7], [-8, 7], [8, -7], [8, 7]].forEach(([lx, lz]) => {
+                    const leg = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 14, 6), sheepFaceMat);
+                    leg.position.set(lx, 7, lz);
+                    sheep.add(leg);
+                });
+                sheep.position.set(sx, 0, sz);
+                sheep.rotation.y = rot;
+                sheep.userData = { head, phase: idx * 1.4 };
+                enableShadows(sheep, true, true);
+                sheepList.push(sheep);
+                environmentGroup.add(sheep);
+            });
+
+            // 9. Abundant Wildflowers & Blooming Bushes across the English Garden
+            const flowerColors = [0xf43f5e, 0xfbbf24, 0xa855f7, 0x38bdf8, 0xfb7185, 0xffffff, 0xf97316];
+            const flowerMats = flowerColors.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
+            const stemMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.85 });
+            const bushGeo = new THREE.DodecahedronGeometry(20, 1);
+            const petalGeo = new THREE.DodecahedronGeometry(5.5, 0);
+            const stemGeo = new THREE.CylinderGeometry(1.4, 1.8, 14, 5);
+
+            for (let f = 0; f < 170; f++) {
+                const angle = Math.random() * Math.PI * 2;
+                const radius = 300 + Math.random() * 680;
+                const fx = Math.cos(angle) * radius;
+                const fz = Math.sin(angle) * radius;
+
+                // Keep cobblestone pathways clear
+                if (Math.abs(fx) < 62 || Math.abs(fz) < 62) continue;
+
+                const flower = new THREE.Group();
+                const stem = new THREE.Mesh(stemGeo, stemMat);
+                stem.position.y = 7;
+                const blossom = new THREE.Mesh(petalGeo, flowerMats[f % flowerMats.length]);
+                blossom.position.y = 15;
+                flower.add(stem, blossom);
+                flower.position.set(fx, 0, fz);
+                flower.userData = { phase: f * 0.43 };
+                swayFlowers.push(flower);
+                environmentGroup.add(flower);
+
+                if (f % 7 === 0 && Math.abs(fx + 18) > 65 && Math.abs(fz + 14) > 65) {
+                    const bush = new THREE.Mesh(bushGeo, hedgeLightMat);
+                    bush.position.set(fx + 18, 14, fz + 14);
+                    bush.scale.set(1.1, 0.78, 1.1);
+                    bush.castShadow = true;
+                    bush.receiveShadow = true;
+                    environmentGroup.add(bush);
+                }
+            }
+
+            // 10. Layered, Fluffy 3D Spring Clouds across the Sky
+            const cloudMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                roughness: 0.95,
+                metalness: 0.0
+            });
+            for (let c = 0; c < 28; c++) {
+                const cloud = new THREE.Group();
+                const puffCount = 4 + (c % 3);
+                for (let p = 0; p < puffCount; p++) {
+                    const rad = 48 + Math.random() * 44;
+                    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 1), cloudMat);
+                    puff.position.set((p - puffCount / 2) * 52, (Math.random() - 0.3) * 24, (Math.random() - 0.5) * 38);
+                    puff.scale.set(1.25, 0.72, 0.95);
+                    cloud.add(puff);
+                }
+                const distRing = 650 + Math.random() * 1900;
+                const ang = (c / 28) * Math.PI * 2 + Math.random() * 0.25;
+                cloud.position.set(
+                    Math.cos(ang) * distRing,
+                    540 + Math.random() * 480,
+                    Math.sin(ang) * distRing
+                );
+                cloud.userData = { speed: 12 + Math.random() * 18 };
+                cloudMeshes.push(cloud);
+                environmentGroup.add(cloud);
+            }
+
+            // 11. Animated Garden Bees & Butterflies
+            buildGardenInsects();
+        }
+
+        function buildGardenInsects() {
+            const beeBodyMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
+            const beeStripeMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.6 });
+            const beeWingMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+            const butterflyColors = [0xf43f5e, 0x38bdf8, 0xfbbf24, 0xc084fc, 0xfb923c];
+
+            for (let i = 0; i < 20; i++) {
+                const isButterfly = i % 2 === 0;
+                const insect = new THREE.Group();
+                const lPivot = new THREE.Group();
+                const rPivot = new THREE.Group();
+
+                if (isButterfly) {
+                    const wingMat = new THREE.MeshStandardMaterial({
+                        color: butterflyColors[i % butterflyColors.length],
+                        roughness: 0.45,
+                        side: THREE.DoubleSide
+                    });
+                    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 10, 6), beeStripeMat);
+                    body.rotation.x = Math.PI / 2;
+                    insect.add(body);
+
+                    const wingGeo = new THREE.CircleGeometry(7.5, 6);
+                    const lw = new THREE.Mesh(wingGeo, wingMat);
+                    lw.rotation.x = Math.PI / 2;
+                    lw.position.set(-6.5, 0, 0);
+                    lPivot.add(lw);
+
+                    const rw = new THREE.Mesh(wingGeo, wingMat);
+                    rw.rotation.x = Math.PI / 2;
+                    rw.position.set(6.5, 0, 0);
+                    rPivot.add(rw);
+                } else {
+                    const body = new THREE.Mesh(new THREE.SphereGeometry(3.8, 8, 8), beeBodyMat);
+                    body.scale.set(0.9, 0.9, 1.35);
+                    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 2.4, 8), beeStripeMat);
+                    stripe.rotation.x = Math.PI / 2;
+                    insect.add(body, stripe);
+
+                    const wingGeo = new THREE.PlaneGeometry(6.5, 4);
+                    const lw = new THREE.Mesh(wingGeo, beeWingMat);
+                    lw.rotation.x = Math.PI / 2;
+                    lw.position.set(-3.5, 0, 0);
+                    lPivot.position.set(-1.5, 2.8, 0);
+                    lPivot.add(lw);
+
+                    const rw = new THREE.Mesh(wingGeo, beeWingMat);
+                    rw.rotation.x = Math.PI / 2;
+                    rw.position.set(3.5, 0, 0);
+                    rPivot.position.set(1.5, 2.8, 0);
+                    rPivot.add(rw);
+                }
+
+                insect.add(lPivot, rPivot);
+
+                const centerAngle = (i / 20) * Math.PI * 2;
+                const centerDist = 260 + Math.random() * 440;
+                const centerX = Math.cos(centerAngle) * centerDist;
+                const centerZ = Math.sin(centerAngle) * centerDist;
+                const orbitRadius = 55 + Math.random() * 95;
+                const startAngle = Math.random() * Math.PI * 2;
+                const baseY = 55 + Math.random() * 160;
+
+                insect.position.set(
+                    centerX + Math.cos(startAngle) * orbitRadius,
+                    baseY,
+                    centerZ + Math.sin(startAngle * (isButterfly ? 1.5 : 1.0)) * orbitRadius * 0.82
+                );
+
+                insect.userData = {
+                    isButterfly,
+                    centerX,
+                    centerZ,
+                    orbitRadius,
+                    angle: startAngle,
+                    speed: (isButterfly ? 0.55 : 1.05) + Math.random() * 0.45,
+                    baseY,
+                    bobSpeed: 2.2 + Math.random() * 2.0,
+                    bobAmp: 12 + Math.random() * 14,
+                    phase: Math.random() * Math.PI * 2,
+                    leftWing: lPivot,
+                    rightWing: rPivot
+                };
+
+                gardenInsects.push(insect);
+                environmentGroup.add(insect);
+            }
+        }
+
+        // ==========================================
+        // 6. CHUNKY 3D MOLE CHARACTER
+        // ==========================================
+        function buildMole() {
+            moleGroup = new THREE.Group();
+            moleBodyGroup = new THREE.Group();
+            moleGroup.add(moleBodyGroup);
+
+            const furMat = new THREE.MeshStandardMaterial({ color: 0x4b3832, roughness: 0.88 });
+            const bellyMat = new THREE.MeshStandardMaterial({ color: 0x7c6157, roughness: 0.9 });
+            const snoutMat = new THREE.MeshStandardMaterial({ color: 0xf4a9a8, roughness: 0.6 });
+            const cheekMat = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.7 });
+            const pawMat = new THREE.MeshStandardMaterial({ color: 0xe8b4a8, roughness: 0.65 });
+            const clawMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.4 });
+            const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.12, metalness: 0.25 });
+            const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const hatMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.1 });
+
+            // Roly-poly chunky body + pudgy belly
+            const torso = new THREE.Mesh(new THREE.SphereGeometry(18.5, 16, 14), furMat);
+            torso.scale.set(1.18, 0.98, 1.12);
+            torso.position.y = 0;
+
+            const belly = new THREE.Mesh(new THREE.SphereGeometry(14.5, 14, 12), bellyMat);
+            belly.scale.set(1.06, 0.95, 0.78);
+            belly.position.set(0, -2, 10.5);
+
+            // Plump snout & star-nose tip
+            const snout = new THREE.Mesh(new THREE.SphereGeometry(7.2, 12, 10), snoutMat);
+            snout.scale.set(1.1, 0.85, 1.25);
+            snout.position.set(0, 1.5, 19.5);
+
+            const noseTip = new THREE.Mesh(new THREE.SphereGeometry(3.2, 10, 10), new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.4 }));
+            noseTip.position.set(0, 2.2, 26.5);
+
+            // Chubby rosy cheeks
+            const cheekL = new THREE.Mesh(new THREE.SphereGeometry(4.6, 10, 10), cheekMat);
+            cheekL.scale.set(1.1, 0.75, 0.6);
+            cheekL.position.set(-10.5, 0.5, 16.2);
+            const cheekR = cheekL.clone();
+            cheekR.position.x = 10.5;
+
+            // Glossy expressive eyes with white specular highlights
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(2.8, 10, 10), eyeMat);
+            eyeL.position.set(-6.8, 7.2, 16.8);
+            const shineL = new THREE.Mesh(new THREE.SphereGeometry(0.95, 6, 6), shineMat);
+            shineL.position.set(-6.0, 8.2, 19.2);
+
+            const eyeR = eyeL.clone();
+            eyeR.position.x = 6.8;
+            const shineR = shineL.clone();
+            shineR.position.x = 7.6;
+
+            // Cute rounded ears
+            const earL = new THREE.Mesh(new THREE.SphereGeometry(4.2, 10, 8), furMat);
+            earL.scale.set(0.6, 1.0, 0.8);
+            earL.position.set(-16.5, 10.5, 2);
+            const earR = earL.clone();
+            earR.position.x = 16.5;
+
+            // Oversized animated digging paws with ivory claws
+            const makePaw = (side) => {
+                const pivot = new THREE.Group();
+                pivot.position.set(side * 16.5, -3.5, 9.5);
+                const palm = new THREE.Mesh(new THREE.SphereGeometry(6.5, 10, 8), pawMat);
+                palm.scale.set(1.15, 0.68, 1.25);
+                palm.position.set(side * 2, 0, 3);
+                pivot.add(palm);
+                for (let c = -1; c <= 1; c++) {
+                    const claw = new THREE.Mesh(new THREE.ConeGeometry(1.5, 6.2, 6), clawMat);
+                    claw.rotation.x = Math.PI / 2;
+                    claw.position.set(side * 2 + c * 3.1, -0.5, 10.5);
+                    pivot.add(claw);
+                }
+                return pivot;
+            };
+            molePawL = makePaw(-1);
+            molePawR = makePaw(1);
+
+            // Stubby feet & wiggling tail
+            const footL = new THREE.Mesh(new THREE.SphereGeometry(5.5, 8, 8), pawMat);
+            footL.scale.set(1.1, 0.55, 1.35);
+            footL.position.set(-9.5, -15.5, 4);
+            const footR = footL.clone();
+            footR.position.x = 9.5;
+
+            moleTail = new THREE.Group();
+            moleTail.position.set(0, -8, -19.5);
+            const tailNub = new THREE.Mesh(new THREE.ConeGeometry(3.4, 9.5, 8), snoutMat);
+            tailNub.rotation.x = -Math.PI / 2.2;
+            tailNub.position.z = -3.5;
+            moleTail.add(tailNub);
+
+            // Rimmed yellow miner's hard hat + glowing headlamp
+            const helmet = new THREE.Mesh(new THREE.SphereGeometry(13.8, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hatMat);
+            helmet.position.set(0, 10.5, 1);
+            const brim = new THREE.Mesh(new THREE.CylinderGeometry(15.2, 16.2, 2.2, 16), hatMat);
+            brim.position.set(0, 12.2, 2.2);
+            const lampHousing = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.2, 4.5, 10), new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.4 }));
+            lampHousing.rotation.x = Math.PI / 2;
+            lampHousing.position.set(0, 16.5, 13.5);
+            const lampLens = new THREE.Mesh(new THREE.CircleGeometry(3.2, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+            lampLens.position.set(0, 16.5, 15.9);
+
+            moleBodyGroup.add(
+                torso, belly, snout, noseTip, cheekL, cheekR,
+                eyeL, shineL, eyeR, shineR, earL, earR,
+                molePawL, molePawR, footL, footR, moleTail,
+                helmet, brim, lampHousing, lampLens
+            );
+
+            // Warm headlamp light illuminating deep interior tunnels
+            moleHeadlamp = new THREE.PointLight(0xfff4b8, 2.2, 280, 1.5);
+            moleHeadlamp.position.set(0, 16, 22);
+            moleBodyGroup.add(moleHeadlamp);
+
+            // Victory Vegetable Hat (hidden until popping up through the patch!)
+            moleVegHat = createVegetableCluster(0.78);
+            moleVegHat.position.set(0, 22, 0);
+            moleVegHat.visible = false;
+            moleBodyGroup.add(moleVegHat);
+
+            enableShadows(moleGroup, true, true);
+            scene.add(moleGroup);
+        }
+
+        // ==========================================
+        // 7. SEASONAL EFFECTS SYSTEM
+        // ==========================================
+        function applySeason(index) {
+            currentSeasonIndex = ((index % SEASONS.length) + SEASONS.length) % SEASONS.length;
+            const s = SEASONS[currentSeasonIndex];
+
+            const iconEl = document.getElementById('season-icon');
+            if (iconEl) iconEl.textContent = s.icon;
+
+            if (scene) {
+                scene.background.setHex(s.sky);
+                scene.fog = new THREE.FogExp2(s.fog, s.fogDensity);
+            }
+            if (sunLight) {
+                sunLight.color.setHex(s.sunColor);
+                sunLight.intensity = s.sunIntensity;
+            }
+            if (hemiLight) {
+                hemiLight.color.setHex(s.hemiSky);
+                hemiLight.groundColor.setHex(s.hemiGround);
+            }
+            if (seasonalMaterials.lawn) seasonalMaterials.lawn.color.setHex(s.lawnTint);
+            if (grassTopMaterial) grassTopMaterial.color.setHex(s.grassTint);
+            if (seasonalMaterials.cypress) seasonalMaterials.cypress.color.setHex(s.cypressColor);
+            if (seasonalMaterials.hedge) seasonalMaterials.hedge.color.setHex(s.hedgeColor);
+            if (seasonalMaterials.hedgeLight) seasonalMaterials.hedgeLight.color.setHex(s.hedgeLightColor);
+            seasonalMaterials.oak.forEach((m, i) => m.color.setHex(s.oakColors[i % s.oakColors.length]));
+            seasonalMaterials.hills.forEach((m, i) => m.color.setHex(s.hillColors[i % s.hillColors.length]));
+
+            rebuildSeasonalParticles(s);
+        }
+
+        function rebuildSeasonalParticles(season) {
+            clearGroup(seasonGroup);
+            seasonalParticles = [];
+
+            const isSnow = season.id === 'winter';
+            const isFirefly = season.id === 'summer';
+            const geo = isSnow
+                ? new THREE.SphereGeometry(2.6, 6, 6)
+                : isFirefly
+                    ? new THREE.SphereGeometry(2.2, 6, 6)
+                    : new THREE.PlaneGeometry(7.5, 5);
+
+            const mats = season.particleColors.map(c => new THREE.MeshBasicMaterial({
+                color: c,
+                transparent: true,
+                opacity: isFirefly ? 0.85 : 0.9,
+                side: THREE.DoubleSide
+            }));
+
+            for (let i = 0; i < season.particleCount; i++) {
+                const mesh = new THREE.Mesh(geo, mats[i % mats.length]);
+                mesh.position.set(
+                    (Math.random() - 0.5) * 1800,
+                    30 + Math.random() * 720,
+                    (Math.random() - 0.5) * 1800
+                );
+                mesh.userData = {
+                    fallSpeed: season.particleSpeedY * (0.7 + Math.random() * 0.6),
+                    driftX: (Math.random() - 0.5) * 28,
+                    driftZ: (Math.random() - 0.5) * 28,
+                    phase: Math.random() * Math.PI * 2,
+                    spinSpeed: (Math.random() - 0.5) * 3.5,
+                    isFirefly
+                };
+                seasonGroup.add(mesh);
+                seasonalParticles.push(mesh);
+            }
+        }
+
+        function updateSeasonalParticles(dt, now) {
+            for (let i = 0; i < seasonalParticles.length; i++) {
+                const p = seasonalParticles[i];
+                const u = p.userData;
+                if (u.isFirefly) {
+                    p.position.y += Math.sin(now * 0.002 + u.phase) * 14 * dt;
+                    p.position.x += Math.cos(now * 0.0012 + u.phase) * 18 * dt;
+                    p.position.z += Math.sin(now * 0.0014 + u.phase) * 18 * dt;
+                } else {
+                    p.position.y -= u.fallSpeed * dt;
+                    p.position.x += (u.driftX + Math.sin(now * 0.0015 + u.phase) * 18) * dt;
+                    p.position.z += (u.driftZ + Math.cos(now * 0.0012 + u.phase) * 14) * dt;
+                    p.rotation.x += u.spinSpeed * dt;
+                    p.rotation.y += u.spinSpeed * 0.8 * dt;
+
+                    if (p.position.y < 6) {
+                        p.position.y = 650 + Math.random() * 140;
+                        p.position.x = (Math.random() - 0.5) * 1800;
+                        p.position.z = (Math.random() - 0.5) * 1800;
+                    }
+                }
+            }
+        }
+
+        // ==========================================
+        // 8. LEVEL GENERATION, GARDEN & BONES
+        // ==========================================
+        function clearGroup(group) {
+            while (group.children.length > 0) {
+                group.remove(group.children[0]);
+            }
+        }
+
+        function gridToWorld(gx, gy, gz) {
+            const x = (gx - (gridWidth - 1) / 2) * VOXEL_SIZE;
+            const y = gy * VOXEL_SIZE + VOXEL_SIZE / 2;
+            const z = (gz - (gridDepth - 1) / 2) * VOXEL_SIZE;
+            return new THREE.Vector3(x, y, z);
+        }
+
+        function createBoneCluster(seed) {
+            const group = new THREE.Group();
+            const type = seed % 3;
+
+            if (type === 0) {
+                // Protruding dinosaur femur
+                const shaft = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 60, 8), boneMaterial);
+                shaft.rotation.z = Math.PI / 2.6;
+                shaft.rotation.y = (seed % 4) * 0.8;
+                const knob1 = new THREE.Mesh(new THREE.SphereGeometry(7.2, 8, 8), boneMaterial);
+                knob1.position.set(22, 16, 0);
+                const knob2 = new THREE.Mesh(new THREE.SphereGeometry(7.2, 8, 8), boneMaterial);
+                knob2.position.set(-22, -16, 0);
+                group.add(shaft, knob1, knob2);
+            } else if (type === 1) {
+                // Curved dinosaur ribs poking out of the block
+                for (let r = -1; r <= 1; r++) {
+                    const rib = new THREE.Mesh(new THREE.TorusGeometry(23, 3.6, 6, 12, Math.PI * 0.72), boneMaterial);
+                    rib.position.set(0, r * 11, 0);
+                    rib.rotation.x = Math.PI / 2;
+                    rib.rotation.z = (seed % 4) * (Math.PI / 2);
+                    group.add(rib);
+                }
+            } else {
+                // Mini fossilized T-Rex skull sticking out of a face
+                const skull = new THREE.Mesh(new THREE.BoxGeometry(22, 16, 26), boneMaterial);
+                skull.position.set(0, 3, 18);
+                const jaw = new THREE.Mesh(new THREE.BoxGeometry(18, 7, 22), boneMaterial);
+                jaw.position.set(0, -7, 17);
+                const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2c1d11 });
+                const socketL = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), eyeMat);
+                socketL.position.set(-9, 6, 24);
+                const socketR = socketL.clone();
+                socketR.position.x = 9;
+                group.add(skull, jaw, socketL, socketR);
+                group.rotation.y = (seed % 4) * (Math.PI / 2);
+            }
+            return group;
+        }
+
+        function createVegetableCluster(scale = 1) {
+            const cluster = new THREE.Group();
+
+            // Plump orange pumpkin
+            const pumpkin = new THREE.Mesh(
+                new THREE.DodecahedronGeometry(11 * scale, 1),
+                new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.65 })
+            );
+            pumpkin.scale.set(1.15, 0.82, 1.15);
+            pumpkin.position.set(-8 * scale, 8 * scale, 6 * scale);
+            const pStem = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.4 * scale, 2.2 * scale, 6 * scale, 6),
+                new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.9 })
+            );
+            pStem.position.set(-8 * scale, 16 * scale, 6 * scale);
+
+            // Crisp green cabbage
+            const cabbage = new THREE.Mesh(
+                new THREE.DodecahedronGeometry(9.5 * scale, 1),
+                new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.75 })
+            );
+            cabbage.position.set(10 * scale, 8 * scale, 5 * scale);
+
+            // Carrot peeking out with leafy green top
+            const carrot = new THREE.Mesh(
+                new THREE.ConeGeometry(4.5 * scale, 16 * scale, 8),
+                new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.6 })
+            );
+            carrot.rotation.x = Math.PI;
+            carrot.rotation.z = 0.25;
+            carrot.position.set(2 * scale, 10 * scale, -9 * scale);
+            const cLeaves = new THREE.Mesh(
+                new THREE.ConeGeometry(6 * scale, 10 * scale, 6),
+                new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.8 })
+            );
+            cLeaves.position.set(4 * scale, 20 * scale, -9 * scale);
+
+            // Red cherry tomatoes
+            const tomMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 });
+            const tom1 = new THREE.Mesh(new THREE.SphereGeometry(4.5 * scale, 8, 8), tomMat);
+            tom1.position.set(-10 * scale, 6 * scale, -8 * scale);
+            const tom2 = new THREE.Mesh(new THREE.SphereGeometry(3.8 * scale, 8, 8), tomMat);
+            tom2.position.set(-3 * scale, 5.5 * scale, -12 * scale);
+
+            cluster.add(pumpkin, pStem, cabbage, carrot, cLeaves, tom1, tom2);
+            return cluster;
+        }
+
+        function buildGarden() {
+            clearGroup(gardenGroup);
+            const topY = gridHeight * VOXEL_SIZE;
+
+            // Lush grass top cap tiles
+            const capGeo = new THREE.BoxGeometry(VOXEL_SIZE, 12, VOXEL_SIZE);
+            for (let z = 0; z < gridDepth; z++) {
+                for (let x = 0; x < gridWidth; x++) {
+                    const pos = gridToWorld(x, gridHeight - 1, z);
+                    const cap = new THREE.Mesh(capGeo, grassTopMaterial);
+                    cap.position.set(pos.x, topY + 6, pos.z);
+                    cap.receiveShadow = true;
+                    cap.castShadow = true;
+                    gardenGroup.add(cap);
+                }
+            }
+
+            // White picket fence around the top perimeter
+            const fenceMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
+            const halfW = (gridWidth * VOXEL_SIZE) / 2;
+            const halfD = (gridDepth * VOXEL_SIZE) / 2;
+            const postGeo = new THREE.BoxGeometry(5, 22, 5);
+            const railGeoX = new THREE.BoxGeometry(gridWidth * VOXEL_SIZE, 4, 3);
+            const railGeoZ = new THREE.BoxGeometry(3, 4, gridDepth * VOXEL_SIZE);
+
+            [-halfD + 3, halfD - 3].forEach(fz => {
+                const rail = new THREE.Mesh(railGeoX, fenceMat);
+                rail.position.set(0, topY + 24, fz);
+                gardenGroup.add(rail);
+                for (let px = -halfW + 8; px <= halfW - 8; px += 22) {
+                    const post = new THREE.Mesh(postGeo, fenceMat);
+                    post.position.set(px, topY + 21, fz);
+                    gardenGroup.add(post);
+                }
+            });
+            [-halfW + 3, halfW - 3].forEach(fx => {
+                const rail = new THREE.Mesh(railGeoZ, fenceMat);
+                rail.position.set(fx, topY + 24, 0);
+                gardenGroup.add(rail);
+                for (let pz = -halfD + 8; pz <= halfD - 8; pz += 22) {
+                    const post = new THREE.Mesh(postGeo, fenceMat);
+                    post.position.set(fx, topY + 21, pz);
+                    gardenGroup.add(post);
+                }
+            });
+
+            // Specific raised timber vegetable patch at (goalGridX, goalGridZ)
+            const goalPos = gridToWorld(goalGridX, gridHeight - 1, goalGridZ);
+            const timberMat = new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.85 });
+            const soilBedMat = new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.95 });
+
+            const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(VOXEL_SIZE - 4, 10, VOXEL_SIZE - 4), timberMat);
+            bedFrame.position.set(goalPos.x, topY + 15, goalPos.z);
+            const bedSoil = new THREE.Mesh(new THREE.BoxGeometry(VOXEL_SIZE - 10, 11, VOXEL_SIZE - 10), soilBedMat);
+            bedSoil.position.set(goalPos.x, topY + 15.5, goalPos.z);
+            gardenGroup.add(bedFrame, bedSoil);
+
+            goalVegCluster = createVegetableCluster(1.0);
+            goalVegCluster.position.set(goalPos.x, topY + 20, goalPos.z);
+            goalVegCluster.userData = { isVeg: true, baseY: topY + 20, phase: 0 };
+            gardenGroup.add(goalVegCluster);
+
+            // Bobbing golden arrow beacon hovering above the target vegetable patch
+            goalBeacon = new THREE.Group();
+            const arrowMat = new THREE.MeshStandardMaterial({
+                color: 0xfacc15,
+                emissive: 0xca8a04,
+                emissiveIntensity: 0.45,
+                roughness: 0.3
+            });
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(11, 18, 6), arrowMat);
+            cone.rotation.x = Math.PI;
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 16, 6), arrowMat);
+            shaft.position.y = 16;
+            goalBeacon.add(cone, shaft);
+            goalBeacon.position.set(goalPos.x, topY + 72, goalPos.z);
+            goalBeacon.userData = { baseY: topY + 72 };
+            gardenGroup.add(goalBeacon);
+
+            enableShadows(gardenGroup, true, true);
+        }
+
+        function buildLevel() {
+            clearGroup(towerGroup);
+            clearGroup(waterGroup);
+            clearGroup(particleGroup);
+            particles = [];
+
+            // Each level gets higher and wider (3D cube scaling)
+            gridWidth = Math.min(7, 3 + Math.floor((level - 1) / 2));
+            gridDepth = Math.min(7, 3 + Math.floor(level / 2));
+            gridHeight = Math.min(12, 4 + (level - 1));
+
+            // Pick starting bottom-center burrow & a specific top vegetable patch tile
+            startGridX = Math.floor(gridWidth / 2);
+            startGridZ = Math.floor(gridDepth / 2);
+            goalGridX = Math.floor(Math.random() * gridWidth);
+            goalGridZ = Math.floor(Math.random() * gridDepth);
+
+            // Allocate 3D grids
+            grid = [];
+            voxelMeshes = [];
+            cellWater = [];
+            waterCellMeshes = [];
+
+            for (let y = 0; y < gridHeight; y++) {
+                grid[y] = [];
+                voxelMeshes[y] = [];
+                cellWater[y] = [];
+                waterCellMeshes[y] = [];
+                for (let z = 0; z < gridDepth; z++) {
+                    grid[y][z] = [];
+                    voxelMeshes[y][z] = [];
+                    cellWater[y][z] = [];
+                    waterCellMeshes[y][z] = [];
+                    for (let x = 0; x < gridWidth; x++) {
+                        grid[y][z][x] = CELL_DIRT;
+                        voxelMeshes[y][z][x] = null;
+                        cellWater[y][z][x] = 0;
+                        waterCellMeshes[y][z][x] = null;
+                    }
+                }
+            }
+
+            // Carve a guaranteed bone-free safe path from start to the vegetable patch
+            const safeCells = new Set();
+            let px = startGridX;
+            let py = 0;
+            let pz = startGridZ;
+            safeCells.add(`${px},${py},${pz}`);
+
+            while (py < gridHeight - 1 || px !== goalGridX || pz !== goalGridZ) {
+                const moves = [];
+                if (py < gridHeight - 1) moves.push([0, 1, 0], [0, 1, 0]);
+                if (px < goalGridX) moves.push([1, 0, 0]);
+                if (px > goalGridX) moves.push([-1, 0, 0]);
+                if (pz < goalGridZ) moves.push([0, 0, 1]);
+                if (pz > goalGridZ) moves.push([0, 0, -1]);
+                if (moves.length === 0) break;
+
+                const [dx, dy, dz] = moves[Math.floor(Math.random() * moves.length)];
+                px = Math.max(0, Math.min(gridWidth - 1, px + dx));
+                py = Math.max(0, Math.min(gridHeight - 1, py + dy));
+                pz = Math.max(0, Math.min(gridDepth - 1, pz + dz));
+                safeCells.add(`${px},${py},${pz}`);
+            }
+
+            // Place dinosaur bone hazards outside the guaranteed safe path
+            const boneChance = Math.min(0.32, 0.14 + (level - 1) * 0.025);
+            for (let y = 0; y < gridHeight; y++) {
+                for (let z = 0; z < gridDepth; z++) {
+                    for (let x = 0; x < gridWidth; x++) {
+                        if (x === startGridX && y === 0 && z === startGridZ) {
+                            grid[y][z][x] = CELL_EMPTY;
+                            continue;
+                        }
+                        if (!safeCells.has(`${x},${y},${z}`) && Math.random() < boneChance) {
+                            grid[y][z][x] = CELL_BONE;
+                        }
+                    }
+                }
+            }
+
+            // Instantiate 3D voxel meshes
+            for (let y = 0; y < gridHeight; y++) {
+                for (let z = 0; z < gridDepth; z++) {
+                    for (let x = 0; x < gridWidth; x++) {
+                        const cell = grid[y][z][x];
+                        if (cell === CELL_EMPTY) continue;
+
+                        const isBone = cell === CELL_BONE;
+                        const soilIdx = (y + x + z) % dirtMaterials.length;
+                        const solidMat = isBone ? boneDirtMaterial : dirtMaterials[soilIdx];
+                        const ghostMat = isBone ? boneDirtGhostMaterial : dirtGhostMaterials[soilIdx];
+
+                        const mesh = new THREE.Mesh(cubeGeo, solidMat);
+                        mesh.position.copy(gridToWorld(x, y, z));
+                        mesh.castShadow = true;
+                        mesh.receiveShadow = true;
+                        mesh.userData = { solidMat, ghostMat, isBone };
+
+                        if (isBone) {
+                            const boneCluster = createBoneCluster(x * 7 + y * 13 + z * 19);
+                            mesh.add(boneCluster);
+                        }
+
+                        towerGroup.add(mesh);
+                        voxelMeshes[y][z][x] = mesh;
+                    }
+                }
+            }
+
+            // Build top vegetable garden & specific target patch
+            buildGarden();
+
+            // Place mole at the starting bottom burrow
+            moleGridX = startGridX;
+            moleGridY = 0;
+            moleGridZ = startGridZ;
+            moleTargetPos.copy(gridToWorld(moleGridX, moleGridY, moleGridZ));
+            moleGroup.position.copy(moleTargetPos);
+            moleVegHat.visible = false;
+            moleVegHat.scale.set(1, 1, 1);
+
+            // Reset 2-minute floodwater countdown & danger vignette
+            floodDelay = 120;
+            floodTimer = 0;
+            waterWorldY = -15;
+            floodFillRate = 0.95 + (level - 1) * 0.14;
+            isFlooding = false;
+            document.getElementById('danger-overlay').classList.remove('flood-danger');
+
+            // Frame camera comfortably for current cube dimensions
+            const maxSpan = Math.max(gridWidth, gridDepth, gridHeight);
+            camDistance = Math.min(1150, Math.max(600, maxSpan * 115 + 220));
+            camPhi = 1.1;
+
+            updateHUD();
+            updateFloodHUD();
+            updateBlockCutaway();
+        }
+
+        // ==========================================
+        // 9. MOVEMENT, CUTAWAY, FLOOD & PARTICLES
+        // ==========================================
+        function getCameraRelativeHorizontal(dir) {
+            // Compute camera's forward vector projected onto XZ plane
+            const fwdX = -Math.sin(camTheta);
+            const fwdZ = -Math.cos(camTheta);
+            let dx = 0, dz = 0;
+
+            if (Math.abs(fwdX) > Math.abs(fwdZ)) {
+                const sx = Math.sign(fwdX);
+                if (dir === 'fwd') dx = sx;
+                else if (dir === 'back') dx = -sx;
+                else if (dir === 'right') dz = sx;
+                else if (dir === 'left') dz = -sx;
+            } else {
+                const sz = Math.sign(fwdZ);
+                if (dir === 'fwd') dz = sz;
+                else if (dir === 'back') dz = -sz;
+                else if (dir === 'right') dx = -sz;
+                else if (dir === 'left') dx = sz;
+            }
+            return [dx, 0, dz];
+        }
+
+        function tryMove(dx, dy, dz) {
+            if (gameState !== 'playing' || moveCooldown > 0) return;
+            initAudio();
+
+            const nx = moleGridX + dx;
+            const ny = moleGridY + dy;
+            const nz = moleGridZ + dz;
+
+            // Face horizontal direction smoothly
+            if (dx !== 0 || dz !== 0) {
+                moleTargetRotY = Math.atan2(dx, dz);
+            }
+
+            // Popping up above the top tier -> must be beneath the vegetable patch!
+            if (ny >= gridHeight) {
+                if (moleGridX === goalGridX && moleGridZ === goalGridZ) {
+                    startCelebration();
+                } else {
+                    showHintToast('🥕 Tunnel under the golden arrow vegetable patch to pop up!');
+                    screenShake = 0.14;
+                }
+                moveCooldown = 0.14;
+                return;
+            }
+
+            // Bottom floor guard
+            if (ny < 0) {
+                showHintToast('🪨 Already at the bottom tier!');
+                moveCooldown = 0.12;
+                return;
+            }
+
+            // Cube horizontal wall guard
+            if (nx < 0 || nx >= gridWidth || nz < 0 || nz >= gridDepth) {
+                moveCooldown = 0.08;
+                return;
+            }
+
+            const targetCell = grid[ny][nz][nx];
+
+            // Bumped into a dinosaur bone -> lose round!
+            if (targetCell === CELL_BONE) {
+                moleTargetPos.copy(gridToWorld(nx, ny, nz));
+                spawnParticles(moleTargetPos, 0xf7f2e3, 22, 170);
+                playSound('bone');
+                screenShake = 0.45;
+                triggerLose('bone');
+                return;
+            }
+
+            // Move mole into target voxel
+            moleGridX = nx;
+            moleGridY = ny;
+            moleGridZ = nz;
+            moleTargetPos.copy(gridToWorld(nx, ny, nz));
+            moleSquash = 1.0;
+            moveCooldown = 0.095;
+
+            if (targetCell === CELL_DIRT) {
+                grid[ny][nz][nx] = CELL_EMPTY;
+                const mesh = voxelMeshes[ny][nz][nx];
+                if (mesh) {
+                    towerGroup.remove(mesh);
+                    voxelMeshes[ny][nz][nx] = null;
+                }
+                moleDigAnim = 1.0;
+                score += 10;
+                spawnParticles(moleTargetPos, 0x8d5934, 14, 130);
+                playSound('dig');
+            } else {
+                playSound('step');
+            }
+
+            // If mole walks back into a deeply flooded tunnel cell
+            if (isFlooding && cellWater[ny][nz][nx] >= 0.72) {
+                playSound('flood_lose');
+                triggerLose('flood');
+                return;
+            }
+
+            updateHUD();
+            updateBlockCutaway();
+        }
+
+        function updateBlockCutaway() {
+            if (!camera || !moleGroup || !voxelMeshes.length) return;
+
+            tmpCamToMole.subVectors(moleGroup.position, camera.position);
+            const distToMole = tmpCamToMole.length();
+            if (distToMole < 1) return;
+            tmpCamToMole.divideScalar(distToMole);
+
+            const corridorRadius = 155;
+
+            for (let y = 0; y < gridHeight; y++) {
+                for (let z = 0; z < gridDepth; z++) {
+                    for (let x = 0; x < gridWidth; x++) {
+                        const mesh = voxelMeshes[y][z][x];
+                        if (!mesh) continue;
+
+                        let makeGhost = xrayMode;
+                        if (!makeGhost) {
+                            tmpCamToBlock.subVectors(mesh.position, camera.position);
+                            const proj = tmpCamToBlock.dot(tmpCamToMole);
+                            if (proj > 0 && proj < distToMole + 22) {
+                                const perpSq = tmpCamToBlock.lengthSq() - proj * proj;
+                                if (perpSq < corridorRadius * corridorRadius) {
+                                    makeGhost = true;
+                                }
+                            }
+                        }
+
+                        const desiredMat = makeGhost ? mesh.userData.ghostMat : mesh.userData.solidMat;
+                        if (mesh.material !== desiredMat) {
+                            mesh.material = desiredMat;
+                            mesh.castShadow = !makeGhost;
+                        }
+                    }
+                }
+            }
+        }
+
+        function updateWaterCellVisual(x, y, z, fill, now) {
+            let entry = waterCellMeshes[y][z][x];
+            if (!entry) {
+                const group = new THREE.Group();
+                const pos = gridToWorld(x, y, z);
+                group.position.set(pos.x, pos.y, pos.z);
+
+                const body = new THREE.Mesh(waterCellBodyGeo, waterCellBodyMat);
+                const surface = new THREE.Mesh(waterCellSurfGeo, waterCellSurfMat);
+                group.add(body, surface);
+                waterGroup.add(group);
+
+                entry = { group, body, surface };
+                waterCellMeshes[y][z][x] = entry;
+            }
+
+            const clamped = Math.max(0.02, Math.min(1, fill));
+            const h = clamped * (VOXEL_SIZE - 2);
+            entry.body.scale.y = h;
+            entry.body.position.y = -VOXEL_SIZE / 2 + h / 2 + 1;
+
+            const ripple = Math.sin(now * 0.008 + x * 1.3 + z * 1.7) * 1.2;
+            const rawSurfY = -VOXEL_SIZE / 2 + h + ripple;
+            entry.surface.position.y = Math.max(-VOXEL_SIZE / 2 + 2.5, Math.min(VOXEL_SIZE / 2 - 2.5, rawSurfY));
+        }
+
+        function updateTunnelFlood(dt, now) {
+            const dirs = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
+            let highestY = -15;
+            const toSpread = [];
+
+            for (let y = 0; y < gridHeight; y++) {
+                for (let z = 0; z < gridDepth; z++) {
+                    for (let x = 0; x < gridWidth; x++) {
+                        let w = cellWater[y][z][x];
+                        if (w <= 0) continue;
+
+                        if (w < 1) {
+                            w = Math.min(1, w + floodFillRate * dt);
+                            cellWater[y][z][x] = w;
+                        }
+                        updateWaterCellVisual(x, y, z, w, now);
+
+                        const cellTopY = y * VOXEL_SIZE + w * VOXEL_SIZE;
+                        if (cellTopY > highestY) highestY = cellTopY;
+
+                        if (w >= 0.42) {
+                            for (let d = 0; d < dirs.length; d++) {
+                                const nx = x + dirs[d][0];
+                                const ny = y + dirs[d][1];
+                                const nz = z + dirs[d][2];
+                                if (
+                                    nx >= 0 && nx < gridWidth &&
+                                    ny >= 0 && ny < gridHeight &&
+                                    nz >= 0 && nz < gridDepth &&
+                                    grid[ny][nz][nx] === CELL_EMPTY &&
+                                    cellWater[ny][nz][nx] === 0
+                                ) {
+                                    // Prefer filling lower/same-tier tunnels before climbing up
+                                    if (dirs[d][1] <= 0 || w >= 0.85) {
+                                        toSpread.push([nx, ny, nz]);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (let i = 0; i < toSpread.length; i++) {
+                const [sx, sy, sz] = toSpread[i];
+                if (cellWater[sy][sz][sx] === 0) {
+                    cellWater[sy][sz][sx] = 0.04;
+                    updateWaterCellVisual(sx, sy, sz, 0.04, now);
+                }
+            }
+
+            waterWorldY = highestY;
+
+            // Danger vignette if water is in the mole's cell or an adjacent tunnel cell
+            let danger = false;
+            if (moleGridY >= 0 && moleGridY < gridHeight) {
+                if (cellWater[moleGridY][moleGridZ][moleGridX] >= 0.72) {
+                    playSound('flood_lose');
+                    triggerLose('flood');
+                    return;
+                }
+                if (cellWater[moleGridY][moleGridZ][moleGridX] > 0.05) {
+                    danger = true;
+                } else {
+                    for (let d = 0; d < dirs.length; d++) {
+                        const nx = moleGridX + dirs[d][0];
+                        const ny = moleGridY + dirs[d][1];
+                        const nz = moleGridZ + dirs[d][2];
+                        if (
+                            nx >= 0 && nx < gridWidth &&
+                            ny >= 0 && ny < gridHeight &&
+                            nz >= 0 && nz < gridDepth &&
+                            cellWater[ny][nz][nx] > 0.35
+                        ) {
+                            danger = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            const overlay = document.getElementById('danger-overlay');
+            if (overlay) overlay.classList.toggle('flood-danger', danger);
+        }
+
+        function spawnParticles(pos, colorHex, count = 12, speed = 120) {
+            const geo = new THREE.BoxGeometry(7, 7, 7);
+            const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7 });
+            for (let i = 0; i < count; i++) {
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.copy(pos);
+                const vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * speed * 1.6,
+                    Math.random() * speed + 40,
+                    (Math.random() - 0.5) * speed * 1.6
+                );
+                particleGroup.add(mesh);
+                particles.push({ mesh, vel, life: 0.55 + Math.random() * 0.35 });
+            }
+        }
+
+        function updateParticles(dt) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                if (p.life <= 0) {
+                    particleGroup.remove(p.mesh);
+                    particles.splice(i, 1);
+                    continue;
+                }
+                p.vel.y -= 380 * dt;
+                p.mesh.position.addScaledVector(p.vel, dt);
+                p.mesh.rotation.x += 5 * dt;
+                p.mesh.rotation.y += 4 * dt;
+                const sc = Math.max(0.05, p.life);
+                p.mesh.scale.set(sc, sc, sc);
+            }
+        }
+
+        // ==========================================
+        // 10. HUD, CELEBRATION & MODALS
+        // ==========================================
+        function showHintToast(message) {
+            const toast = document.getElementById('hint-toast');
+            if (!toast) return;
+            const inner = toast.querySelector('div');
+            if (inner) inner.textContent = message;
+            toast.style.opacity = '1';
+            if (hintToastTimeout) clearTimeout(hintToastTimeout);
+            hintToastTimeout = setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 2200);
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-level').textContent = level;
+            document.getElementById('hud-height').textContent = `${moleGridY + 1} / ${gridHeight}`;
+            document.getElementById('hud-score').textContent = score;
+        }
+
+        function updateFloodHUD() {
+            const label = document.getElementById('flood-label');
+            const timerEl = document.getElementById('flood-timer');
+            const bar = document.getElementById('flood-bar');
+            const icon = document.getElementById('flood-icon');
+
+            if (!isFlooding) {
+                const rem = Math.max(0, Math.ceil(floodDelay - floodTimer));
+                const mins = Math.floor(rem / 60);
+                const secs = String(rem % 60).padStart(2, '0');
+                label.textContent = 'Flood';
+                timerEl.textContent = `${mins}:${secs}`;
+                icon.textContent = '⏳';
+                const pct = Math.min(100, (floodTimer / floodDelay) * 100);
+                bar.style.width = `${pct}%`;
+                bar.className = 'h-full bg-gradient-to-r from-sky-400 to-blue-500 rounded-full transition-all duration-150';
+            } else {
+                const maxH = gridHeight * VOXEL_SIZE;
+                const pct = Math.max(5, Math.min(100, (Math.max(0, waterWorldY) / maxH) * 100));
+                label.textContent = 'Rising!';
+                timerEl.textContent = `${Math.round(pct)}%`;
+                icon.textContent = '🌊';
+                bar.style.width = `${pct}%`;
+                bar.className = 'h-full bg-gradient-to-r from-cyan-400 to-rose-500 rounded-full transition-all duration-150';
+            }
+        }
+
+        function startCelebration() {
+            gameState = 'celebrating';
+            celebrateTimer = 0;
+            document.getElementById('danger-overlay').classList.remove('flood-danger');
+
+            const goalPos = gridToWorld(goalGridX, gridHeight - 1, goalGridZ);
+            celebrateStartY = moleGroup.position.y;
+            celebrateEndY = gridHeight * VOXEL_SIZE + 30;
+            moleTargetPos.set(goalPos.x, celebrateEndY, goalPos.z);
+
+            // Transfer vegetables from the garden bed onto the mole's helmet!
+            if (goalVegCluster) goalVegCluster.visible = false;
+            if (goalBeacon) goalBeacon.visible = false;
+            if (moleVegHat) {
+                moleVegHat.visible = true;
+                moleVegHat.scale.set(0.05, 0.05, 0.05);
+            }
+
+            playSound('win');
+            spawnParticles(new THREE.Vector3(goalPos.x, celebrateEndY, goalPos.z), 0xfacc15, 22, 180);
+            spawnParticles(new THREE.Vector3(goalPos.x, celebrateEndY, goalPos.z), 0x4ade80, 18, 160);
+        }
+
+        function triggerWin() {
+            gameState = 'won';
+            const speedBonus = Math.max(0, Math.round((floodDelay - floodTimer) * 2));
+            const levelBonus = level * 150;
+            score += levelBonus + speedBonus;
+            updateHUD();
+
+            showModal({
+                badge: '🥕🏆',
+                title: 'Garden Harvested!',
+                desc: `You popped up through the vegetable patch on Level ${level}! Next tower is taller and wider.`,
+                extraHTML: `
+                    <div class="grid grid-cols-2 gap-2 text-xs bg-white/60 rounded-2xl p-3 border border-stone-200">
+                        <div><div class="text-stone-500">Level Bonus</div><div class="font-game font-bold text-emerald-700 text-base">+${levelBonus}</div></div>
+                        <div><div class="text-stone-500">Speed Bonus</div><div class="font-game font-bold text-amber-700 text-base">+${speedBonus}</div></div>
+                    </div>
+                `,
+                actions: [
+                    {
+                        label: `Next Level (${level + 1})`,
+                        className: 'game-btn game-btn-green font-game text-base px-6 py-2.5 rounded-full font-semibold',
+                        onClick: () => {
+                            level++;
+                            applySeason((level - 1) % SEASONS.length);
+                            buildLevel();
+                            hideModal();
+                            gameState = 'playing';
+                        }
+                    }
+                ]
+            });
+        }
+
+        function triggerLose(reason) {
+            gameState = 'lost';
+            document.getElementById('danger-overlay').classList.remove('flood-danger');
+            scoreSavedThisRun = false;
+
+            const isBone = reason === 'bone';
+            const formId = 'lb-name-input';
+            const btnId = 'lb-save-btn';
+
+            const renderLoseModal = (savedName = null) => {
+                const submitBlock = savedName
+                    ? `<div class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl py-2 px-3 mb-3">Saved "${escapeHTML(savedName)}" to the Garden Ledger!</div>`
+                    : `
+                        <div class="flex gap-1.5 mb-3">
+                            <input id="${formId}" type="text" maxlength="18" placeholder="Your gardener name..."
+                                class="flex-1 px-3 py-2 rounded-xl border border-stone-300 bg-white/90 text-xs sm:text-sm text-stone-800 focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                            <button id="${btnId}" class="game-btn game-btn-blue font-game text-xs sm:text-sm px-4 py-2 rounded-xl font-semibold">Save</button>
+                        </div>
+                    `;
+
+                showModal({
+                    badge: isBone ? '🦴💥' : '🌊🐹',
+                    title: isBone ? 'Bumped a Dino Bone!' : 'Tunnel Flooded!',
+                    desc: isBone
+                        ? `Ouch! You hit fossilized dinosaur bones on Level ${level}. Final Score: ${score} pts.`
+                        : `The rising tunnel water caught up on Level ${level}! Final Score: ${score} pts.`,
+                    extraHTML: submitBlock + buildLeaderboardHTML(savedName, savedName ? score : null),
+                    actions: [
+                        {
+                            label: 'Play Again',
+                            className: 'game-btn game-btn-green font-game text-base px-6 py-2.5 rounded-full font-semibold',
+                            onClick: () => {
+                                level = 1;
+                                score = 0;
+                                applySeason(0);
+                                buildLevel();
+                                hideModal();
+                                gameState = 'playing';
+                            }
+                        }
+                    ]
+                });
+
+                const saveBtn = document.getElementById(btnId);
+                const nameInput = document.getElementById(formId);
+                if (saveBtn && nameInput) {
+                    const doSave = () => {
+                        if (scoreSavedThisRun) return;
+                        scoreSavedThisRun = true;
+                        const name = nameInput.value.trim() || 'Garden Mole';
+                        saveScoreToLeaderboard(name, score, level);
+                        renderLoseModal(name);
+                    };
+                    saveBtn.addEventListener('click', doSave);
+                    nameInput.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') doSave();
+                    });
+                }
+            };
+
+            renderLoseModal(null);
+        }
+
+        function showModal(config, recordHistory = true) {
+            if (recordHistory) {
+                lastModalConfig = config;
+                isViewingLeaderboard = false;
+            }
+            document.getElementById('modal-badge').textContent = config.badge || '🐹';
+            document.getElementById('modal-title').textContent = config.title || 'Mole Tower Dig';
+            document.getElementById('modal-desc').textContent = config.desc || '';
+            document.getElementById('modal-extra').innerHTML = config.extraHTML || '';
+
+            const actionsEl = document.getElementById('modal-actions');
+            actionsEl.innerHTML = '';
+            (config.actions || []).forEach(act => {
+                const btn = document.createElement('button');
+                btn.className = act.className || 'game-btn game-btn-green font-game text-base px-6 py-2.5 rounded-full font-semibold';
+                btn.textContent = act.label;
+                btn.addEventListener('click', (e) => {
+                    e.currentTarget.blur();
+                    act.onClick();
+                });
+                actionsEl.appendChild(btn);
+            });
+
+            document.getElementById('modal-overlay').style.display = 'flex';
+        }
+
+        function hideModal() {
+            document.getElementById('modal-overlay').style.display = 'none';
+            lastModalConfig = null;
+            isViewingLeaderboard = false;
+        }
+
+        function openLeaderboardModal() {
+            if (isViewingLeaderboard) {
+                if (lastModalConfig) showModal(lastModalConfig, false);
+                else hideModal();
+                return;
+            }
+            isViewingLeaderboard = true;
+            showModal({
+                badge: '🏆',
+                title: 'Garden Ledger',
+                desc: 'Top tunnelers across the English estate.',
+                extraHTML: buildLeaderboardHTML(),
+                actions: [
+                    {
+                        label: 'Close',
+                        className: 'game-btn font-game text-sm px-6 py-2 rounded-full font-semibold',
+                        onClick: () => {
+                            if (lastModalConfig) showModal(lastModalConfig, true);
+                            else hideModal();
+                        }
+                    }
+                ]
+            }, false);
+        }
+
+        function showStartMenu() {
+            gameState = 'menu';
+            showModal({
+                badge: '🐹🥕',
+                title: 'Mole Tower Dig',
+                desc: 'Dig up through the 3D English garden dirt cube to pop up under the golden-arrow vegetable patch. Dodge dinosaur bones and outrun the rising tunnel flood!',
+                extraHTML: `
+                    <div class="text-xs text-stone-600 bg-white/60 rounded-2xl p-3 border border-stone-200 space-y-1 text-left">
+                        <div><strong>Arrows / WASD:</strong> Dig horizontally</div>
+                        <div><strong>Space / E:</strong> Dig UP &nbsp;·&nbsp; <strong>Q / Shift:</strong> Dig DOWN</div>
+                        <div><strong>Drag / Scroll:</strong> Orbit &amp; zoom 3D camera</div>
+                    </div>
+                `,
+                actions: [
+                    {
+                        label: 'Start Digging',
+                        className: 'game-btn game-btn-green font-game text-base px-7 py-2.5 rounded-full font-semibold',
+                        onClick: () => {
+                            initAudio();
+                            hideModal();
+                            gameState = 'playing';
+                        }
+                    },
+                    {
+                        label: '🏆 Scores',
+                        className: 'game-btn font-game text-sm px-4 py-2.5 rounded-full font-semibold',
+                        onClick: () => openLeaderboardModal()
+                    }
+                ]
+            });
+        }
+
+        // ==========================================
+        // 11. INPUT & EVENT LISTENERS
+        // ==========================================
+        function toggleXRay() {
+            xrayMode = !xrayMode;
+            const btn = document.getElementById('btn-xray');
+            if (btn) {
+                btn.classList.toggle('game-btn-blue', xrayMode);
+            }
+            updateBlockCutaway();
+        }
+
+        function setupEvents() {
+            // Keyboard controls using e.code so keys work regardless of CapsLock, Shift, or IME mode
+            window.addEventListener('keydown', (e) => {
+                if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+
+                const code = e.code;
+                const k = e.key ? e.key.toLowerCase() : '';
+
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code) || e.key === ' ') {
+                    e.preventDefault();
+                }
+
+                if (gameState !== 'playing') return;
+
+                if (code === 'ArrowUp' || code === 'KeyW' || k === 'arrowup') {
+                    const [dx, dy, dz] = getCameraRelativeHorizontal('fwd');
+                    tryMove(dx, dy, dz);
+                } else if (code === 'ArrowDown' || code === 'KeyS' || k === 'arrowdown') {
+                    const [dx, dy, dz] = getCameraRelativeHorizontal('back');
+                    tryMove(dx, dy, dz);
+                } else if (code === 'ArrowLeft' || code === 'KeyA' || k === 'arrowleft') {
+                    const [dx, dy, dz] = getCameraRelativeHorizontal('left');
+                    tryMove(dx, dy, dz);
+                } else if (code === 'ArrowRight' || code === 'KeyD' || k === 'arrowright') {
+                    const [dx, dy, dz] = getCameraRelativeHorizontal('right');
+                    tryMove(dx, dy, dz);
+                } else if (code === 'Space' || code === 'KeyE') {
+                    tryMove(0, 1, 0);
+                } else if (code === 'KeyQ' || code === 'KeyC' || code === 'ShiftLeft' || code === 'ShiftRight' || k === 'shift') {
+                    tryMove(0, -1, 0);
+                } else if (code === 'KeyX') {
+                    toggleXRay();
+                }
+            });
+
+            // On-screen D-Pad & Up/Down buttons (blur after click so Space/Arrows stay focused on the game)
+            const bindPad = (id, fn) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    el.blur();
+                    fn();
+                });
+            };
+            bindPad('pad-fwd', () => { const [dx, dy, dz] = getCameraRelativeHorizontal('fwd'); tryMove(dx, dy, dz); });
+            bindPad('pad-back', () => { const [dx, dy, dz] = getCameraRelativeHorizontal('back'); tryMove(dx, dy, dz); });
+            bindPad('pad-left', () => { const [dx, dy, dz] = getCameraRelativeHorizontal('left'); tryMove(dx, dy, dz); });
+            bindPad('pad-right', () => { const [dx, dy, dz] = getCameraRelativeHorizontal('right'); tryMove(dx, dy, dz); });
+            bindPad('pad-up', () => tryMove(0, 1, 0));
+            bindPad('pad-down', () => tryMove(0, -1, 0));
+
+            document.getElementById('btn-season').addEventListener('click', (e) => {
+                e.currentTarget.blur();
+                applySeason(currentSeasonIndex + 1);
+                const s = SEASONS[currentSeasonIndex];
+                showHintToast(`${s.icon} Season: ${s.name}`);
+            });
+
+            document.getElementById('btn-xray').addEventListener('click', (e) => {
+                e.currentTarget.blur();
+                toggleXRay();
+            });
+
+            document.getElementById('btn-sound').addEventListener('click', (e) => {
+                e.currentTarget.blur();
+                initAudio();
+                soundEnabled = !soundEnabled;
+                document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+            });
+
+            document.getElementById('btn-leaderboard').addEventListener('click', (e) => {
+                e.currentTarget.blur();
+                openLeaderboardModal();
+            });
+
+            // Mouse orbit & scroll zoom on canvas
+            const canvas = renderer.domElement;
+            canvas.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                prevMouse.x = e.clientX;
+                prevMouse.y = e.clientY;
+            });
+
+            window.addEventListener('mouseup', () => {
+                isDragging = false;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - prevMouse.x;
+                const dy = e.clientY - prevMouse.y;
+                prevMouse.x = e.clientX;
+                prevMouse.y = e.clientY;
+
+                camTheta -= dx * 0.0075;
+                camPhi = Math.max(0.35, Math.min(1.42, camPhi - dy * 0.006));
+            });
+
+            canvas.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                camDistance = Math.max(360, Math.min(1400, camDistance + e.deltaY * 0.55));
+            }, { passive: false });
+
+            // Touch drag (orbit) & quick swipe (move) on canvas
+            canvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    touchStart.x = e.touches[0].clientX;
+                    touchStart.y = e.touches[0].clientY;
+                    touchStart.time = performance.now();
+                    prevMouse.x = touchStart.x;
+                    prevMouse.y = touchStart.y;
+                }
+            }, { passive: true });
+
+            canvas.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 1) {
+                    const tx = e.touches[0].clientX;
+                    const ty = e.touches[0].clientY;
+                    const dx = tx - prevMouse.x;
+                    const dy = ty - prevMouse.y;
+                    prevMouse.x = tx;
+                    prevMouse.y = ty;
+                    camTheta -= dx * 0.007;
+                    camPhi = Math.max(0.35, Math.min(1.42, camPhi - dy * 0.005));
+                }
+            }, { passive: true });
+
+            canvas.addEventListener('touchend', (e) => {
+                if (gameState !== 'playing') return;
+                const dt = performance.now() - touchStart.time;
+                if (dt < 260 && e.changedTouches.length === 1) {
+                    const dx = e.changedTouches[0].clientX - touchStart.x;
+                    const dy = e.changedTouches[0].clientY - touchStart.y;
+                    if (Math.hypot(dx, dy) > 42) {
+                        if (Math.abs(dy) > Math.abs(dx)) {
+                            if (dy < 0) tryMove(0, 1, 0);
+                            else tryMove(0, -1, 0);
+                        } else {
+                            const [mx, my, mz] = getCameraRelativeHorizontal(dx > 0 ? 'right' : 'left');
+                            tryMove(mx, my, mz);
+                        }
+                    }
+                }
+            }, { passive: true });
+
+            // Responsive resize
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        // ==========================================
+        // 12. MAIN ANIMATION LOOP
+        // ==========================================
+        function animate(timestamp) {
+            requestAnimationFrame(animate);
+
+            const now = timestamp || performance.now();
+            const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+            lastTime = now;
+
+            if (moveCooldown > 0) moveCooldown -= dt;
+
+            // Smooth mole movement, bobbing, and shortest-angle rotation
+            moleBobTime += dt * 7;
+            if (gameState === 'celebrating') {
+                celebrateTimer += dt;
+                const t = Math.min(1, celebrateTimer / 0.65);
+                // Springy pop-up overshoot easeOutBack
+                const c1 = 1.70158;
+                const c3 = c1 + 1;
+                const easePop = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+
+                moleGroup.position.x += (moleTargetPos.x - moleGroup.position.x) * Math.min(1, dt * 14);
+                moleGroup.position.z += (moleTargetPos.z - moleGroup.position.z) * Math.min(1, dt * 14);
+                const popY = celebrateStartY + (celebrateEndY - celebrateStartY) * easePop;
+                const joyHop = t >= 1 ? Math.abs(Math.sin((celebrateTimer - 0.65) * 6.5)) * 8 : 0;
+                moleGroup.position.y = popY + joyHop;
+
+                // Pop-in scale bounce for the vegetables balanced on the mole's head
+                if (moleVegHat) {
+                    const hatScale = Math.min(1.12, easePop);
+                    moleVegHat.scale.set(hatScale, hatScale, hatScale);
+                    moleVegHat.rotation.z = Math.sin(celebrateTimer * 7) * 0.08;
+                }
+
+                // Face the zooming camera proudly with a happy wiggle
+                moleTargetRotY = camTheta + Math.sin(celebrateTimer * 5) * 0.25;
+
+                // Zoom camera smoothly in on the mole & its vegetable hat
+                camTarget.x += (moleGroup.position.x - camTarget.x) * Math.min(1, dt * 4.5);
+                camTarget.y += ((moleGroup.position.y + 18) - camTarget.y) * Math.min(1, dt * 4.5);
+                camTarget.z += (moleGroup.position.z - camTarget.z) * Math.min(1, dt * 4.5);
+                camDistance += (195 - camDistance) * Math.min(1, dt * 3.8);
+                camPhi += (1.18 - camPhi) * Math.min(1, dt * 3.8);
+                camTheta += dt * 0.35;
+
+                if (celebrateTimer >= CELEBRATE_DURATION) {
+                    triggerWin();
+                }
+            } else {
+                moleGroup.position.lerp(moleTargetPos, Math.min(1, dt * 16));
+                moleGroup.position.y += Math.sin(moleBobTime) * 0.35;
+
+                if (gameState === 'won') {
+                    // Keep close-up view orbiting gently behind the victory modal
+                    camTarget.x += (moleGroup.position.x - camTarget.x) * Math.min(1, dt * 3);
+                    camTarget.y += ((moleGroup.position.y + 18) - camTarget.y) * Math.min(1, dt * 3);
+                    camTarget.z += (moleGroup.position.z - camTarget.z) * Math.min(1, dt * 3);
+                    camTheta += dt * 0.25;
+                } else {
+                    // Smooth camera follow centered gently toward the mole
+                    const desiredTargetX = moleGroup.position.x * 0.35;
+                    const desiredTargetY = Math.max(90, moleGroup.position.y + 30);
+                    const desiredTargetZ = moleGroup.position.z * 0.35;
+                    camTarget.x += (desiredTargetX - camTarget.x) * Math.min(1, dt * 4);
+                    camTarget.y += (desiredTargetY - camTarget.y) * Math.min(1, dt * 5);
+                    camTarget.z += (desiredTargetZ - camTarget.z) * Math.min(1, dt * 4);
+                }
+            }
+
+            const rotDiff = Math.atan2(
+                Math.sin(moleTargetRotY - moleGroup.rotation.y),
+                Math.cos(moleTargetRotY - moleGroup.rotation.y)
+            );
+            moleGroup.rotation.y += rotDiff * Math.min(1, dt * 14);
+
+            // Expressive, fluid chunky mole motion (breathing, waddling, squash-and-stretch, paw digging)
+            if (moleBodyGroup) {
+                moleDigAnim = Math.max(0, moleDigAnim - dt * 4.5);
+                moleSquash = Math.max(0, moleSquash - dt * 5.2);
+
+                const moveDist = moleGroup.position.distanceTo(moleTargetPos);
+                const breathe = Math.sin(now * 0.0045) * 0.025;
+                const squashWave = Math.sin(moleSquash * Math.PI) * 0.14;
+                moleBodyGroup.scale.set(
+                    1 + squashWave + breathe,
+                    1 - squashWave * 0.85 - breathe * 0.5,
+                    1 + squashWave * 0.5
+                );
+
+                // Playful waddle tilt when moving or celebrating
+                const waddleAmp = gameState === 'celebrating' ? 0.12 : Math.min(0.14, moveDist * 0.005);
+                moleBodyGroup.rotation.z = Math.sin(now * 0.018) * waddleAmp;
+                moleBodyGroup.rotation.x = moleDigAnim * 0.18;
+
+                // Animated digging paws & wiggling tail
+                if (molePawL && molePawR) {
+                    const pawSwing = Math.sin(now * 0.032) * (0.2 + moleDigAnim * 0.95);
+                    molePawL.rotation.x = pawSwing;
+                    molePawR.rotation.x = -pawSwing;
+                }
+                if (moleTail) {
+                    moleTail.rotation.y = Math.sin(now * 0.012) * 0.35;
+                }
+            }
+
+            let shakeX = 0, shakeY = 0;
+            if (screenShake > 0) {
+                screenShake = Math.max(0, screenShake - dt);
+                shakeX = (Math.random() - 0.5) * 26 * screenShake;
+                shakeY = (Math.random() - 0.5) * 26 * screenShake;
+            }
+
+            camera.position.set(
+                camTarget.x + camDistance * Math.sin(camPhi) * Math.sin(camTheta) + shakeX,
+                camTarget.y + camDistance * Math.cos(camPhi) + shakeY,
+                camTarget.z + camDistance * Math.sin(camPhi) * Math.cos(camTheta)
+            );
+            camera.lookAt(camTarget);
+
+            // Continuously update 3D cutaway so blocks in front of the mole always peel away cleanly
+            updateBlockCutaway();
+            // Gentle bobbing on top vegetable garden crops & floating goal arrow
+            gardenGroup.children.forEach(child => {
+                if (child.userData && child.userData.isVeg) {
+                    child.position.y = child.userData.baseY + Math.sin(now * 0.003 + child.userData.phase) * 1.8;
+                }
+            });
+            if (goalBeacon) {
+                goalBeacon.position.y = goalBeacon.userData.baseY + Math.sin(now * 0.005) * 7;
+                goalBeacon.rotation.y += dt * 1.8;
+            }
+
+            // Gently drift English spring clouds overhead
+            cloudMeshes.forEach(cloud => {
+                cloud.position.x += cloud.userData.speed * dt;
+                if (cloud.position.x > 2200) cloud.position.x = -2200;
+            });
+
+            // Slowly rotate distant English countryside windmill sails
+            if (windmillBlades) {
+                windmillBlades.rotation.z -= dt * 0.45;
+            }
+
+            // Gentle breeze swaying trees, wildflowers, grazing sheep, and pond shimmer
+            const breezeTime = now * 0.0014;
+            for (let i = 0; i < swayTrees.length; i++) {
+                const t = swayTrees[i];
+                t.rotation.z = Math.sin(breezeTime + t.userData.swayPhase) * t.userData.swayAmp;
+                t.rotation.x = Math.cos(breezeTime * 0.7 + t.userData.swayPhase) * t.userData.swayAmp * 0.6;
+            }
+            for (let i = 0; i < swayFlowers.length; i++) {
+                const fl = swayFlowers[i];
+                fl.rotation.z = Math.sin(breezeTime * 1.9 + fl.userData.phase) * 0.09;
+            }
+            for (let i = 0; i < sheepList.length; i++) {
+                const sh = sheepList[i];
+                sh.userData.head.position.y = 22 + Math.sin(now * 0.002 + sh.userData.phase) * 3.5;
+            }
+            if (pondWaterMesh) {
+                pondWaterMesh.position.y = 5 + Math.sin(now * 0.003) * 0.7;
+            }
+
+            // Update seasonal petals / golden pollen / autumn leaves / winter snow
+            updateSeasonalParticles(dt, now);
+
+            // Animate small bees & butterflies fluttering around the English garden
+            const towerHalfW = (gridWidth * VOXEL_SIZE) / 2 + 55;
+            const towerHalfD = (gridDepth * VOXEL_SIZE) / 2 + 55;
+            const gardenClearY = gridHeight * VOXEL_SIZE + 85;
+
+            gardenInsects.forEach(insect => {
+                const u = insect.userData;
+                u.angle += u.speed * dt;
+                const prevX = insect.position.x;
+                const prevZ = insect.position.z;
+
+                const nx = u.centerX + Math.cos(u.angle) * u.orbitRadius;
+                const nz = u.centerZ + Math.sin(u.angle * (u.isButterfly ? 1.5 : 1.0)) * u.orbitRadius * 0.82;
+                let targetY = u.baseY + Math.sin(now * 0.001 * u.bobSpeed + u.phase) * u.bobAmp;
+
+                // Keep insects from clipping through the dirt cube by lifting them over the top garden
+                if (Math.abs(nx) < towerHalfW && Math.abs(nz) < towerHalfD) {
+                    targetY = Math.max(targetY, gardenClearY);
+                }
+                const ny = insect.position.y + (targetY - insect.position.y) * Math.min(1, dt * 4);
+
+                insect.position.set(nx, ny, nz);
+                const dx = nx - prevX;
+                const dz = nz - prevZ;
+                if (dx * dx + dz * dz > 0.0001) {
+                    insect.rotation.y = Math.atan2(dx, dz);
+                }
+
+                // Wing flap animation (fast buzz for bees, graceful flutter for butterflies)
+                const flapSpeed = u.isButterfly ? 0.016 : 0.055;
+                const flapAmp = u.isButterfly ? 0.95 : 0.6;
+                const flap = Math.sin(now * flapSpeed + u.phase) * flapAmp;
+                u.leftWing.rotation.z = flap;
+                u.rightWing.rotation.z = -flap;
+            });
+
+            // Floodwater progression during active gameplay
+            if (gameState === 'playing') {
+                floodTimer += dt;
+
+                if (!isFlooding && floodTimer >= floodDelay) {
+                    isFlooding = true;
+                    // Start water rushing into the mole's bottom starting burrow
+                    cellWater[0][startGridZ][startGridX] = 0.06;
+                    updateWaterCellVisual(startGridX, 0, startGridZ, 0.06, now);
+                    playSound('flood_start');
+                }
+
+                if (isFlooding) {
+                    updateTunnelFlood(dt, now);
+                }
+
+                updateFloodHUD();
+            }
+
+            // Update particles
+            updateParticles(dt);
+
+            renderer.render(scene, camera);
+        }
+
+        // ==========================================
+        // 13. BOOTSTRAP ON WINDOW LOAD
+        // ==========================================
+        window.onload = function () {
+            try {
+                initThree();
+                setupEvents();
+                buildLevel();
+                showStartMenu();
+                requestAnimationFrame(animate);
+            } catch (err) {
+                console.error('Mole Tower Dig failed to start:', err);
+            }
+        };
+    </script>
+</body>
+</html>
