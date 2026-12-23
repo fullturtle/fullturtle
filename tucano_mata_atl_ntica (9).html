@@ -1,0 +1,4480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tucano — Mata Atlântica</title>
+
+  <!-- Google Fonts: Fredoka (playful blocky display) & Inter (crisp minimal HUD) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js (r128) for 3D rainforest rendering -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Tone.js for soothing Rosa synth melody & jungle sound effects -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <style>
+    :root {
+      --glass-bg: rgba(12, 27, 20, 0.56);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --accent-orange: #ff7b1c;
+      --accent-gold: #ffd166;
+      --accent-green: #52b788;
+      --text-main: #f5fbf6;
+      --text-muted: rgba(235, 248, 238, 0.78);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d2219;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-main);
+    }
+
+    /* Fullscreen WebGL Canvas Container */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Minimalistic Top HUD Bar */
+    .hud-top {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .hud-top.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .hud-left-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 15px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+      pointer-events: auto;
+    }
+
+    .lives-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .heart-icon {
+      width: 18px;
+      height: 18px;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+    }
+
+    .heart-icon.lost {
+      opacity: 0.22;
+      transform: scale(0.8);
+    }
+
+    .divider-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.35);
+    }
+
+    .level-label {
+      font-family: 'Fredoka', sans-serif;
+      font-size: 0.96rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text-main);
+    }
+
+    .fruit-counter {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #ffe8b6;
+      transition: transform 0.2s ease, color 0.25s ease;
+    }
+
+    .fruit-counter.complete {
+      color: #74e3a9;
+    }
+
+    .fruit-counter.pop {
+      transform: scale(1.22);
+    }
+
+    .score-counter {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--accent-gold);
+    }
+
+    /* Special Jabuticaba Super Mode HUD Pill */
+    .super-badge {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(255, 214, 10, 0.28), rgba(255, 162, 0, 0.22));
+      border: 1px solid rgba(255, 224, 102, 0.85);
+      box-shadow: 0 0 18px rgba(255, 214, 10, 0.5);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      pointer-events: auto;
+    }
+
+    .super-badge.active {
+      display: inline-flex;
+    }
+
+    .super-bar-track {
+      width: 60px;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      overflow: hidden;
+    }
+
+    .super-bar-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #fff3b0, #ffd60a, #ff9f1c);
+      transition: width 0.08s linear;
+    }
+
+    .hud-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+      transition: transform 0.16s ease, background 0.16s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(25, 55, 40, 0.78);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.93);
+    }
+
+    /* Right-Edge Minimalistic Altitude Rail */
+    .altitude-rail {
+      position: fixed;
+      right: 18px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+
+    .altitude-rail.visible {
+      opacity: 1;
+    }
+
+    .nest-pip {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: rgba(12, 27, 20, 0.65);
+      border: 1.5px solid rgba(116, 227, 169, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      box-shadow: 0 0 12px rgba(82, 183, 136, 0.55);
+    }
+
+    .rail-track {
+      position: relative;
+      width: 7px;
+      height: 190px;
+      border-radius: 999px;
+      background: rgba(12, 27, 20, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .rail-fill {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 0%;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ffd166, #ff7b1c);
+      transition: height 0.08s linear;
+    }
+
+    .rail-bird-dot {
+      position: absolute;
+      left: 50%;
+      bottom: 0%;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      transform: translate(-50%, 50%);
+      background: #ff7b1c;
+      border: 2px solid #fff;
+      box-shadow: 0 0 10px rgba(255, 123, 28, 0.85);
+      z-index: 3;
+      transition: bottom 0.08s linear;
+    }
+
+    .rail-fruit-pip {
+      position: absolute;
+      left: 50%;
+      width: 9px;
+      height: 9px;
+      transform: translate(-50%, 50%);
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 8px rgba(255, 209, 102, 0.85);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .rail-jabu-pip {
+      position: absolute;
+      left: 50%;
+      width: 11px;
+      height: 11px;
+      transform: translate(-50%, 50%);
+      border-radius: 50%;
+      background: #4a154b;
+      border: 2px solid #ffd60a;
+      box-shadow: 0 0 10px rgba(255, 214, 10, 0.95);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* Transient Center Toast Notification */
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translate(-50%, -10px);
+      z-index: 15;
+      padding: 10px 20px;
+      border-radius: 18px;
+      background: rgba(11, 26, 19, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      max-width: 88vw;
+    }
+
+    .toast.visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    .toast-title {
+      font-family: 'Fredoka', sans-serif;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--accent-gold);
+      line-height: 1.2;
+    }
+
+    .toast-sub {
+      margin-top: 2px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* Skip Intro Button */
+    .skip-intro-btn {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 16;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(12, 27, 20, 0.68);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--text-main);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: none;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .skip-intro-btn.visible {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .skip-intro-btn:hover {
+      background: rgba(28, 60, 44, 0.85);
+      transform: translateY(-1px);
+    }
+
+    /* Bottom Controls & Touch Pad */
+    .hud-bottom {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      width: 100%;
+      max-width: 560px;
+      padding: 0 14px;
+    }
+
+    .hud-bottom.visible {
+      opacity: 1;
+    }
+
+    .controls-hint {
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(10, 24, 18, 0.5);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 0.76rem;
+      color: rgba(240, 252, 244, 0.82);
+      letter-spacing: 0.01em;
+      text-align: center;
+    }
+
+    .touch-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .ctrl-btn {
+      border: 1.5px solid rgba(255, 255, 255, 0.26);
+      border-radius: 18px;
+      color: #fff;
+      font-family: 'Fredoka', sans-serif;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      transition: transform 0.1s ease, filter 0.12s ease;
+      touch-action: manipulation;
+    }
+
+    .ctrl-btn:active,
+    .ctrl-btn.active {
+      transform: translateY(2px) scale(0.95);
+      filter: brightness(1.15);
+    }
+
+    .ctrl-arrow {
+      width: 56px;
+      height: 52px;
+      font-size: 1.25rem;
+      background: linear-gradient(180deg, rgba(35, 86, 61, 0.84), rgba(18, 52, 37, 0.9));
+    }
+
+    .ctrl-flap {
+      min-width: 146px;
+      height: 54px;
+      padding: 0 22px;
+      font-size: 1.05rem;
+      letter-spacing: 0.03em;
+      background: linear-gradient(180deg, #ff9b26, #e8630a);
+      border-color: rgba(255, 232, 182, 0.6);
+    }
+
+    /* Fullscreen Modal Overlays (Title, Pause, Game Over) */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at center, rgba(10, 28, 20, 0.35), rgba(6, 17, 12, 0.72));
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 440px;
+      padding: 28px 26px 24px;
+      border-radius: 26px;
+      background: rgba(13, 30, 22, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      text-align: center;
+    }
+
+    .card h1, .card h2 {
+      margin: 0;
+      font-family: 'Fredoka', sans-serif;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .card h1 {
+      font-size: 2.5rem;
+      background: linear-gradient(135deg, #fff5d6 10%, #ffd166 55%, #ff7b1c 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.08;
+    }
+
+    .subtitle {
+      margin-top: 4px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.18em;
+      color: var(--accent-green);
+    }
+
+    .desc {
+      margin: 14px 0 18px;
+      font-size: 0.9rem;
+      line-height: 1.5;
+      color: var(--text-muted);
+    }
+
+    .mini-keys {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .key-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 0.78rem;
+      color: var(--text-main);
+    }
+
+    .key-cap {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.15);
+      font-weight: 700;
+      font-size: 0.74rem;
+      color: var(--accent-gold);
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 14px 22px;
+      border: none;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #ff9f1c, #ff6b1a);
+      color: #fff;
+      font-family: 'Fredoka', sans-serif;
+      font-size: 1.12rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 10px 26px rgba(255, 115, 24, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+
+    .primary-btn:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.06);
+    }
+
+    .primary-btn:active {
+      transform: scale(0.97);
+    }
+
+    .secondary-btn {
+      width: 100%;
+      margin-top: 10px;
+      padding: 11px 18px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-main);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .secondary-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .stat-row {
+      margin: 16px 0 20px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .stat-box {
+      padding: 10px 8px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .stat-label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .stat-val {
+      margin-top: 4px;
+      font-family: 'Fredoka', sans-serif;
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--accent-gold);
+    }
+
+    /* End-of-Run Ranking Tier & Leaderboard */
+    .rank-banner {
+      margin: 14px 0 12px;
+      padding: 12px 14px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, rgba(255, 209, 102, 0.14), rgba(82, 183, 136, 0.14));
+      border: 1px solid rgba(255, 209, 102, 0.34);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      text-align: left;
+    }
+
+    .rank-badge {
+      width: 54px;
+      height: 54px;
+      flex-shrink: 0;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Fredoka', sans-serif;
+      font-size: 1.9rem;
+      font-weight: 700;
+      color: #12241b;
+      background: linear-gradient(135deg, #fff3b0, #ffd166, #ff9f1c);
+      box-shadow: 0 6px 18px rgba(255, 196, 61, 0.38);
+    }
+
+    .rank-badge.tier-S { background: linear-gradient(135deg, #fff5cc, #ffd60a, #ff7b1c); }
+    .rank-badge.tier-A { background: linear-gradient(135deg, #d8f3dc, #74e3a9, #40916c); }
+    .rank-badge.tier-B { background: linear-gradient(135deg, #caf0f8, #48cae4, #0096c7); }
+    .rank-badge.tier-C { background: linear-gradient(135deg, #ffe8d6, #f4a261, #e76f51); }
+    .rank-badge.tier-D { background: linear-gradient(135deg, #e9ecef, #adb5bd, #6c757d); color: #fff; }
+
+    .rank-info-title {
+      font-family: 'Fredoka', sans-serif;
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: var(--accent-gold);
+      line-height: 1.15;
+    }
+
+    .rank-info-sub {
+      margin-top: 3px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .leaderboard-box {
+      margin: 0 0 16px;
+      padding: 10px 12px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      text-align: left;
+    }
+
+    .name-entry-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 12px;
+    }
+
+    .name-input {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 13px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.86rem;
+      font-weight: 500;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+      transition: border-color 0.18s ease, background 0.18s ease;
+    }
+
+    .name-input::placeholder {
+      color: rgba(235, 248, 238, 0.48);
+    }
+
+    .name-input:focus {
+      border-color: var(--accent-gold);
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .name-save-btn {
+      padding: 9px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 209, 102, 0.45);
+      background: rgba(255, 209, 102, 0.18);
+      color: var(--accent-gold);
+      font-family: 'Fredoka', sans-serif;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+
+    .name-save-btn:hover {
+      background: rgba(255, 209, 102, 0.28);
+    }
+
+    .name-save-btn:active {
+      transform: scale(0.95);
+    }
+
+    .leaderboard-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent-green);
+      margin-bottom: 6px;
+      padding: 0 4px;
+    }
+
+    .leaderboard-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 148px;
+      overflow-y: auto;
+    }
+
+    .lb-row {
+      display: grid;
+      grid-template-columns: 24px 24px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      font-size: 0.78rem;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-main);
+    }
+
+    .lb-row.current {
+      background: rgba(255, 209, 102, 0.18);
+      border: 1px solid rgba(255, 209, 102, 0.45);
+    }
+
+    .lb-pos {
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .lb-tier {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      font-family: 'Fredoka', sans-serif;
+      font-weight: 700;
+      font-size: 0.78rem;
+      background: rgba(255, 209, 102, 0.24);
+      color: var(--accent-gold);
+    }
+
+    .lb-main {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .lb-name {
+      font-weight: 600;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lb-meta {
+      color: var(--text-muted);
+      font-size: 0.71rem;
+    }
+
+    .lb-score {
+      font-family: 'Fredoka', sans-serif;
+      font-weight: 700;
+      color: var(--accent-gold);
+    }
+
+    /* Subtle red vignette flash on taking a hit */
+    .hit-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 45%, rgba(230, 57, 70, 0.55) 100%);
+      opacity: 0;
+      transition: opacity 0.22s ease;
+    }
+
+    .hit-flash.active {
+      opacity: 1;
+    }
+
+    @media (max-width: 600px) {
+      .hud-top {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+      }
+      .hud-pill {
+        gap: 8px;
+        padding: 6px 11px;
+      }
+      .level-label, .fruit-counter, .score-counter {
+        font-size: 0.8rem;
+      }
+      .altitude-rail {
+        right: 10px;
+      }
+      .rail-track {
+        height: 150px;
+      }
+      .controls-hint {
+        display: none;
+      }
+      .card {
+        padding: 22px 18px 18px;
+      }
+      .card h1 {
+        font-size: 2.1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Stage -->
+  <div id="canvas-container"></div>
+
+  <!-- Hit Vignette Flash -->
+  <div id="hit-flash" class="hit-flash"></div>
+
+  <!-- Top Minimalistic HUD -->
+  <div id="hud-top" class="hud-top">
+    <div class="hud-left-group">
+      <div class="hud-pill">
+        <div id="lives-container" class="lives-wrap" aria-label="Lives"></div>
+        <div class="divider-dot"></div>
+        <div id="level-display" class="level-label">Lvl 1</div>
+        <div class="divider-dot"></div>
+        <div id="fruit-display" class="fruit-counter" title="Bonus Fruits">🥭 0/4</div>
+        <div class="divider-dot"></div>
+        <div id="score-display" class="score-counter" title="Bonus Score">⭐ 0</div>
+      </div>
+
+      <!-- Glowing Yellow Jabuticaba Super Mode Indicator -->
+      <div id="super-badge" class="super-badge" title="Jabuticaba Super Mode">
+        <!-- Inline SVG Jabuticaba Berry Cluster Icon -->
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 4C13.5 2.4 16.5 2.4 17.5 4.2C15.5 5 13.6 5.2 12 4Z" fill="#52b788"/>
+          <circle cx="9" cy="11" r="4.2" fill="#2d0c3a" stroke="#ffd60a" stroke-width="1.2"/>
+          <circle cx="15" cy="11" r="4.2" fill="#3c114d" stroke="#ffd60a" stroke-width="1.2"/>
+          <circle cx="12" cy="15.8" r="4.4" fill="#22072e" stroke="#ffd60a" stroke-width="1.2"/>
+          <circle cx="8" cy="9.6" r="1.1" fill="#e0aaff" opacity="0.8"/>
+          <circle cx="14.2" cy="9.6" r="1.1" fill="#e0aaff" opacity="0.8"/>
+          <circle cx="11" cy="14.5" r="1.2" fill="#e0aaff" opacity="0.85"/>
+        </svg>
+        <div class="super-bar-track">
+          <div id="super-bar-fill" class="super-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-actions">
+      <button id="btn-sound" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">
+        <svg id="icon-sound-on" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="icon-sound-off" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+      <button id="btn-pause" class="icon-btn" title="Pause" aria-label="Pause">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="6" y="4" width="4" height="16" rx="1.5"></rect>
+          <rect x="14" y="4" width="4" height="16" rx="1.5"></rect>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Right-Edge Minimalistic Altitude Rail -->
+  <div id="altitude-rail" class="altitude-rail">
+    <div id="nest-pip" class="nest-pip" title="Nest">🪺</div>
+    <div class="rail-track">
+      <div id="altitude-fill" class="rail-fill"></div>
+      <div id="altitude-fruits"></div>
+      <div id="altitude-bird" class="rail-bird-dot"></div>
+    </div>
+  </div>
+
+  <!-- Transient Center Toast -->
+  <div id="toast" class="toast">
+    <div id="toast-title" class="toast-title"></div>
+    <div id="toast-sub" class="toast-sub"></div>
+  </div>
+
+  <!-- Skip Intro Button -->
+  <button id="btn-skip-intro" class="skip-intro-btn">Skip Intro →</button>
+
+  <!-- Bottom Controls & Touch Pad -->
+  <div id="hud-bottom" class="hud-bottom">
+    <div id="controls-hint" class="controls-hint">
+      Space: Flap to Rosa &nbsp;·&nbsp; ↑ ↓ Glide &amp; Steer &nbsp;·&nbsp; Jabuticaba: Super Glow
+    </div>
+    <div id="touch-controls" class="touch-controls">
+      <button id="btn-up" class="ctrl-btn ctrl-arrow" aria-label="Aim Up">↑</button>
+      <button id="btn-flap" class="ctrl-btn ctrl-flap" aria-label="Flap Wings">FLAP</button>
+      <button id="btn-down" class="ctrl-btn ctrl-arrow" aria-label="Aim Down">↓</button>
+    </div>
+  </div>
+
+  <!-- Title Screen Overlay -->
+  <div id="overlay-title" class="overlay visible">
+    <div class="card">
+      <h1>Tucano</h1>
+      <div class="subtitle">Mata Atlântica</div>
+      <p class="desc">
+        Fly to the soothing synth waltz of Pixinguinha's <em>Rosa</em> and spiral up an infinitely taller rainforest tree. Collect bonus fruits, grab a glossy <strong>Jabuticaba</strong> for glowing yellow Super Mode, and watch out for porcupines, branch sloths, twin tree snakes, and hornet nests!
+      </p>
+      <div class="mini-keys">
+        <div class="key-chip"><span class="key-cap">↑</span><span class="key-cap">↓</span> Aim Up / Down</div>
+        <div class="key-chip"><span class="key-cap">SPACE</span> Flap Wings (Rosa)</div>
+      </div>
+      <button id="btn-start" class="primary-btn">Begin Flight</button>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="overlay-pause" class="overlay">
+    <div class="card">
+      <h2>Paused</h2>
+      <div class="subtitle">Mata Atlântica</div>
+      <p class="desc">Take a breath among the bromeliads and Ipê blossoms.</p>
+      <button id="btn-resume" class="primary-btn">Resume Flight</button>
+      <button id="btn-restart-pause" class="secondary-btn">Restart from Level 1</button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="overlay-gameover" class="overlay">
+    <div class="card">
+      <h2>Out of Feathers</h2>
+      <div class="subtitle">Flight Ranking</div>
+
+      <div class="rank-banner">
+        <div id="go-rank-badge" class="rank-badge tier-D">D</div>
+        <div>
+          <div id="go-rank-title" class="rank-info-title">Filhote Curioso</div>
+          <div id="go-rank-sub" class="rank-info-sub">Keep flapping up the Mata Atlântica!</div>
+        </div>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat-box">
+          <div class="stat-label">Level</div>
+          <div id="go-level" class="stat-val">1</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Best Level</div>
+          <div id="go-best" class="stat-val">1</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Final Score</div>
+          <div id="go-score" class="stat-val">0</div>
+        </div>
+      </div>
+
+      <div class="name-entry-row">
+        <input
+          id="go-name-input"
+          class="name-input"
+          type="text"
+          maxlength="18"
+          placeholder="Write your name for the board..."
+          autocomplete="off"
+          aria-label="Player name for ranking board"
+        />
+        <button id="go-name-save" class="name-save-btn" type="button">Save</button>
+      </div>
+
+      <div class="leaderboard-box">
+        <div class="leaderboard-head">
+          <span>Top Canopy Rankings</span>
+          <span id="go-placement">Rank #1</span>
+        </div>
+        <div id="go-leaderboard" class="leaderboard-list"></div>
+      </div>
+
+      <button id="btn-retry" class="primary-btn">Fly Again</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ---------------------------------------------------------------------
+      // CONSTANTS & LEVEL THEMES
+      // ---------------------------------------------------------------------
+      const MAX_LIVES        = 3;
+      const TRUNK_RADIUS     = 2.6;
+      const ORBIT_RADIUS     = 4.85;
+      const FLOOR_Y          = 1.65;
+      const BASE_TREE_HEIGHT = 28;
+      const HEIGHT_PER_LEVEL = 9;
+
+      const LEVEL_THEMES = [
+        { name: 'Morning Canopy',   sky: 0x6ec6d8, fog: 0x76c7b7, sun: 0xfff3d1, hemiSky: 0x9be7ff, hemiGnd: 0x264c2e },
+        { name: 'Golden Mist',      sky: 0xe6b57e, fog: 0xdca77c, sun: 0xffd591, hemiSky: 0xffe4b5, hemiGnd: 0x384d27 },
+        { name: 'Emerald Shower',   sky: 0x5c9ead, fog: 0x67a39b, sun: 0xd9f2e6, hemiSky: 0x8ad1d1, hemiGnd: 0x1d4029 },
+        { name: 'Serra Sunset',     sky: 0xd9806c, fog: 0xc97b74, sun: 0xffb38a, hemiSky: 0xffc6a8, hemiGnd: 0x362a28 },
+        { name: 'Twilight Blossom', sky: 0x45587c, fog: 0x52647e, sun: 0xffcfa3, hemiSky: 0x8ea4d2, hemiGnd: 0x1c2b26 }
+      ];
+
+      const FRUIT_TYPES = [
+        { id: 'caju',     label: 'Caju',     pipColor: '#ff595e', puffColor: 0xff595e },
+        { id: 'papaya',   label: 'Papaya',   pipColor: '#ff9f1c', puffColor: 0xff9f1c },
+        { id: 'maracuja', label: 'Maracujá', pipColor: '#ffd60a', puffColor: 0xffd60a },
+        { id: 'banana',   label: 'Bananas',  pipColor: '#ffe66d', puffColor: 0xffe66d }
+      ];
+
+      // ---------------------------------------------------------------------
+      // DOM REFERENCES
+      // ---------------------------------------------------------------------
+      const container       = document.getElementById('canvas-container');
+      const hitFlashEl      = document.getElementById('hit-flash');
+      const hudTop          = document.getElementById('hud-top');
+      const hudBottom       = document.getElementById('hud-bottom');
+      const altitudeRail    = document.getElementById('altitude-rail');
+      const altitudeFill    = document.getElementById('altitude-fill');
+      const altitudeBird    = document.getElementById('altitude-bird');
+      const altitudeFruits  = document.getElementById('altitude-fruits');
+      const livesContainer  = document.getElementById('lives-container');
+      const levelDisplay    = document.getElementById('level-display');
+      const fruitDisplay    = document.getElementById('fruit-display');
+      const scoreDisplay    = document.getElementById('score-display');
+      const superBadge      = document.getElementById('super-badge');
+      const superBarFill    = document.getElementById('super-bar-fill');
+      const toastEl         = document.getElementById('toast');
+      const toastTitle      = document.getElementById('toast-title');
+      const toastSub        = document.getElementById('toast-sub');
+      const btnSkipIntro    = document.getElementById('btn-skip-intro');
+      const overlayTitle    = document.getElementById('overlay-title');
+      const overlayPause    = document.getElementById('overlay-pause');
+      const overlayGameOver = document.getElementById('overlay-gameover');
+      const goLevelEl       = document.getElementById('go-level');
+      const goBestEl        = document.getElementById('go-best');
+      const goScoreEl       = document.getElementById('go-score');
+      const goRankBadgeEl   = document.getElementById('go-rank-badge');
+      const goRankTitleEl   = document.getElementById('go-rank-title');
+      const goRankSubEl     = document.getElementById('go-rank-sub');
+      const goPlacementEl   = document.getElementById('go-placement');
+      const goLeaderboardEl = document.getElementById('go-leaderboard');
+      const goNameInput     = document.getElementById('go-name-input');
+      const goNameSave      = document.getElementById('go-name-save');
+      const btnStart        = document.getElementById('btn-start');
+      const btnResume       = document.getElementById('btn-resume');
+      const btnRestartPause = document.getElementById('btn-restart-pause');
+      const btnRetry        = document.getElementById('btn-retry');
+      const btnSound        = document.getElementById('btn-sound');
+      const btnPause        = document.getElementById('btn-pause');
+      const iconSoundOn     = document.getElementById('icon-sound-on');
+      const iconSoundOff    = document.getElementById('icon-sound-off');
+      const btnUp           = document.getElementById('btn-up');
+      const btnDown         = document.getElementById('btn-down');
+      const btnFlap         = document.getElementById('btn-flap');
+
+      // ---------------------------------------------------------------------
+      // PROCEDURAL SOUND ENGINE (TONE.JS — SOOTHING SYNTH "ROSA" BY PIXINGUINHA)
+      // ---------------------------------------------------------------------
+      // Based on the solo piano score of "Rosa" (Valsa-Choro) by Pixinguinha &
+      // Otávio de Souza in C Major (Section A) / A Minor (Section B), 3/4 waltz.
+      const ROSA_MELODY = [
+        // Section A — C Major ("Tu és, divina e graciosa, estátua majestosa do amor...")
+        { n: 'G4',  d: '4n', c: ['C3', 'E3', 'G3'] },
+        { n: 'E5',  d: '2n', c: ['C3', 'G3', 'B3'] },
+        { n: 'Eb5', d: '8n', c: ['Eb3', 'F#3', 'A3'] },
+        { n: 'D5',  d: '8n' },
+        { n: 'C5',  d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'F#4', d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'D5',  d: '4n', c: ['D3', 'F3', 'A3'] },
+        { n: 'B4',  d: '4n', c: ['G2', 'D3', 'F3'] },
+        { n: 'D5',  d: '8n' },
+        { n: 'C5',  d: '8n' },
+        { n: 'B4',  d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'G4',  d: '8n' },
+        { n: 'F4',  d: '8n' },
+        { n: 'E4',  d: '4n', c: ['C3', 'E3', 'G3'] },
+        { n: 'G4',  d: '4n' },
+        { n: 'E5',  d: '2n', c: ['C3', 'G3', 'B3'] },
+
+        // ("Por Deus esculturada e formada com ardor...")
+        { n: 'Eb5', d: '8n', c: ['Eb3', 'F#3', 'C4'] },
+        { n: 'D5',  d: '8n' },
+        { n: 'C5',  d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'F#4', d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'D5',  d: '4n', c: ['D3', 'F3', 'A3'] },
+        { n: 'B4',  d: '8n', c: ['G2', 'D3', 'F3'] },
+        { n: 'A4',  d: '8n' },
+        { n: 'G#4', d: '8n', c: ['E2', 'B2', 'D3'] },
+        { n: 'A4',  d: '8n' },
+        { n: 'B4',  d: '8n' },
+        { n: 'D5',  d: '8n' },
+        { n: 'E5',  d: '2n', c: ['E2', 'G#2', 'D3'] },
+
+        // ("Da alma, da mais linda flor, de mais ativo olor...")
+        { n: 'C5',  d: '4n', c: ['A2', 'E3', 'A3'] },
+        { n: 'A4',  d: '4n' },
+        { n: 'E5',  d: '4n' },
+        { n: 'D5',  d: '8n', c: ['G2', 'E3', 'A3'] },
+        { n: 'C5',  d: '8n' },
+        { n: 'B4',  d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'G4',  d: '4n' },
+        { n: 'F#4', d: '8n', c: ['A2', 'C#3', 'G3'] },
+        { n: 'G4',  d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'B4',  d: '8n' },
+        { n: 'C#5', d: '8n' },
+        { n: 'E5',  d: '4n', c: ['A2', 'E3', 'G3'] },
+
+        // ("Que na vida é preferida pelo beija-flor...")
+        { n: 'F5',  d: '4n', c: ['D3', 'F3', 'A3'] },
+        { n: 'E5',  d: '8n' },
+        { n: 'D5',  d: '8n' },
+        { n: 'A4',  d: '4n' },
+        { n: 'D5',  d: '8n', c: ['D3', 'F#3', 'C4'] },
+        { n: 'C5',  d: '8n' },
+        { n: 'B4',  d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'G#4', d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'B4',  d: '4n', c: ['G2', 'D3', 'F3'] },
+        { n: 'A4',  d: '8n' },
+        { n: 'G4',  d: '8n' },
+        { n: 'F4',  d: '8n' },
+        { n: 'E4',  d: '8n' },
+        { n: 'D4',  d: '4n' },
+
+        // ("Se Deus me fora tão clemente... Formada numa tela deslumbrante e bela...")
+        { n: 'G4',  d: '4n', c: ['C3', 'E3', 'G3'] },
+        { n: 'E5',  d: '2n' },
+        { n: 'Eb5', d: '8n', c: ['Eb3', 'F#3', 'A3'] },
+        { n: 'D5',  d: '8n' },
+        { n: 'C5',  d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'D5',  d: '4n', c: ['D3', 'F3', 'A3'] },
+        { n: 'B4',  d: '8n', c: ['G2', 'D3', 'F3'] },
+        { n: 'C5',  d: '8n' },
+        { n: 'D5',  d: '8n' },
+        { n: 'E5',  d: '8n' },
+        { n: 'F5',  d: '8n', c: ['C3', 'E3', 'Bb3'] },
+        { n: 'G5',  d: '8n' },
+        { n: 'Bb5', d: '4n' },
+        { n: 'A5',  d: '2n', c: ['F2', 'C3', 'A3'] },
+        { n: 'G5',  d: '8n' },
+        { n: 'F5',  d: '8n' },
+        { n: 'E5',  d: '8n' },
+        { n: 'D5',  d: '8n' },
+        { n: 'C5',  d: '4n' },
+        { n: 'Ab5', d: '4n', c: ['F2', 'C3', 'Ab3'] },
+        { n: 'G5',  d: '8n' },
+        { n: 'F5',  d: '8n' },
+        { n: 'Eb5', d: '8n' },
+        { n: 'D5',  d: '8n' },
+        { n: 'C5',  d: '4n', c: ['C3', 'E3', 'G3'] },
+        { n: 'E5',  d: '8n', c: ['A2', 'C#3', 'G3'] },
+        { n: 'D5',  d: '8n' },
+        { n: 'C#5', d: '8n' },
+        { n: 'D5',  d: '8n', c: ['D3', 'F3', 'A3'] },
+        { n: 'E5',  d: '8n' },
+        { n: 'F5',  d: '8n' },
+        { n: 'D5',  d: '4n', c: ['G2', 'D3', 'F3'] },
+        { n: 'B4',  d: '4n' },
+        { n: 'C5',  d: '2n', c: ['C3', 'E3', 'G3'] },
+
+        // Section B — A Minor ("Tu és a forma ideal, estátua magistral, oh alma perenal...")
+        { n: 'E5',  d: '4n', c: ['A2', 'C3', 'E3'] },
+        { n: 'C5',  d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'B4',  d: '8n' },
+        { n: 'C5',  d: '8n' },
+        { n: 'D5',  d: '8n' },
+        { n: 'E5',  d: '4n' },
+        { n: 'F5',  d: '4n', c: ['D3', 'F3', 'A3'] },
+        { n: 'E5',  d: '8n' },
+        { n: 'D5',  d: '8n' },
+        { n: 'C5',  d: '8n' },
+        { n: 'B4',  d: '4n', c: ['E2', 'G#2', 'D3'] },
+        { n: 'G#4', d: '8n' },
+        { n: 'B4',  d: '8n' },
+        { n: 'E5',  d: '4n' },
+        { n: 'D5',  d: '8n', c: ['A2', 'C3', 'E3'] },
+        { n: 'C5',  d: '8n' },
+        { n: 'B4',  d: '8n' },
+        { n: 'A4',  d: '8n' },
+        { n: 'G#4', d: '8n' },
+        { n: 'A4',  d: '4n' },
+        { n: 'C5',  d: '4n' },
+        { n: 'E5',  d: '4n', c: ['A2', 'C#3', 'G3'] },
+        { n: 'G5',  d: '4n' },
+        { n: 'F5',  d: '4n', c: ['D3', 'F3', 'A3'] },
+        { n: 'E5',  d: '8n' },
+        { n: 'D5',  d: '8n' },
+        { n: 'C#5', d: '8n' },
+        { n: 'D5',  d: '8n' },
+        { n: 'F5',  d: '4n' },
+        { n: 'F#5', d: '8n', c: ['B2', 'D#3', 'A3'] },
+        { n: 'E5',  d: '8n' },
+        { n: 'D#5', d: '8n' },
+        { n: 'E5',  d: '8n', c: ['E2', 'G#2', 'D3'] },
+        { n: 'F#5', d: '8n' },
+        { n: 'G#5', d: '8n' },
+        { n: 'A5',  d: '4n', c: ['A2', 'C3', 'E3'] },
+        { n: 'E5',  d: '8n' },
+        { n: 'D5',  d: '8n' },
+        { n: 'C5',  d: '8n' },
+        { n: 'B4',  d: '8n' },
+        { n: 'A4',  d: '4n' },
+        { n: 'F5',  d: '4n', c: ['D3', 'F3', 'A3'] },
+        { n: 'E5',  d: '8n' },
+        { n: 'D5',  d: '8n' },
+        { n: 'C5',  d: '8n', c: ['Eb3', 'F#3', 'A3'] },
+        { n: 'B4',  d: '8n' },
+        { n: 'A4',  d: '4n', c: ['A2', 'C3', 'E3'] },
+        { n: 'E5',  d: '4n', c: ['E2', 'G#2', 'D3'] },
+        { n: 'D5',  d: '8n' },
+        { n: 'C5',  d: '8n' },
+        { n: 'B4',  d: '8n' },
+        { n: 'A4',  d: '8n', c: ['A2', 'C3', 'E3'] },
+        { n: 'G4',  d: '4n', c: ['G2', 'D3', 'F3'] }
+      ];
+
+      const sound = {
+        initialized: false,
+        muted: false,
+        melodyIndex: 0,
+        lastChord: ['C3', 'E3', 'G3'],
+        soothingSynth: null,
+        warmLayerSynth: null,
+        padChordSynth: null,
+        glideBellSynth: null,
+        flapSynth: null,
+        chirpSynth: null,
+        hitSynth: null,
+        crackSynth: null,
+        chimeSynth: null,
+        fruitSynth: null,
+        snakeHissSynth: null,
+        hornetSynth: null,
+        powerupSynth: null,
+        ambientTimer: 5.5,
+
+        init() {
+          if (this.initialized || typeof Tone === 'undefined') return;
+          try {
+            Tone.start();
+
+            // Lush soothing synth bus: gentle low-pass warmth + subtle dreamy echo
+            const warmFilter = new Tone.Filter(1200, 'lowpass').toDestination();
+            const dreamyDelay = new Tone.FeedbackDelay('8n.', 0.22).connect(warmFilter);
+            dreamyDelay.wet.value = 0.24;
+
+            // Primary velvety sine lead for Pixinguinha's "Rosa"
+            this.soothingSynth = new Tone.Synth({
+              oscillator: { type: 'sine' },
+              envelope: { attack: 0.045, decay: 0.28, sustain: 0.42, release: 0.72 }
+            }).connect(dreamyDelay);
+            this.soothingSynth.volume.value = -9;
+
+            // Soft triangle overtone shimmer layered subtly over the sine lead
+            this.warmLayerSynth = new Tone.Synth({
+              oscillator: { type: 'triangle' },
+              envelope: { attack: 0.06, decay: 0.25, sustain: 0.2, release: 0.55 }
+            }).connect(warmFilter);
+            this.warmLayerSynth.volume.value = -21;
+
+            // Floating warm waltz pad chords
+            this.padChordSynth = new Tone.PolySynth(Tone.Synth, {
+              oscillator: { type: 'sine' },
+              envelope: { attack: 0.09, decay: 0.4, sustain: 0.25, release: 0.95 }
+            }).connect(warmFilter);
+            this.padChordSynth.volume.value = -19;
+
+            // Delicate soothing harmonic sparkle when gliding/steering with Up/Down arrows
+            this.glideBellSynth = new Tone.Synth({
+              oscillator: { type: 'sine' },
+              envelope: { attack: 0.04, decay: 0.22, sustain: 0.1, release: 0.5 }
+            }).connect(dreamyDelay);
+            this.glideBellSynth.volume.value = -20;
+
+            // Subtle airy wing flutter layered beneath the Rosa synth note
+            const flapFilter = new Tone.Filter(520, 'bandpass').toDestination();
+            this.flapSynth = new Tone.NoiseSynth({
+              noise: { type: 'pink' },
+              envelope: { attack: 0.012, decay: 0.08, sustain: 0 }
+            }).connect(flapFilter);
+            this.flapSynth.volume.value = -21;
+
+            // Bright tropical bird chirp
+            this.chirpSynth = new Tone.Synth({
+              oscillator: { type: 'sine' },
+              envelope: { attack: 0.01, decay: 0.14, sustain: 0.05, release: 0.14 }
+            }).toDestination();
+            this.chirpSynth.volume.value = -14;
+
+            // Soft cushioned impact thump when hit by a hazard
+            this.hitSynth = new Tone.MembraneSynth({
+              pitchDecay: 0.08,
+              octaves: 3,
+              envelope: { attack: 0.005, decay: 0.28, sustain: 0 }
+            }).toDestination();
+            this.hitSynth.volume.value = -8;
+
+            // Crisp eggshell crack
+            const crackFilter = new Tone.Filter(1800, 'highpass').toDestination();
+            this.crackSynth = new Tone.NoiseSynth({
+              noise: { type: 'white' },
+              envelope: { attack: 0.004, decay: 0.09, sustain: 0 }
+            }).connect(crackFilter);
+            this.crackSynth.volume.value = -12;
+
+            // Warm marimba-like victory arpeggio for reaching the nest
+            this.chimeSynth = new Tone.PolySynth(Tone.Synth, {
+              oscillator: { type: 'triangle' },
+              envelope: { attack: 0.02, decay: 0.3, sustain: 0.12, release: 0.45 }
+            }).toDestination();
+            this.chimeSynth.volume.value = -10;
+
+            // Juicy pluck for bonus fruit collection
+            this.fruitSynth = new Tone.Synth({
+              oscillator: { type: 'triangle' },
+              envelope: { attack: 0.008, decay: 0.14, sustain: 0.04, release: 0.16 }
+            }).toDestination();
+            this.fruitSynth.volume.value = -11;
+
+            // Sibilant high-pass hiss for the chasing emerald tree snakes
+            const hissFilter = new Tone.Filter(2600, 'highpass').toDestination();
+            this.snakeHissSynth = new Tone.NoiseSynth({
+              noise: { type: 'white' },
+              envelope: { attack: 0.04, decay: 0.38, sustain: 0.08, release: 0.22 }
+            }).connect(hissFilter);
+            this.snakeHissSynth.volume.value = -14;
+
+            // Angry buzzing hornet swarm alert
+            const buzzFilter = new Tone.Filter(950, 'bandpass').toDestination();
+            this.hornetSynth = new Tone.Synth({
+              oscillator: { type: 'sawtooth' },
+              envelope: { attack: 0.02, decay: 0.24, sustain: 0.16, release: 0.18 }
+            }).connect(buzzFilter);
+            this.hornetSynth.volume.value = -13;
+
+            // Radiant golden chord for Jabuticaba Super Mode
+            this.powerupSynth = new Tone.PolySynth(Tone.Synth, {
+              oscillator: { type: 'triangle' },
+              envelope: { attack: 0.015, decay: 0.28, sustain: 0.14, release: 0.45 }
+            }).toDestination();
+            this.powerupSynth.volume.value = -9;
+
+            this.initialized = true;
+          } catch (err) {
+            // Stay silent gracefully if audio context is blocked
+          }
+        },
+
+        resetMelody() {
+          this.melodyIndex = 0;
+          this.lastChord = ['C3', 'E3', 'G3'];
+        },
+
+        toggleMute() {
+          this.muted = !this.muted;
+          iconSoundOn.style.display = this.muted ? 'none' : 'block';
+          iconSoundOff.style.display = this.muted ? 'block' : 'none';
+        },
+
+        playFlap() {
+          if (this.muted || !this.initialized) return;
+          try {
+            const now = Tone.now();
+            const step = ROSA_MELODY[this.melodyIndex % ROSA_MELODY.length];
+            this.melodyIndex = (this.melodyIndex + 1) % ROSA_MELODY.length;
+
+            if (step) {
+              const dur = step.d || '4n';
+              if (this.soothingSynth) {
+                this.soothingSynth.triggerAttackRelease(step.n, dur, now);
+              }
+              if (this.warmLayerSynth) {
+                this.warmLayerSynth.triggerAttackRelease(step.n, dur, now);
+              }
+              if (step.c) {
+                this.lastChord = step.c;
+                if (this.padChordSynth) {
+                  this.padChordSynth.triggerAttackRelease(step.c, '2n', now);
+                }
+              }
+            }
+            if (this.flapSynth) {
+              this.flapSynth.triggerAttackRelease('16n', now);
+            }
+          } catch (e) {}
+        },
+
+        playMovementNote(isUp) {
+          if (this.muted || !this.initialized || !this.glideBellSynth) return;
+          try {
+            const now = Tone.now();
+            const chord = this.lastChord || ['C3', 'E3', 'G3'];
+            const baseNote = isUp ? chord[chord.length - 1] : chord[0];
+            // Transpose softly up an octave so steering glides shimmer in Rosa's harmony
+            const octShift = baseNote.replace(/(\d)$/, (m) => String(Math.min(6, parseInt(m, 10) + 1)));
+            this.glideBellSynth.triggerAttackRelease(octShift, '8n', now);
+          } catch (e) {}
+        },
+
+        playChirp() {
+          if (this.muted || !this.initialized || !this.chirpSynth) return;
+          try {
+            const now = Tone.now();
+            this.chirpSynth.triggerAttackRelease('G5', '16n', now);
+            this.chirpSynth.triggerAttackRelease('C6', '16n', now + 0.09);
+          } catch (e) {}
+        },
+
+        playAmbientBird(dt) {
+          if (this.muted || !this.initialized || !this.chirpSynth) return;
+          this.ambientTimer -= dt;
+          if (this.ambientTimer <= 0) {
+            this.ambientTimer = 6.5 + Math.random() * 7.5;
+            try {
+              const now = Tone.now();
+              const notes = ['E5', 'G5', 'A5', 'C6'];
+              const n1 = notes[Math.floor(Math.random() * notes.length)];
+              this.chirpSynth.triggerAttackRelease(n1, '16n', now, 0.32);
+              this.chirpSynth.triggerAttackRelease('E6', '32n', now + 0.11, 0.22);
+            } catch (e) {}
+          }
+        },
+
+        playCrack() {
+          if (this.muted || !this.initialized || !this.crackSynth) return;
+          try {
+            this.crackSynth.triggerAttackRelease('16n');
+          } catch (e) {}
+        },
+
+        playHit() {
+          if (this.muted || !this.initialized || !this.hitSynth) return;
+          try {
+            const now = Tone.now();
+            this.hitSynth.triggerAttackRelease('C2', '8n', now);
+            if (this.soothingSynth) {
+              // Gentle descending sigh matching the little fall animation
+              this.soothingSynth.triggerAttackRelease('A4', '16n', now + 0.04);
+              this.soothingSynth.triggerAttackRelease('E4', '8n', now + 0.14);
+            }
+          } catch (e) {}
+        },
+
+        playSnakeHiss() {
+          if (this.muted || !this.initialized || !this.snakeHissSynth) return;
+          try {
+            this.snakeHissSynth.triggerAttackRelease('4n');
+          } catch (e) {}
+        },
+
+        playHornetBuzz() {
+          if (this.muted || !this.initialized || !this.hornetSynth) return;
+          try {
+            const now = Tone.now();
+            this.hornetSynth.triggerAttackRelease('G3', '16n', now);
+            this.hornetSynth.triggerAttackRelease('Ab3', '16n', now + 0.08);
+            this.hornetSynth.triggerAttackRelease('G3', '8n', now + 0.16);
+          } catch (e) {}
+        },
+
+        playJabuticabaSuper() {
+          if (this.muted || !this.initialized || !this.powerupSynth) return;
+          try {
+            const now = Tone.now();
+            this.powerupSynth.triggerAttackRelease(['D5', 'F#5', 'A5'], '8n', now);
+            this.powerupSynth.triggerAttackRelease(['F#5', 'A5', 'D6'], '4n', now + 0.12);
+          } catch (e) {}
+        },
+
+        playFruitCollect(allDone = false) {
+          if (this.muted || !this.initialized || !this.fruitSynth) return;
+          try {
+            const now = Tone.now();
+            if (allDone) {
+              this.fruitSynth.triggerAttackRelease('C5', '16n', now);
+              this.fruitSynth.triggerAttackRelease('E5', '16n', now + 0.08);
+              this.fruitSynth.triggerAttackRelease('G5', '16n', now + 0.16);
+              this.fruitSynth.triggerAttackRelease('C6', '8n', now + 0.24);
+            } else {
+              this.fruitSynth.triggerAttackRelease('G5', '16n', now);
+              this.fruitSynth.triggerAttackRelease('B5', '16n', now + 0.07);
+            }
+          } catch (e) {}
+        },
+
+        playNestWin() {
+          if (this.muted || !this.initialized || !this.chimeSynth) return;
+          try {
+            const now = Tone.now();
+            this.chimeSynth.triggerAttackRelease(['C4', 'E4', 'G4'], '8n', now);
+            this.chimeSynth.triggerAttackRelease(['E4', 'G4', 'B4'], '8n', now + 0.14);
+            this.chimeSynth.triggerAttackRelease(['G4', 'B4', 'D5'], '8n', now + 0.28);
+            this.chimeSynth.triggerAttackRelease(['C5', 'E5', 'G5'], '2n', now + 0.42);
+          } catch (e) {}
+        }
+      };
+
+      // ---------------------------------------------------------------------
+      // RANKING TIERS & LOCAL LEADERBOARD HELPERS
+      // ---------------------------------------------------------------------
+      const LEADERBOARD_KEY = 'tucano_mata_rankings_v1';
+      const LAST_NAME_KEY   = 'tucano_mata_last_name_v1';
+      let leaderboardCache  = [];
+      let currentRunId      = null;
+      let lastPlayerName    = '';
+      let saveBtnTimer      = null;
+
+      try {
+        lastPlayerName = (localStorage.getItem(LAST_NAME_KEY) || '').trim().slice(0, 18);
+      } catch (e) {
+        lastPlayerName = '';
+      }
+
+      const RANK_TIERS = [
+        { grade: 'S', title: 'Rei da Mata',         sub: 'Supreme canopy sovereign of the Atlantic Forest!', minScore: 2600, minLevel: 6 },
+        { grade: 'A', title: 'Guardião da Copa',    sub: 'Masterful spiral flight among the giant Ipês!',    minScore: 1500, minLevel: 4 },
+        { grade: 'B', title: 'Voo de Ouro',         sub: 'Graceful waltz flyer riding the rainforest wind.', minScore: 800,  minLevel: 3 },
+        { grade: 'C', title: 'Explorador da Serra', sub: 'Climbing high past sloths, boas, and porcupines.', minScore: 350,  minLevel: 2 },
+        { grade: 'D', title: 'Filhote Curioso',     sub: 'Fresh from the shell — flap higher next time!',    minScore: 0,    minLevel: 1 }
+      ];
+
+      function computeRankTier(score, level) {
+        for (let i = 0; i < RANK_TIERS.length; i++) {
+          const t = RANK_TIERS[i];
+          if (score >= t.minScore || level >= t.minLevel) {
+            return t;
+          }
+        }
+        return RANK_TIERS[RANK_TIERS.length - 1];
+      }
+
+      function loadLeaderboard() {
+        try {
+          const raw = localStorage.getItem(LEADERBOARD_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              leaderboardCache = parsed;
+              return parsed.slice();
+            }
+          }
+        } catch (e) {}
+        return leaderboardCache.slice();
+      }
+
+      function saveLeaderboard(list) {
+        leaderboardCache = list.slice();
+        try {
+          localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(list));
+        } catch (e) {}
+      }
+
+      function renderLeaderboardList(topList, highlightId) {
+        goLeaderboardEl.innerHTML = '';
+        for (let i = 0; i < topList.length; i++) {
+          const r = topList[i];
+          const isCurrent = r.id === highlightId;
+          const row = document.createElement('div');
+          row.className = 'lb-row' + (isCurrent ? ' current' : '');
+
+          const posEl = document.createElement('span');
+          posEl.className = 'lb-pos';
+          posEl.textContent = '#' + (i + 1);
+
+          const tierEl = document.createElement('span');
+          tierEl.className = 'lb-tier';
+          tierEl.textContent = r.grade || 'D';
+
+          const mainEl = document.createElement('div');
+          mainEl.className = 'lb-main';
+
+          const nameEl = document.createElement('span');
+          nameEl.className = 'lb-name';
+          const displayName = (r.name && String(r.name).trim()) ? String(r.name).trim() : 'Tucano';
+          nameEl.textContent = displayName + (isCurrent ? ' (You)' : '');
+
+          const metaEl = document.createElement('span');
+          metaEl.className = 'lb-meta';
+          metaEl.textContent = 'Lvl ' + r.level + ' · 🥭 ' + (r.fruits || 0);
+
+          mainEl.appendChild(nameEl);
+          mainEl.appendChild(metaEl);
+
+          const scoreEl = document.createElement('span');
+          scoreEl.className = 'lb-score';
+          scoreEl.textContent = '⭐ ' + r.score;
+
+          row.appendChild(posEl);
+          row.appendChild(tierEl);
+          row.appendChild(mainEl);
+          row.appendChild(scoreEl);
+          goLeaderboardEl.appendChild(row);
+        }
+      }
+
+      function updateCurrentRunName(rawName, showConfirm = false) {
+        const cleanName = String(rawName || '').trim().slice(0, 18);
+        if (cleanName) {
+          lastPlayerName = cleanName;
+          try {
+            localStorage.setItem(LAST_NAME_KEY, lastPlayerName);
+          } catch (e) {}
+        }
+
+        if (currentRunId !== null) {
+          const list = loadLeaderboard();
+          const idx = list.findIndex((item) => item.id === currentRunId);
+          if (idx >= 0) {
+            list[idx].name = cleanName || 'Tucano';
+            saveLeaderboard(list);
+          }
+          renderLeaderboardList(list, currentRunId);
+        }
+
+        if (showConfirm && goNameSave) {
+          goNameSave.textContent = 'Saved ✓';
+          if (saveBtnTimer) clearTimeout(saveBtnTimer);
+          saveBtnTimer = setTimeout(() => {
+            goNameSave.textContent = 'Save';
+          }, 1400);
+        }
+      }
+
+      function recordAndRenderRanking(score, level, totalFruitsGathered) {
+        const tier = computeRankTier(score, level);
+        goRankBadgeEl.textContent = tier.grade;
+        goRankBadgeEl.className = 'rank-badge tier-' + tier.grade;
+        goRankTitleEl.textContent = tier.title;
+        goRankSubEl.textContent = tier.sub;
+
+        const list = loadLeaderboard();
+        const runId = Date.now();
+        currentRunId = runId;
+
+        const entry = {
+          id: runId,
+          name: lastPlayerName || 'Tucano',
+          grade: tier.grade,
+          score: score,
+          level: level,
+          fruits: totalFruitsGathered
+        };
+        list.push(entry);
+        list.sort((a, b) => (b.score - a.score) || (b.level - a.level));
+        const topList = list.slice(0, 5);
+
+        saveLeaderboard(topList);
+
+        const placementIdx = list.findIndex((item) => item.id === runId);
+        goPlacementEl.textContent = placementIdx >= 0 ? 'Rank #' + (placementIdx + 1) : 'Unranked';
+
+        if (goNameInput) {
+          goNameInput.value = lastPlayerName;
+        }
+        if (goNameSave) {
+          goNameSave.textContent = 'Save';
+        }
+
+        renderLeaderboardList(topList, runId);
+      }
+
+      // ---------------------------------------------------------------------
+      // GAME STATE
+      // ---------------------------------------------------------------------
+      let savedBestLevel = 1;
+      try {
+        savedBestLevel = Math.max(1, parseInt(localStorage.getItem('tucano_mata_best_level') || '1', 10) || 1);
+      } catch (e) {
+        savedBestLevel = 1;
+      }
+
+      const state = {
+        mode: 'TITLE', // TITLE | INTRO | PLAYING | PAUSED | LEVEL_CLEAR | KO_FALL | GAMEOVER
+        hasPlayedIntroOnce: false,
+        level: 1,
+        bestLevel: savedBestLevel,
+        lives: MAX_LIVES,
+        score: 0,
+        totalRunFruits: 0,
+        maxYReached: FLOOR_Y,
+        treeHeight: BASE_TREE_HEIGHT,
+        fruitsCollected: 0,
+        totalFruits: 0,
+        superTimer: 0,
+        superDuration: 8.5,
+        superBumpCooldown: 0,
+
+        // Flight kinematics, musical waltz sway & hit-fall animation
+        theta: Math.PI * 0.25,
+        camTheta: Math.PI * 0.25,
+        y: FLOOR_Y,
+        vy: 0,
+        angVel: 0,
+        flapThrust: 0,
+        flapStroke: Math.PI * 2,
+        wingFlapImpulse: 0,
+        wingPhase: 0,
+        waltzPhase: 0,
+        moveNoteCooldown: 0,
+        invulnTimer: 0,
+        hitFallTimer: 0,
+        hitFallDuration: 0.85,
+        koFallTimer: 0,
+
+        // Intro & celebration timers
+        introTimer: 0,
+        introCracked: false,
+        introHatched: false,
+        introChirpCount: 0,
+        levelClearTimer: 0,
+
+        // Controls (strictly Up/Down arrows + Space flap)
+        input: {
+          up: false,
+          down: false
+        },
+
+        // Camera state (steady bird-locked view + optional mouse drag inspect)
+        camPos: new THREE.Vector3(0, 12, 20),
+        camLook: new THREE.Vector3(0, 10, 0),
+        camOffset: {
+          dragging: false,
+          lastX: 0,
+          lastY: 0,
+          yaw: 0,
+          pitch: 0
+        },
+
+        clockTime: 0,
+        lastFrameTime: 0,
+        toastTimer: null
+      };
+
+      // ---------------------------------------------------------------------
+      // THREE.JS SCENE & ENTITY REFERENCES
+      // ---------------------------------------------------------------------
+      let scene, camera, renderer;
+      let hemiLight, dirLight, rimLight;
+      let worldGroup, levelGroup, fxGroup;
+      let toucan, eggGroup;
+      let nestBeaconMat = null;
+      const nestPos = new THREE.Vector3();
+      let trunkFadeMats = [];
+      let trunkOpacity = 1.0;
+
+      let porcupines = [];
+      let branches = [];
+      let sloths = [];
+      let snakes = [];
+      let hornetNests = [];
+      let jabuticabas = [];
+      let fruits = [];
+      let floatingPuffs = [];
+      const puffGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+
+      const streamRipples = [];
+      const sunbeams = [];
+      const clouds = [];
+      const butterflies = [];
+      const canopyMacaws = [];
+      let pollenPoints = null;
+      const fallingLeaves = [];
+
+      const _tempVec = new THREE.Vector3();
+      const _tempVec2 = new THREE.Vector3();
+
+      // ---------------------------------------------------------------------
+      // HUD HELPERS
+      // ---------------------------------------------------------------------
+      function showToast(title, sub = '', duration = 2000) {
+        toastTitle.textContent = title;
+        toastSub.textContent = sub;
+        toastEl.classList.add('visible');
+        if (state.toastTimer) clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => {
+          toastEl.classList.remove('visible');
+        }, duration);
+      }
+
+      function setGameplayHUDVisible(visible) {
+        hudTop.classList.toggle('visible', visible);
+        hudBottom.classList.toggle('visible', visible);
+        altitudeRail.classList.toggle('visible', visible);
+      }
+
+      function updateLivesUI() {
+        livesContainer.innerHTML = '';
+        for (let i = 0; i < MAX_LIVES; i++) {
+          const isLost = i >= state.lives;
+          const span = document.createElement('span');
+          span.innerHTML =
+            '<svg class="heart-icon ' + (isLost ? 'lost' : '') + '" viewBox="0 0 24 24" fill="#ff595e">' +
+            '<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 ' +
+            '2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 ' +
+            '16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>' +
+            '</svg>';
+          livesContainer.appendChild(span.firstChild);
+        }
+      }
+
+      function addBonusScore(points) {
+        state.score += points;
+        scoreDisplay.textContent = '⭐ ' + state.score;
+      }
+
+      function updateFruitsUI(pop = false) {
+        const allDone = state.totalFruits > 0 && state.fruitsCollected >= state.totalFruits;
+        fruitDisplay.textContent = '🥭 ' + state.fruitsCollected + '/' + state.totalFruits;
+        fruitDisplay.classList.toggle('complete', allDone);
+        scoreDisplay.textContent = '⭐ ' + state.score;
+
+        if (pop) {
+          fruitDisplay.classList.remove('pop');
+          void fruitDisplay.offsetWidth;
+          fruitDisplay.classList.add('pop');
+          setTimeout(() => fruitDisplay.classList.remove('pop'), 240);
+        }
+
+        if (nestBeaconMat) {
+          nestBeaconMat.color.setHex(0x52b788);
+          nestBeaconMat.opacity = 0.82;
+        }
+
+        // Update altitude pips for remaining bonus fruits & Jabuticaba power-ups
+        altitudeFruits.innerHTML = '';
+        const span = Math.max(1, state.treeHeight - FLOOR_Y);
+        for (let i = 0; i < fruits.length; i++) {
+          const f = fruits[i];
+          if (f.collected) continue;
+          const pct = THREE.MathUtils.clamp(((f.baseY - FLOOR_Y) / span) * 100, 2, 98);
+          const pip = document.createElement('div');
+          pip.className = 'rail-fruit-pip';
+          pip.style.bottom = pct.toFixed(1) + '%';
+          pip.style.background = f.pipColor;
+          altitudeFruits.appendChild(pip);
+        }
+        for (let i = 0; i < jabuticabas.length; i++) {
+          const j = jabuticabas[i];
+          if (j.collected) continue;
+          const pct = THREE.MathUtils.clamp(((j.baseY - FLOOR_Y) / span) * 100, 2, 98);
+          const pip = document.createElement('div');
+          pip.className = 'rail-jabu-pip';
+          pip.style.bottom = pct.toFixed(1) + '%';
+          altitudeFruits.appendChild(pip);
+        }
+      }
+
+      function updateAltitudeUI() {
+        const span = Math.max(1, state.treeHeight - FLOOR_Y);
+        const pct = THREE.MathUtils.clamp(((state.y - FLOOR_Y) / span) * 100, 0, 100);
+        altitudeFill.style.height = pct.toFixed(1) + '%';
+        altitudeBird.style.bottom = pct.toFixed(1) + '%';
+      }
+
+      // ---------------------------------------------------------------------
+      // GEOMETRY HELPER
+      // ---------------------------------------------------------------------
+      function makeBox(w, h, d, mat, x = 0, y = 0, z = 0, castShadow = true, receiveShadow = true) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z);
+        m.castShadow = castShadow;
+        m.receiveShadow = receiveShadow;
+        return m;
+      }
+
+      // ---------------------------------------------------------------------
+      // BLOCKY ORANGE-BEAK TOUCAN & BLOCKY SPECKLED EGG
+      // ---------------------------------------------------------------------
+      function createBlockyToucan() {
+        const group = new THREE.Group();
+
+        const blackMat  = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.62 });
+        const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.52 });
+        const redMat    = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.52 });
+        const beakMat   = new THREE.MeshStandardMaterial({ color: 0xff7b1c, roughness: 0.36 });
+        const ridgeMat  = new THREE.MeshStandardMaterial({ color: 0xffa62b, roughness: 0.34 });
+        const tipMat    = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.3 });
+        const blueMat   = new THREE.MeshStandardMaterial({ color: 0x2ec4f1, roughness: 0.42 });
+        const whiteMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+        const footMat   = new THREE.MeshStandardMaterial({ color: 0x5c6b73, roughness: 0.7 });
+
+        // Chunky blocky torso (local +Z is forward toward the beak)
+        group.add(makeBox(0.86, 0.80, 1.18, blackMat, 0, 0, 0));
+        // Upper glossy back block
+        group.add(makeBox(0.76, 0.20, 0.94, blackMat, 0, 0.44, -0.04));
+        // Golden-yellow throat bib & crimson chest trim
+        group.add(makeBox(0.72, 0.62, 0.32, yellowMat, 0, 0.04, 0.52));
+        group.add(makeBox(0.76, 0.16, 0.28, redMat, 0, -0.26, 0.46));
+
+        // Blocky head
+        group.add(makeBox(0.74, 0.68, 0.68, blackMat, 0, 0.56, 0.38));
+        // Yellow cheek extensions
+        group.add(makeBox(0.78, 0.30, 0.42, yellowMat, 0, 0.38, 0.48));
+
+        // Iconic chunky stepped orange beak with golden ridge & hooked black tip
+        group.add(makeBox(0.46, 0.52, 0.64, beakMat, 0, 0.54, 0.94));
+        group.add(makeBox(0.38, 0.42, 0.54, beakMat, 0, 0.51, 1.44));
+        group.add(makeBox(0.28, 0.22, 0.98, ridgeMat, 0, 0.76, 1.16));
+        // Hooked black tip
+        group.add(makeBox(0.28, 0.34, 0.26, tipMat, 0, 0.44, 1.76));
+        group.add(makeBox(0.22, 0.16, 0.18, tipMat, 0, 0.26, 1.80));
+
+        // Cobalt-blue square eye patches & crisp pupils on both sides
+        [-1, 1].forEach((side) => {
+          group.add(makeBox(0.08, 0.24, 0.24, blueMat, side * 0.37, 0.62, 0.52, false, false));
+          group.add(makeBox(0.06, 0.12, 0.12, tipMat, side * 0.40, 0.62, 0.54, false, false));
+          group.add(makeBox(0.04, 0.05, 0.05, whiteMat, side * 0.42, 0.65, 0.57, false, false));
+        });
+
+        // Tucked blocky feet
+        group.add(makeBox(0.16, 0.22, 0.28, footMat, -0.22, -0.46, 0.04));
+        group.add(makeBox(0.16, 0.22, 0.28, footMat,  0.22, -0.46, 0.04));
+
+        // Articulated multi-segment blocky wings
+        function buildWing(side) {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * 0.44, 0.16, 0.04);
+          pivot.add(makeBox(0.86, 0.18, 0.74, blackMat, side * 0.42, 0, -0.02));
+          pivot.add(makeBox(0.68, 0.14, 0.58, blackMat, side * 1.12, -0.02, -0.08));
+          pivot.add(makeBox(0.36, 0.10, 0.42, blackMat, side * 1.56, -0.03, -0.14));
+          return pivot;
+        }
+        const leftWing  = buildWing(-1);
+        const rightWing = buildWing(1);
+        group.add(leftWing, rightWing);
+
+        // Articulated blocky tail with crimson undertail patch
+        const tailPivot = new THREE.Group();
+        tailPivot.position.set(0, -0.02, -0.60);
+        tailPivot.add(makeBox(0.56, 0.16, 0.86, blackMat, 0, 0, -0.40));
+        tailPivot.add(makeBox(0.44, 0.10, 0.42, redMat, 0, -0.10, -0.22));
+        group.add(tailPivot);
+
+        // Luminous yellow Super Mode aura shell & warm golden point light
+        const superAuraMat = new THREE.MeshBasicMaterial({
+          color: 0xffe64d,
+          transparent: true,
+          opacity: 0.34,
+          depthWrite: false
+        });
+        const superAura = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.55, 2.55), superAuraMat);
+        superAura.position.set(0, 0.15, 0.35);
+        superAura.visible = false;
+        group.add(superAura);
+
+        const superLight = new THREE.PointLight(0xffd60a, 0, 12);
+        superLight.position.set(0, 0.4, 0.4);
+        group.add(superLight);
+
+        const allMats = [blackMat, yellowMat, redMat, beakMat, ridgeMat, tipMat, blueMat, whiteMat, footMat];
+        const origColors = allMats.map((m) => m.color.getHex());
+
+        group.userData = {
+          leftWing,
+          rightWing,
+          tailPivot,
+          superAura,
+          superAuraMat,
+          superLight,
+          allMats,
+          origColors
+        };
+        group.scale.setScalar(0.84);
+        return group;
+      }
+
+      function setToucanSuperVisual(active, intensity = 1) {
+        if (!toucan || !toucan.userData.allMats) return;
+        const { allMats, origColors, superAura, superAuraMat, superLight } = toucan.userData;
+        if (active) {
+          superAura.visible = true;
+          superAuraMat.opacity = 0.24 + intensity * 0.20;
+          superAura.scale.setScalar(0.96 + intensity * 0.10);
+          superLight.intensity = 1.6 + intensity * 1.4;
+          for (let i = 0; i < allMats.length; i++) {
+            allMats[i].emissive.setHex(0xffd60a);
+            allMats[i].emissiveIntensity = 0.55 + intensity * 0.55;
+            if (i === 0 || i === 5) {
+              // Transform dark plumage into glowing sunlit gold during Super Period
+              allMats[i].color.setHex(0xffd60a);
+            }
+          }
+        } else {
+          superAura.visible = false;
+          superLight.intensity = 0;
+          for (let i = 0; i < allMats.length; i++) {
+            allMats[i].emissive.setHex(0x000000);
+            allMats[i].emissiveIntensity = 0;
+            allMats[i].color.setHex(origColors[i]);
+          }
+        }
+      }
+
+      function createBlockyEgg() {
+        const group = new THREE.Group();
+        const shellMat   = new THREE.MeshStandardMaterial({ color: 0xfff3df, roughness: 0.55 });
+        const speckleMat = new THREE.MeshStandardMaterial({ color: 0xc2956e, roughness: 0.7 });
+        const crackMat   = new THREE.MeshBasicMaterial({ color: 0x3b2618 });
+
+        const lowerHalf = new THREE.Group();
+        lowerHalf.add(makeBox(0.72, 0.24, 0.72, shellMat, 0, -0.34, 0));
+        lowerHalf.add(makeBox(0.92, 0.34, 0.92, shellMat, 0, -0.06, 0));
+        lowerHalf.add(makeBox(0.16, 0.14, 0.08, speckleMat, 0.22, -0.06, 0.45, false, false));
+        lowerHalf.add(makeBox(0.14, 0.14, 0.08, speckleMat, -0.24, -0.14, -0.45, false, false));
+
+        const upperHalf = new THREE.Group();
+        upperHalf.add(makeBox(0.84, 0.30, 0.84, shellMat, 0, 0.24, 0));
+        upperHalf.add(makeBox(0.58, 0.22, 0.58, shellMat, 0, 0.48, 0));
+        upperHalf.add(makeBox(0.15, 0.14, 0.08, speckleMat, -0.16, 0.24, 0.41, false, false));
+        upperHalf.add(makeBox(0.12, 0.12, 0.08, speckleMat, 0.20, 0.30, -0.41, false, false));
+
+        const crackBand = new THREE.Group();
+        crackBand.add(makeBox(0.95, 0.06, 0.95, crackMat, 0, 0.10, 0, false, false));
+        crackBand.visible = false;
+
+        group.add(lowerHalf, upperHalf, crackBand);
+        group.userData = { lowerHalf, upperHalf, crackBand };
+        return group;
+      }
+
+      // ---------------------------------------------------------------------
+      // BRAZILIAN PORCUPINE (OURIÇO-CACHEIRO — PEEKS OUT OF TREE HOLLOWS)
+      // ---------------------------------------------------------------------
+      function createBrazilianPorcupine(angle, y, speed, phase) {
+        const container = new THREE.Group();
+        container.position.set(0, y, 0);
+        // Align container local +Z with radial (cos(angle), 0, sin(angle))
+        container.rotation.y = Math.PI * 0.5 - angle;
+
+        const holeMat  = new THREE.MeshBasicMaterial({ color: 0x140c07 });
+        const rimMat   = new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.95 });
+        const bodyMat  = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.88 });
+        const snoutMat = new THREE.MeshStandardMaterial({ color: 0xd99b82, roughness: 0.72 });
+        const noseMat  = new THREE.MeshStandardMaterial({ color: 0x261714, roughness: 0.5 });
+        const quill1   = new THREE.MeshStandardMaterial({ color: 0xf4e8c1, roughness: 0.65 });
+        const quill2   = new THREE.MeshStandardMaterial({ color: 0x2a1f1a, roughness: 0.7 });
+
+        // Dark bark hollow embedded on the trunk surface
+        container.add(makeBox(1.26, 1.18, 0.24, rimMat, 0, 0, TRUNK_RADIUS - 0.05));
+        container.add(makeBox(0.96, 0.92, 0.28, holeMat, 0, 0, TRUNK_RADIUS + 0.02, false, false));
+
+        // Blocky Brazilian porcupine (Coendou prehensilis) with bulbous pink snout & spiky quills
+        const body = new THREE.Group();
+        body.position.set(0, 0, TRUNK_RADIUS - 0.85);
+        body.add(makeBox(0.84, 0.74, 1.18, bodyMat, 0, 0, 0));
+        body.add(makeBox(0.64, 0.54, 0.52, bodyMat, 0, 0.05, 0.72));
+        // Signature bulbous Brazilian tree porcupine snout
+        body.add(makeBox(0.42, 0.34, 0.36, snoutMat, 0, 0.02, 1.06));
+        body.add(makeBox(0.18, 0.14, 0.10, noseMat, 0, 0.06, 1.24, false, false));
+        // Beady eyes
+        body.add(makeBox(0.10, 0.12, 0.10, noseMat, -0.28, 0.16, 0.90, false, false));
+        body.add(makeBox(0.10, 0.12, 0.10, noseMat,  0.28, 0.16, 0.90, false, false));
+
+        // Bristling cream-and-dark banded quills across the back and sides
+        const quillPositions = [
+          [-0.28, 0.44, -0.35], [0, 0.48, -0.35], [0.28, 0.44, -0.35],
+          [-0.32, 0.46,  0.02], [0, 0.52,  0.05], [0.32, 0.46,  0.02],
+          [-0.26, 0.42,  0.38], [0, 0.46,  0.40], [0.26, 0.42,  0.38],
+          [-0.48, 0.14, -0.15], [0.48, 0.14, -0.15],
+          [-0.48, 0.12,  0.22], [0.48, 0.12,  0.22]
+        ];
+        for (let i = 0; i < quillPositions.length; i++) {
+          const qp = quillPositions[i];
+          const q = new THREE.Group();
+          q.position.set(qp[0], qp[1], qp[2]);
+          q.add(makeBox(0.08, 0.34, 0.08, quill1, 0, 0.12, 0, false, false));
+          q.add(makeBox(0.07, 0.14, 0.07, quill2, 0, 0.32, 0, false, false));
+          q.rotation.z = -qp[0] * 1.1;
+          q.rotation.x = -0.28;
+          body.add(q);
+        }
+
+        container.add(body);
+        levelGroup.add(container);
+        container.updateMatrixWorld(true);
+
+        return {
+          container,
+          body,
+          angle,
+          y,
+          speed,
+          phase,
+          extZ: TRUNK_RADIUS - 0.85,
+          extAmount: 0
+        };
+      }
+
+      // ---------------------------------------------------------------------
+      // OVERHANGING MOSSY BRANCHES & BARGING MATA ATLÂNTICA SLOTHS
+      // ---------------------------------------------------------------------
+      function createBranchSloth(branchContainer, angle, y, speed, phase) {
+        const mesh = new THREE.Group();
+        const furMat   = new THREE.MeshStandardMaterial({ color: 0x7c6a58, roughness: 0.94 });
+        const mossFur  = new THREE.MeshStandardMaterial({ color: 0x5d7a4f, roughness: 0.95 });
+        const maneMat  = new THREE.MeshStandardMaterial({ color: 0x261e19, roughness: 0.92 });
+        const faceMat  = new THREE.MeshStandardMaterial({ color: 0xd9c7b2, roughness: 0.8 });
+        const maskMat  = new THREE.MeshStandardMaterial({ color: 0x3a2d24, roughness: 0.85 });
+        const clawMat  = new THREE.MeshStandardMaterial({ color: 0xe6dcc8, roughness: 0.6 });
+
+        // Upside-down hanging blocky three-toed maned sloth (Preguiça-de-coleira)
+        mesh.add(makeBox(0.74, 0.62, 1.06, furMat, 0, 0, 0));
+        // Mossy-tinted belly fur (authentic Atlantic Forest algae camouflage!)
+        mesh.add(makeBox(0.62, 0.16, 0.86, mossFur, 0, -0.32, 0));
+        // Dark collar mane around shoulders
+        mesh.add(makeBox(0.78, 0.56, 0.32, maneMat, 0, 0.04, 0.42));
+
+        // Round blocky sleepy smiling face
+        mesh.add(makeBox(0.56, 0.52, 0.46, furMat, 0, -0.06, 0.70));
+        mesh.add(makeBox(0.46, 0.38, 0.12, faceMat, 0, -0.08, 0.92, false, false));
+        mesh.add(makeBox(0.14, 0.10, 0.08, maskMat, -0.14, -0.02, 0.96, false, false));
+        mesh.add(makeBox(0.14, 0.10, 0.08, maskMat,  0.14, -0.02, 0.96, false, false));
+        mesh.add(makeBox(0.12, 0.09, 0.08, maskMat, 0, -0.14, 0.97, false, false));
+
+        // Four long reaching arms gripping the branch overhead with curved claws
+        const arms = [];
+        const armOffsets = [
+          [-0.36, 0.42,  0.34],
+          [ 0.36, 0.42,  0.34],
+          [-0.36, 0.42, -0.34],
+          [ 0.36, 0.42, -0.34]
+        ];
+        for (let i = 0; i < armOffsets.length; i++) {
+          const ao = armOffsets[i];
+          const armPivot = new THREE.Group();
+          armPivot.position.set(ao[0], 0.20, ao[2]);
+          armPivot.add(makeBox(0.18, 0.72, 0.18, furMat, 0, 0.34, 0));
+          armPivot.add(makeBox(0.20, 0.14, 0.24, clawMat, 0, 0.70, 0.04, false, false));
+          mesh.add(armPivot);
+          arms.push(armPivot);
+        }
+
+        mesh.position.set(0, -0.92, ORBIT_RADIUS);
+        branchContainer.add(mesh);
+
+        const slothObj = {
+          container: branchContainer,
+          mesh,
+          arms,
+          angle,
+          y,
+          speed,
+          phase,
+          zPos: ORBIT_RADIUS
+        };
+        sloths.push(slothObj);
+        return slothObj;
+      }
+
+      function createOverhangingBranch(angle, y, isForked, hasSloth, slothSpeed, slothPhase) {
+        const container = new THREE.Group();
+        container.position.set(0, y, 0);
+        container.rotation.y = Math.PI * 0.5 - angle;
+
+        const barkMat   = new THREE.MeshStandardMaterial({ color: 0x4f3524, roughness: 0.93 });
+        const mossMat   = new THREE.MeshStandardMaterial({ color: 0x4f8a42, roughness: 0.86 });
+        const vineMat   = new THREE.MeshStandardMaterial({ color: 0x3b6e38, roughness: 0.8 });
+        const flowerMat = new THREE.MeshStandardMaterial({ color: 0xff6b8b, roughness: 0.55 });
+        const fungiMat  = new THREE.MeshStandardMaterial({ color: 0xe9c46a, roughness: 0.65 });
+
+        const boughLen = ORBIT_RADIUS - TRUNK_RADIUS + 2.05;
+        const boughCenterZ = TRUNK_RADIUS + boughLen * 0.5 - 0.35;
+
+        // Main chunky mossy bough jutting right across the flight path
+        container.add(makeBox(0.74, 0.64, boughLen, barkMat, 0, 0, boughCenterZ));
+        // Thick moss carpet on top of the bough
+        container.add(makeBox(0.80, 0.16, boughLen * 0.85, mossMat, 0, 0.36, boughCenterZ + 0.1));
+        // Knobby bark elbow near the trunk
+        container.add(makeBox(0.92, 0.82, 0.72, barkMat, 0, -0.05, TRUNK_RADIUS + 0.15));
+        // Shelf mushroom & blossom accents
+        container.add(makeBox(0.34, 0.10, 0.34, fungiMat, 0.42, 0.08, TRUNK_RADIUS + 1.0, false, false));
+        container.add(makeBox(0.28, 0.24, 0.28, flowerMat, -0.22, 0.52, ORBIT_RADIUS + 0.35, false, false));
+
+        // Decorative hanging vines (purely visual — safe to fly near)
+        for (let v = 0; v < 3; v++) {
+          const vz = TRUNK_RADIUS + 0.9 + v * 1.15;
+          const vLen = 0.85 + (v % 2) * 0.55;
+          container.add(makeBox(0.08, vLen, 0.08, vineMat, (v - 1) * 0.24, -0.32 - vLen * 0.5, vz, false, false));
+        }
+
+        // Optional forked side-shoot on higher levels (tracked with its own local hurtbox)
+        let forkGroup = null;
+        if (isForked) {
+          forkGroup = new THREE.Group();
+          const forkSign = Math.sin(angle * 3.7) >= 0 ? 1 : -1;
+          forkGroup.position.set(0, 0.08, ORBIT_RADIUS - 0.65);
+          forkGroup.rotation.y = forkSign * 0.55;
+          forkGroup.add(makeBox(0.50, 0.44, 2.35, barkMat, 0, 0, 1.15));
+          forkGroup.add(makeBox(0.54, 0.14, 1.95, mossMat, 0, 0.26, 1.2));
+          container.add(forkGroup);
+        }
+
+        if (hasSloth) {
+          createBranchSloth(container, angle, y, slothSpeed, slothPhase);
+        }
+
+        levelGroup.add(container);
+        container.updateMatrixWorld(true);
+
+        return {
+          container,
+          forkGroup,
+          angle,
+          y
+        };
+      }
+
+      // ---------------------------------------------------------------------
+      // CHASING EMERALD TREE SNAKES (COBRA-PAPAGAIO — SCALES TO TWO SNAKES!)
+      // ---------------------------------------------------------------------
+      function createChasingSnake(variantIdx = 0, spawnDelay = 8.0) {
+        const group = new THREE.Group();
+        group.visible = false;
+
+        // Variant 0: Classic Emerald Tree Boa; Variant 1: Sunlit Golden-Emerald Boa
+        const mainColor = variantIdx === 0 ? 0x2ecc71 : 0x52c41a;
+        const deepColor = variantIdx === 0 ? 0x1e8449 : 0x2b7a3d;
+        const stripeHex = variantIdx === 0 ? 0xfefae0 : 0xffd166;
+        const eyeHex    = variantIdx === 0 ? 0xffb703 : 0xff595e;
+
+        const emeraldMat = new THREE.MeshStandardMaterial({ color: mainColor, emissive: 0x0b3b1e, emissiveIntensity: 0.24, roughness: 0.44 });
+        const deepMat    = new THREE.MeshStandardMaterial({ color: deepColor, roughness: 0.52 });
+        const bellyMat   = new THREE.MeshStandardMaterial({ color: 0xf4e285, roughness: 0.55 });
+        const stripeMat  = new THREE.MeshStandardMaterial({ color: stripeHex, roughness: 0.48 });
+        const eyeMat     = new THREE.MeshStandardMaterial({ color: eyeHex, emissive: 0xff6d00, emissiveIntensity: 0.7, roughness: 0.25 });
+        const pupilMat   = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.2 });
+        const tongueMat  = new THREE.MeshStandardMaterial({ color: 0xe63946, emissive: 0x7a0c16, emissiveIntensity: 0.35, roughness: 0.4 });
+
+        const segments = [];
+
+        // Segment 0: Articulated blocky boa head with glowing eyes & flicking forked tongue
+        const head = new THREE.Group();
+        head.add(makeBox(0.68, 0.46, 0.84, emeraldMat, 0, 0, 0));
+        head.add(makeBox(0.54, 0.22, 0.42, deepMat, 0, 0.14, 0.46));
+        head.add(makeBox(0.56, 0.14, 0.78, bellyMat, 0, -0.22, 0.04, false, false));
+        // Glowing amber/crimson predator eyes
+        [-1, 1].forEach((side) => {
+          head.add(makeBox(0.10, 0.18, 0.18, eyeMat, side * 0.34, 0.10, 0.22, false, false));
+          head.add(makeBox(0.06, 0.14, 0.06, pupilMat, side * 0.38, 0.10, 0.24, false, false));
+        });
+
+        // Flicking red forked tongue
+        const tongue = new THREE.Group();
+        tongue.position.set(0, -0.06, 0.62);
+        tongue.add(makeBox(0.06, 0.04, 0.42, tongueMat, 0, 0, 0.20, false, false));
+        tongue.add(makeBox(0.05, 0.04, 0.20, tongueMat, -0.08, 0, 0.46, false, false));
+        tongue.add(makeBox(0.05, 0.04, 0.20, tongueMat,  0.08, 0, 0.46, false, false));
+        head.add(tongue);
+
+        group.add(head);
+        segments.push(head);
+
+        // 10 tapering blocky body segments with pale diamond stripes
+        for (let i = 1; i <= 10; i++) {
+          const taper = 1 - (i / 13) * 0.65;
+          const seg = new THREE.Group();
+          const mat = i % 2 === 0 ? emeraldMat : deepMat;
+          seg.add(makeBox(0.56 * taper, 0.46 * taper, 0.62, mat, 0, 0, 0));
+          seg.add(makeBox(0.42 * taper, 0.12 * taper, 0.54, bellyMat, 0, -0.22 * taper, 0, false, false));
+          if (i % 2 === 1 && i < 9) {
+            seg.add(makeBox(0.32 * taper, 0.10, 0.22, stripeMat, 0, 0.24 * taper, 0, false, false));
+          }
+          group.add(seg);
+          segments.push(seg);
+        }
+
+        levelGroup.add(group);
+
+        return {
+          group,
+          segments,
+          tongue,
+          variantIdx,
+          state: 'HIDDEN', // HIDDEN | EMERGING | CHASING | RETREATING
+          spawnTimer: spawnDelay,
+          timer: 0,
+          chaseDuration: 9.0,
+          theta: 0,
+          y: 10,
+          radius: TRUNK_RADIUS,
+          slitherPhase: variantIdx * 2.1,
+          prevHeadPos: new THREE.Vector3()
+        };
+      }
+
+      // ---------------------------------------------------------------------
+      // HORNET'S NESTS (MARIMBONDO — POKE IT & AN ANGRY SWARM CHASES YOU!)
+      // ---------------------------------------------------------------------
+      function createHornetsNest(angle, y) {
+        const container = new THREE.Group();
+        container.position.set(0, y, 0);
+        container.rotation.y = Math.PI * 0.5 - angle;
+
+        const twigMat = new THREE.MeshStandardMaterial({ color: 0x4b3324, roughness: 0.92 });
+        const paper1  = new THREE.MeshStandardMaterial({ color: 0xb8a382, roughness: 0.9 });
+        const paper2  = new THREE.MeshStandardMaterial({ color: 0x998365, roughness: 0.92 });
+        const holeMat = new THREE.MeshBasicMaterial({ color: 0x1a140d });
+        const yellowM = new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0x664d00, emissiveIntensity: 0.35, roughness: 0.4 });
+        const blackM  = new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.5 });
+        const wingM   = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65 });
+
+        // Supporting twig jutting out from the trunk
+        const twigLen = ORBIT_RADIUS - TRUNK_RADIUS + 0.85;
+        container.add(makeBox(0.32, 0.28, twigLen, twigMat, 0, 0.72, TRUNK_RADIUS + twigLen * 0.5 - 0.35));
+
+        // Blocky papery teardrop hornet's nest hanging beneath the twig
+        const nestGroup = new THREE.Group();
+        nestGroup.position.set(0, 0.0, ORBIT_RADIUS);
+        nestGroup.add(makeBox(0.56, 0.26, 0.56, paper2, 0, 0.46, 0));
+        nestGroup.add(makeBox(0.92, 0.34, 0.92, paper1, 0, 0.16, 0));
+        nestGroup.add(makeBox(1.06, 0.38, 1.06, paper2, 0, -0.18, 0));
+        nestGroup.add(makeBox(0.84, 0.30, 0.84, paper1, 0, -0.50, 0));
+        nestGroup.add(makeBox(0.50, 0.22, 0.50, paper2, 0, -0.74, 0));
+        nestGroup.add(makeBox(0.28, 0.16, 0.28, holeMat, 0, -0.84, 0, false, false));
+        container.add(nestGroup);
+
+        levelGroup.add(container);
+        container.updateMatrixWorld(true);
+
+        const homePos = new THREE.Vector3();
+        nestGroup.getWorldPosition(homePos);
+
+        // Swarm of 7 blocky yellow-and-black striped hornets
+        const swarmGroup = new THREE.Group();
+        swarmGroup.position.copy(homePos);
+        const hornets = [];
+        for (let i = 0; i < 7; i++) {
+          const h = new THREE.Group();
+          h.add(makeBox(0.16, 0.14, 0.16, yellowM, 0, 0, 0.10, false, false));
+          h.add(makeBox(0.16, 0.14, 0.14, blackM, 0, 0, -0.04, false, false));
+          h.add(makeBox(0.14, 0.12, 0.14, yellowM, 0, 0, -0.18, false, false));
+          const wl = makeBox(0.24, 0.03, 0.12, wingM, -0.15, 0.09, 0.02, false, false);
+          const wr = makeBox(0.24, 0.03, 0.12, wingM,  0.15, 0.09, 0.02, false, false);
+          h.add(wl, wr);
+          h.visible = i < 3; // Only 3 scout hornets buzz calmly when unprovoked
+          h.userData = {
+            wl,
+            wr,
+            offsetAngle: (i / 7) * Math.PI * 2,
+            offsetRadius: 0.65 + (i % 3) * 0.28,
+            offsetY: ((i % 3) - 1) * 0.35
+          };
+          swarmGroup.add(h);
+          hornets.push(h);
+        }
+        levelGroup.add(swarmGroup);
+
+        return {
+          container,
+          nestGroup,
+          swarmGroup,
+          hornets,
+          homePos,
+          angle,
+          y,
+          state: 'IDLE', // IDLE | SWARMING | COOLDOWN
+          timer: 0,
+          shakeTimer: 0
+        };
+      }
+
+      // ---------------------------------------------------------------------
+      // SPECIAL POWER-UP: JABUTICABA (TRIGGERS GLOWING YELLOW SUPER PERIOD!)
+      // ---------------------------------------------------------------------
+      function createJabuticabaPowerup(angle, y, idx) {
+        const container = new THREE.Group();
+        container.position.set(Math.cos(angle) * ORBIT_RADIUS, y, Math.sin(angle) * ORBIT_RADIUS);
+
+        const mesh = new THREE.Group();
+        const berryDark = new THREE.MeshStandardMaterial({
+          color: 0x2d0c3a,
+          emissive: 0x3b0f54,
+          emissiveIntensity: 0.45,
+          roughness: 0.22,
+          metalness: 0.25
+        });
+        const berryGloss = new THREE.MeshStandardMaterial({
+          color: 0x4b1566,
+          emissive: 0x56167a,
+          emissiveIntensity: 0.4,
+          roughness: 0.18,
+          metalness: 0.3
+        });
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x52b788, roughness: 0.6 });
+        const starMat = new THREE.MeshBasicMaterial({ color: 0xffd60a });
+
+        // Iconic glossy dark-purple cluster of blocky Jabuticaba berries
+        mesh.add(makeBox(0.56, 0.56, 0.56, berryDark, -0.24, 0.14, 0.10, true, false));
+        mesh.add(makeBox(0.56, 0.56, 0.56, berryGloss, 0.26, 0.16, -0.08, true, false));
+        mesh.add(makeBox(0.60, 0.60, 0.60, berryDark, 0.02, -0.24, 0.08, true, false));
+        mesh.add(makeBox(0.46, 0.46, 0.46, berryGloss, 0.04, 0.28, -0.22, true, false));
+        mesh.add(makeBox(0.36, 0.10, 0.20, leafMat, 0.16, 0.56, 0, false, false));
+        mesh.add(makeBox(0.30, 0.10, 0.18, leafMat, -0.18, 0.52, 0.06, false, false));
+        mesh.add(makeBox(0.14, 0.14, 0.14, starMat, -0.34, 0.26, 0.36, false, false));
+        mesh.scale.setScalar(1.12);
+        container.add(mesh);
+
+        // Radiant golden Super-Mode halo rings
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: 0xffd60a,
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide
+        });
+        const halo1 = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.065, 8, 22), haloMat);
+        halo1.rotation.x = Math.PI * 0.5;
+        container.add(halo1);
+
+        const halo2 = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.045, 8, 22), haloMat);
+        halo2.rotation.y = Math.PI * 0.35;
+        container.add(halo2);
+
+        levelGroup.add(container);
+
+        return {
+          container,
+          mesh,
+          halo1,
+          halo2,
+          angle,
+          baseY: y,
+          phase: idx * 1.7 + 0.5,
+          collected: false
+        };
+      }
+
+      // ---------------------------------------------------------------------
+      // BONUS BRAZILIAN FRUITS: CAJU, PAPAYA, MARACUJÁ & BANANAS
+      // ---------------------------------------------------------------------
+      function createBrazilianFruit(typeObj, angle, y, idx) {
+        const container = new THREE.Group();
+        container.position.set(Math.cos(angle) * ORBIT_RADIUS, y, Math.sin(angle) * ORBIT_RADIUS);
+
+        const mesh = new THREE.Group();
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x40916c, roughness: 0.6 });
+
+        if (typeObj.id === 'caju') {
+          const redMat  = new THREE.MeshStandardMaterial({ color: 0xff4d4d, emissive: 0x4a0f0f, emissiveIntensity: 0.22, roughness: 0.42 });
+          const goldMat = new THREE.MeshStandardMaterial({ color: 0xffa62b, emissive: 0x472800, emissiveIntensity: 0.2, roughness: 0.45 });
+          const nutMat  = new THREE.MeshStandardMaterial({ color: 0x6c584c, roughness: 0.75 });
+          // Pear-shaped vibrant cashew apple + curved brown cashew nut on top
+          mesh.add(makeBox(0.58, 0.54, 0.58, redMat, 0, -0.14, 0, true, false));
+          mesh.add(makeBox(0.46, 0.42, 0.46, goldMat, 0, 0.24, 0, true, false));
+          mesh.add(makeBox(0.28, 0.26, 0.22, nutMat, 0.06, 0.52, 0, false, false));
+          mesh.add(makeBox(0.20, 0.14, 0.18, nutMat, 0.22, 0.44, 0, false, false));
+          mesh.add(makeBox(0.26, 0.10, 0.16, leafMat, -0.22, 0.44, 0, false, false));
+        } else if (typeObj.id === 'papaya') {
+          const skinMat  = new THREE.MeshStandardMaterial({ color: 0xff8c1a, emissive: 0x4d2200, emissiveIntensity: 0.22, roughness: 0.45 });
+          const greenMat = new THREE.MeshStandardMaterial({ color: 0x70a33b, roughness: 0.6 });
+          mesh.add(makeBox(0.58, 0.88, 0.58, skinMat, 0, 0, 0, true, false));
+          mesh.add(makeBox(0.46, 0.26, 0.46, greenMat, 0, 0.48, 0, false, false));
+          mesh.add(makeBox(0.44, 0.18, 0.44, skinMat, 0, -0.48, 0, false, false));
+          mesh.add(makeBox(0.14, 0.20, 0.14, leafMat, 0, 0.66, 0, false, false));
+        } else if (typeObj.id === 'maracuja') {
+          const rindMat  = new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0x523f00, emissiveIntensity: 0.24, roughness: 0.36 });
+          const shineMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, roughness: 0.3 });
+          mesh.add(makeBox(0.70, 0.72, 0.70, rindMat, 0, 0, 0, true, false));
+          mesh.add(makeBox(0.22, 0.22, 0.10, shineMat, -0.16, 0.16, 0.34, false, false));
+          mesh.add(makeBox(0.12, 0.26, 0.12, leafMat, 0, 0.46, 0, false, false));
+          mesh.add(makeBox(0.32, 0.10, 0.16, leafMat, 0.18, 0.48, 0, false, false));
+        } else {
+          // Bunch of 3 curved blocky bananas
+          const banMat  = new THREE.MeshStandardMaterial({ color: 0xffe135, emissive: 0x4f4300, emissiveIntensity: 0.22, roughness: 0.44 });
+          const stemMat = new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.8 });
+          [-0.22, 0, 0.22].forEach((bx, bi) => {
+            const b = new THREE.Group();
+            b.position.set(bx, 0, (bi - 1) * 0.08);
+            b.rotation.z = (bi - 1) * 0.14;
+            b.add(makeBox(0.18, 0.44, 0.20, banMat, 0, 0.12, 0, true, false));
+            b.add(makeBox(0.18, 0.38, 0.20, banMat, 0.10, -0.20, 0, true, false));
+            b.add(makeBox(0.12, 0.10, 0.12, stemMat, 0.16, -0.40, 0, false, false));
+            mesh.add(b);
+          });
+          mesh.add(makeBox(0.46, 0.16, 0.24, stemMat, 0, 0.40, 0, false, false));
+        }
+
+        mesh.scale.setScalar(1.05);
+        container.add(mesh);
+
+        // Soft glowing pickup halo
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: typeObj.puffColor,
+          transparent: true,
+          opacity: 0.45,
+          side: THREE.DoubleSide
+        });
+        const halo = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.86, 18), haloMat);
+        halo.rotation.x = Math.PI * 0.5;
+        container.add(halo);
+
+        levelGroup.add(container);
+
+        return {
+          container,
+          mesh,
+          halo,
+          type: typeObj,
+          pipColor: typeObj.pipColor,
+          angle,
+          baseY: y,
+          phase: idx * 1.35,
+          collected: false
+        };
+      }
+
+      // ---------------------------------------------------------------------
+      // PARTICLE PUFFS (FEATHERS, EGGSHELLS, GOLDEN SPARKLES, FRUIT JUICE)
+      // ---------------------------------------------------------------------
+      function spawnPuff(pos, colorHex, count = 6) {
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.92 });
+        for (let i = 0; i < count; i++) {
+          const m = new THREE.Mesh(puffGeo, mat.clone());
+          m.position.copy(pos);
+          m.scale.setScalar(0.55 + Math.random() * 0.75);
+          fxGroup.add(m);
+          floatingPuffs.push({
+            mesh: m,
+            vel: new THREE.Vector3(
+              (Math.random() - 0.5) * 4.2,
+              Math.random() * 3.4 + 0.6,
+              (Math.random() - 0.5) * 4.2
+            ),
+            life: 0.55 + Math.random() * 0.4,
+            maxLife: 0.95
+          });
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // RICH, LIVED-IN BRAZILIAN MATA ATLÂNTICA WORLD
+      // ---------------------------------------------------------------------
+      function buildPersistentForestWorld() {
+        worldGroup = new THREE.Group();
+        scene.add(worldGroup);
+
+        // Lush layered moss forest floor
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x265432, roughness: 0.95 });
+        const ground = new THREE.Mesh(new THREE.CylinderGeometry(82, 86, 1.5, 42), groundMat);
+        ground.position.y = -0.75;
+        ground.receiveShadow = true;
+        worldGroup.add(ground);
+
+        // Central mossy root mound around the hero tree
+        const moundMat = new THREE.MeshStandardMaterial({ color: 0x35693c, roughness: 0.94 });
+        const mound = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 8.2, 0.85, 22), moundMat);
+        mound.position.y = 0.25;
+        mound.receiveShadow = true;
+        worldGroup.add(mound);
+
+        // Winding shimmering forest stream with river rocks & lily pads
+        const waterMat = new THREE.MeshStandardMaterial({
+          color: 0x2c9ab7,
+          emissive: 0x0b3948,
+          emissiveIntensity: 0.25,
+          roughness: 0.2,
+          metalness: 0.15
+        });
+        const rippleMat = new THREE.MeshBasicMaterial({ color: 0xbef0ff, transparent: true, opacity: 0.52 });
+        const rockMat   = new THREE.MeshStandardMaterial({ color: 0x5c676d, roughness: 0.9 });
+        const lilyMat   = new THREE.MeshStandardMaterial({ color: 0x3f8f47, roughness: 0.75 });
+
+        for (let s = 0; s < 28; s++) {
+          const t = (s / 27) * 2 - 1;
+          const sx = t * 52;
+          const sz = 14 + Math.sin(t * 3.1) * 5.2;
+          const seg = makeBox(4.8, 0.18, 4.4, waterMat, sx, 0.04, sz, false, true);
+          seg.rotation.y = Math.cos(t * 3.1) * 0.26;
+          worldGroup.add(seg);
+
+          if (s % 2 === 0) {
+            const rip = makeBox(1.5, 0.04, 0.24, rippleMat, sx, 0.16, sz + (Math.random() - 0.5) * 1.6, false, false);
+            worldGroup.add(rip);
+            streamRipples.push({ mesh: rip, baseX: sx, phase: s * 0.9 });
+          }
+          if (s % 3 === 0) {
+            const side = s % 2 === 0 ? 1 : -1;
+            worldGroup.add(makeBox(1.1 + Math.random() * 0.7, 0.65, 1.0, rockMat, sx, 0.28, sz + side * 2.5));
+          }
+          if (s % 5 === 2) {
+            worldGroup.add(makeBox(0.95, 0.08, 0.95, lilyMat, sx, 0.17, sz + 0.7, false, true));
+          }
+        }
+
+        // Layered distant Serra do Mar mountain ridges
+        const mtnColors = [0x1c4a3c, 0x255b4b, 0x346b5c];
+        for (let ring = 0; ring < 3; ring++) {
+          const mat = new THREE.MeshStandardMaterial({ color: mtnColors[ring], roughness: 0.95 });
+          const count = 14;
+          const rad = 58 + ring * 10;
+          for (let i = 0; i < count; i++) {
+            const a = (i / count) * Math.PI * 2 + ring * 0.35;
+            const h = 15 + ring * 7 + (i % 3) * 6;
+            const w = 16 + (i % 2) * 6;
+            const peak = new THREE.Mesh(new THREE.ConeGeometry(w, h, 5), mat);
+            peak.position.set(Math.cos(a) * rad, h * 0.42 - 1, Math.sin(a) * rad);
+            peak.rotation.y = a;
+            worldGroup.add(peak);
+          }
+        }
+
+        // Lush surrounding rainforest trees: Flowering Ipês (Yellow, Pink, Purple) & Juçara Palms
+        const trunkMat   = new THREE.MeshStandardMaterial({ color: 0x4b3526, roughness: 0.95 });
+        const palmTrMat  = new THREE.MeshStandardMaterial({ color: 0x6e5b47, roughness: 0.9 });
+        const foliageHex = [0x2d6a4f, 0x40916c, 0xffd166, 0xf2709c, 0x9b5de5, 0x52b788];
+
+        for (let i = 0; i < 38; i++) {
+          const a = (i / 38) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+          // Keep the front viewing corridor (near +Z) gently open so the camera is never blocked
+          if (Math.sin(a) > 0.72 && Math.abs(Math.cos(a)) < 0.42) continue;
+
+          const dist = 16 + Math.random() * 34;
+          const tx = Math.cos(a) * dist;
+          const tz = Math.sin(a) * dist;
+          const isPalm = i % 4 === 0;
+
+          const tree = new THREE.Group();
+          tree.position.set(tx, 0, tz);
+
+          if (isPalm) {
+            const h = 11 + Math.random() * 9;
+            tree.add(makeBox(0.58, h, 0.58, palmTrMat, 0, h * 0.5, 0, false, true));
+            const frondMat = new THREE.MeshStandardMaterial({ color: 0x2e7d47, roughness: 0.8 });
+            for (let f = 0; f < 6; f++) {
+              const fa = (f / 6) * Math.PI * 2;
+              const frond = makeBox(0.55, 0.14, 3.8, frondMat, Math.cos(fa) * 1.7, h + 0.1, Math.sin(fa) * 1.7, false, false);
+              frond.rotation.y = Math.PI * 0.5 - fa;
+              frond.rotation.x = 0.28;
+              tree.add(frond);
+            }
+          } else {
+            const h = 9 + Math.random() * 14;
+            tree.add(makeBox(1.1, h, 1.1, trunkMat, 0, h * 0.5, 0, false, true));
+            const crownMat = new THREE.MeshStandardMaterial({
+              color: foliageHex[i % foliageHex.length],
+              roughness: 0.82
+            });
+            const cw = 4.2 + Math.random() * 2.8;
+            tree.add(makeBox(cw, 2.8, cw, crownMat, 0, h + 0.6, 0, false, true));
+            tree.add(makeBox(cw * 0.72, 2.2, cw * 0.72, crownMat, 0.4, h + 2.4, -0.3, false, true));
+          }
+          worldGroup.add(tree);
+        }
+
+        // Ground ferns, Heliconia flowers & mossy logs with glowing mushrooms around the base
+        const fernMat   = new THREE.MeshStandardMaterial({ color: 0x3b8c4c, roughness: 0.85 });
+        const heliRed   = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.55 });
+        const heliGold  = new THREE.MeshStandardMaterial({ color: 0xffb703, roughness: 0.55 });
+        const logMat    = new THREE.MeshStandardMaterial({ color: 0x4b3423, roughness: 0.94 });
+        const glowMush  = new THREE.MeshStandardMaterial({ color: 0xb7f7d4, emissive: 0x52b788, emissiveIntensity: 0.75, roughness: 0.4 });
+
+        for (let f = 0; f < 28; f++) {
+          const fa = (f / 28) * Math.PI * 2 + Math.random() * 0.15;
+          const fr = 4.2 + Math.random() * 10.5;
+          const fg = new THREE.Group();
+          fg.position.set(Math.cos(fa) * fr, 0.22, Math.sin(fa) * fr);
+          for (let k = 0; k < 4; k++) {
+            const ka = (k / 4) * Math.PI * 2;
+            const blade = makeBox(0.32, 0.08, 1.35, fernMat, Math.cos(ka) * 0.5, 0.2, Math.sin(ka) * 0.5, false, true);
+            blade.rotation.y = Math.PI * 0.5 - ka;
+            blade.rotation.x = -0.32;
+            fg.add(blade);
+          }
+          if (f % 3 === 0) {
+            fg.add(makeBox(0.16, 0.95, 0.16, heliRed, 0, 0.65, 0, false, false));
+            fg.add(makeBox(0.24, 0.24, 0.24, heliGold, 0, 1.12, 0, false, false));
+          }
+          worldGroup.add(fg);
+        }
+
+        // Mossy fallen logs with bioluminescent mushrooms
+        for (let l = 0; l < 4; l++) {
+          const la = 0.6 + l * 1.55;
+          const log = new THREE.Group();
+          log.position.set(Math.cos(la) * 9.5, 0.45, Math.sin(la) * 9.5);
+          log.rotation.y = la + 0.8;
+          log.add(makeBox(1.0, 0.85, 3.6, logMat, 0, 0, 0));
+          log.add(makeBox(0.22, 0.22, 0.22, glowMush, 0.2, 0.52, -0.6, false, false));
+          log.add(makeBox(0.18, 0.18, 0.18, glowMush, -0.15, 0.50, 0.5, false, false));
+          worldGroup.add(log);
+        }
+
+        // Volumetric golden sunbeams (follow altitude gently in updateAmbientWorld)
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: 0xfff3c4,
+          transparent: true,
+          opacity: 0.07,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        });
+        for (let b = 0; b < 5; b++) {
+          const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 3.8, 36, 8, 1, true), beamMat);
+          const ba = (b / 5) * Math.PI * 2 + 0.4;
+          beam.position.set(Math.cos(ba) * 14, 18, Math.sin(ba) * 14);
+          beam.rotation.z = -0.22;
+          beam.rotation.x = 0.14;
+          worldGroup.add(beam);
+          sunbeams.push(beam);
+        }
+
+        // Drifting blocky clouds high in the sky
+        const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, transparent: true, opacity: 0.86 });
+        for (let c = 0; c < 10; c++) {
+          const cg = new THREE.Group();
+          cg.add(makeBox(6.5, 1.8, 3.6, cloudMat, 0, 0, 0, false, false));
+          cg.add(makeBox(4.0, 1.6, 2.8, cloudMat, 1.4, 1.0, 0.2, false, false));
+          cg.add(makeBox(3.4, 1.2, 2.4, cloudMat, -1.8, 0.7, -0.2, false, false));
+          const angle = (c / 10) * Math.PI * 2;
+          const dist = 34 + (c % 3) * 12;
+          const baseY = 30 + (c % 4) * 9;
+          cg.position.set(Math.cos(angle) * dist, baseY, Math.sin(angle) * dist);
+          worldGroup.add(cg);
+          clouds.push({ group: cg, angle, dist, baseY, speed: 0.018 + (c % 3) * 0.008 });
+        }
+
+        // Blue Morpho Butterflies fluttering around the rainforest
+        const morphoMat = new THREE.MeshBasicMaterial({ color: 0x00bbf9, side: THREE.DoubleSide });
+        for (let m = 0; m < 10; m++) {
+          const bf = new THREE.Group();
+          const lw = makeBox(0.32, 0.02, 0.26, morphoMat, -0.17, 0, 0, false, false);
+          const rw = makeBox(0.32, 0.02, 0.26, morphoMat,  0.17, 0, 0, false, false);
+          bf.add(lw, rw);
+          worldGroup.add(bf);
+          butterflies.push({
+            group: bf,
+            lw,
+            rw,
+            angle: Math.random() * Math.PI * 2,
+            radius: 6.5 + Math.random() * 8.5,
+            baseY: 3.5 + Math.random() * 20,
+            speed: 0.35 + Math.random() * 0.35,
+            phase: Math.random() * Math.PI * 2
+          });
+        }
+
+        // Distant circling scarlet & blue-gold canopy macaws
+        const macawColors = [0xe63946, 0x0096c7, 0xffb703];
+        for (let b = 0; b < 5; b++) {
+          const bird = new THREE.Group();
+          const bMat = new THREE.MeshBasicMaterial({ color: macawColors[b % macawColors.length] });
+          bird.add(makeBox(0.3, 0.22, 0.85, bMat, 0, 0, 0, false, false));
+          const lw = makeBox(0.95, 0.08, 0.36, bMat, -0.52, 0, 0, false, false);
+          const rw = makeBox(0.95, 0.08, 0.36, bMat,  0.52, 0, 0, false, false);
+          bird.add(lw, rw);
+          worldGroup.add(bird);
+          canopyMacaws.push({
+            group: bird,
+            lw,
+            rw,
+            angle: (b / 5) * Math.PI * 2,
+            radius: 22 + b * 3.5,
+            baseY: 22 + b * 4.5,
+            speed: 0.22 + (b % 2) * 0.08
+          });
+        }
+
+        // Floating golden sunlit pollen motes
+        const pollenCount = 130;
+        const pGeo = new THREE.BufferGeometry();
+        const pPos = new Float32Array(pollenCount * 3);
+        for (let i = 0; i < pollenCount; i++) {
+          pPos[i * 3]     = (Math.random() - 0.5) * 34;
+          pPos[i * 3 + 1] = Math.random() * 34;
+          pPos[i * 3 + 2] = (Math.random() - 0.5) * 34;
+        }
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+        const pMat = new THREE.PointsMaterial({ color: 0xfff3b0, size: 0.24, transparent: true, opacity: 0.72 });
+        pollenPoints = new THREE.Points(pGeo, pMat);
+        worldGroup.add(pollenPoints);
+
+        // Gently drifting forest leaves
+        const leafColors = [0x52b788, 0x95d5b2, 0xffd166, 0xf4a261];
+        for (let l = 0; l < 24; l++) {
+          const lm = makeBox(0.28, 0.05, 0.42, new THREE.MeshBasicMaterial({ color: leafColors[l % leafColors.length] }), 0, 0, 0, false, false);
+          lm.position.set((Math.random() - 0.5) * 24, 2 + Math.random() * 28, (Math.random() - 0.5) * 24);
+          worldGroup.add(lm);
+          fallingLeaves.push({
+            mesh: lm,
+            fallSpeed: 0.8 + Math.random() * 0.9,
+            swayPhase: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // INFINITE LEVEL GENERATOR (TALLER TREE + HAZARDS + BONUS FRUITS)
+      // ---------------------------------------------------------------------
+      function applyLevelTheme(levelNum) {
+        const theme = LEVEL_THEMES[(levelNum - 1) % LEVEL_THEMES.length];
+        scene.background = new THREE.Color(theme.sky);
+        scene.fog = new THREE.FogExp2(theme.fog, 0.0115);
+        if (dirLight) dirLight.color.setHex(theme.sun);
+        if (hemiLight) {
+          hemiLight.color.setHex(theme.hemiSky);
+          hemiLight.groundColor.setHex(theme.hemiGnd);
+        }
+      }
+
+      function clearGroup(grp) {
+        while (grp.children.length > 0) {
+          grp.remove(grp.children[0]);
+        }
+      }
+
+      function buildLevelStage(levelNum) {
+        clearGroup(levelGroup);
+        clearGroup(fxGroup);
+        floatingPuffs = [];
+
+        porcupines  = [];
+        branches    = [];
+        sloths      = [];
+        snakes      = [];
+        hornetNests = [];
+        jabuticabas = [];
+        fruits      = [];
+
+        state.treeHeight = BASE_TREE_HEIGHT + (levelNum - 1) * HEIGHT_PER_LEVEL;
+        applyLevelTheme(levelNum);
+
+        const barkMat     = new THREE.MeshStandardMaterial({ color: 0x5c3d28, roughness: 0.94 });
+        const darkBarkMat = new THREE.MeshStandardMaterial({ color: 0x442c1c, roughness: 0.96 });
+        trunkFadeMats = [barkMat, darkBarkMat];
+        trunkOpacity = 1.0;
+
+        // Towering main rainforest giant trunk
+        const trunkH = state.treeHeight + 7.5;
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(TRUNK_RADIUS * 0.94, TRUNK_RADIUS * 1.06, trunkH, 16),
+          barkMat
+        );
+        trunk.position.y = trunkH * 0.5;
+        trunk.castShadow = true;
+        trunk.receiveShadow = true;
+        levelGroup.add(trunk);
+
+        // Buttress roots flaring out at the forest floor
+        for (let r = 0; r < 6; r++) {
+          const ra = (r / 6) * Math.PI * 2;
+          const root = makeBox(1.15, 3.6, 2.5, darkBarkMat, Math.cos(ra) * (TRUNK_RADIUS + 0.65), 1.4, Math.sin(ra) * (TRUNK_RADIUS + 0.65));
+          root.rotation.y = Math.PI * 0.5 - ra;
+          root.rotation.x = 0.34;
+          levelGroup.add(root);
+        }
+
+        // Textured bark ribs, trunk bromeliads, orchids & hanging lianas scaling up the entire height
+        const bromMat  = new THREE.MeshStandardMaterial({ color: 0x40916c, roughness: 0.72 });
+        const bromCore = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.5 });
+        const orchidM  = new THREE.MeshStandardMaterial({ color: 0xd966ff, roughness: 0.5 });
+        const lianaMat = new THREE.MeshStandardMaterial({ color: 0x3b6e38, roughness: 0.85 });
+
+        const decorBands = Math.floor(state.treeHeight / 3.4);
+        for (let b = 0; b < decorBands; b++) {
+          const by = 3.2 + b * 3.3;
+          const ba = b * 2.15 + levelNum * 0.7;
+          // Bark ridge
+          const ridge = makeBox(0.42, 2.4, 0.36, darkBarkMat, Math.cos(ba) * TRUNK_RADIUS, by, Math.sin(ba) * TRUNK_RADIUS, false, true);
+          ridge.rotation.y = Math.PI * 0.5 - ba;
+          levelGroup.add(ridge);
+
+          // Epiphyte bromeliad or orchid clinging to the trunk
+          if (b % 2 === 0) {
+            const ea = ba + 1.5;
+            const ep = new THREE.Group();
+            ep.position.set(Math.cos(ea) * (TRUNK_RADIUS + 0.08), by, Math.sin(ea) * (TRUNK_RADIUS + 0.08));
+            ep.rotation.y = Math.PI * 0.5 - ea;
+            ep.add(makeBox(0.76, 0.22, 0.65, bromMat, 0, 0, 0.22, false, false));
+            ep.add(makeBox(0.32, 0.36, 0.32, b % 4 === 0 ? bromCore : orchidM, 0, 0.22, 0.26, false, false));
+            levelGroup.add(ep);
+          }
+        }
+
+        // Hanging canopy liana vines along the outer trunk
+        for (let v = 0; v < 5; v++) {
+          const va = (v / 5) * Math.PI * 2 + 0.3;
+          const vl = state.treeHeight * 0.72;
+          const vine = makeBox(0.14, vl, 0.14, lianaMat, Math.cos(va) * (TRUNK_RADIUS + 0.22), state.treeHeight - vl * 0.5 + 1.5, Math.sin(va) * (TRUNK_RADIUS + 0.22), false, false);
+          levelGroup.add(vine);
+        }
+
+        // Lush layered blocky canopy crown atop the giant tree
+        const canopyMat1 = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.85 });
+        const canopyMat2 = new THREE.MeshStandardMaterial({ color: 0x40916c, roughness: 0.82 });
+        const crownY = state.treeHeight + 4.4;
+        levelGroup.add(makeBox(15.5, 4.2, 15.5, canopyMat1, 0, crownY, 0, false, true));
+        levelGroup.add(makeBox(11.0, 3.6, 11.0, canopyMat2, 0.8, crownY + 3.0, -0.6, false, true));
+
+        // -------------------------------------------------------------------
+        // COZY WOVEN NEST AT THE TOP OF THE TREE
+        // -------------------------------------------------------------------
+        const nestAngle = (Math.PI * 0.25 + levelNum * 1.1) % (Math.PI * 2);
+        const nestContainer = new THREE.Group();
+        nestContainer.position.set(0, state.treeHeight, 0);
+        nestContainer.rotation.y = Math.PI * 0.5 - nestAngle;
+
+        const nestBoughLen = ORBIT_RADIUS - TRUNK_RADIUS + 1.8;
+        nestContainer.add(makeBox(1.15, 0.85, nestBoughLen, barkMat, 0, -0.45, TRUNK_RADIUS + nestBoughLen * 0.5 - 0.35));
+
+        const twigMat1 = new THREE.MeshStandardMaterial({ color: 0x9c6644, roughness: 0.92 });
+        const twigMat2 = new THREE.MeshStandardMaterial({ color: 0x7f4f24, roughness: 0.94 });
+        const nestBowl = new THREE.Group();
+        nestBowl.position.set(0, 0.15, ORBIT_RADIUS);
+        nestBowl.add(makeBox(2.4, 0.34, 2.4, twigMat2, 0, -0.15, 0));
+        nestBowl.add(makeBox(2.6, 0.56, 0.42, twigMat1, 0, 0.22,  1.05));
+        nestBowl.add(makeBox(2.6, 0.56, 0.42, twigMat1, 0, 0.22, -1.05));
+        nestBowl.add(makeBox(0.42, 0.56, 1.9, twigMat1,  1.05, 0.22, 0));
+        nestBowl.add(makeBox(0.42, 0.56, 1.9, twigMat1, -1.05, 0.22, 0));
+        nestContainer.add(nestBowl);
+
+        // Glowing emerald beacon ring hovering above the nest (always open!)
+        nestBeaconMat = new THREE.MeshBasicMaterial({
+          color: 0x52b788,
+          transparent: true,
+          opacity: 0.82
+        });
+        const beacon = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.08, 8, 24), nestBeaconMat);
+        beacon.rotation.x = Math.PI * 0.5;
+        beacon.position.set(0, 1.25, ORBIT_RADIUS);
+        nestContainer.add(beacon);
+
+        levelGroup.add(nestContainer);
+        nestContainer.updateMatrixWorld(true);
+        nestBowl.getWorldPosition(nestPos);
+
+        // -------------------------------------------------------------------
+        // HAZARDS & COLLECTIBLES PLACEMENT (INFINITE SCALING)
+        // -------------------------------------------------------------------
+        const minSafeY = FLOOR_Y + 4.4;
+        const maxSafeY = state.treeHeight - 3.6;
+        const usableSpan = Math.max(10, maxSafeY - minSafeY);
+        const usedHeights = [];
+
+        // Helper to pick a non-overlapping angle around the trunk
+        function pickClearAngle(targetY, preferredAngle, minVertDist, minAngDist) {
+          let a = preferredAngle % (Math.PI * 2);
+          if (a < 0) a += Math.PI * 2;
+          for (let tries = 0; tries < 8; tries++) {
+            let blocked = false;
+            for (let j = 0; j < usedHeights.length; j++) {
+              const uh = usedHeights[j];
+              const dA = Math.abs(Math.atan2(Math.sin(a - uh.angle), Math.cos(a - uh.angle)));
+              if (Math.abs(targetY - uh.y) < minVertDist && dA < minAngDist) {
+                blocked = true;
+                break;
+              }
+            }
+            if (!blocked) return a;
+            a = (a + 0.78) % (Math.PI * 2);
+          }
+          return a;
+        }
+
+        // 1. Peeking Brazilian Porcupines
+        const porcCount = Math.min(24, 3 + Math.floor(levelNum * 1.45));
+        for (let i = 0; i < porcCount; i++) {
+          const frac = (i + 0.35) / porcCount;
+          const py = minSafeY + frac * usableSpan;
+          const pa = pickClearAngle(py, i * 1.95 + levelNum * 0.9, 2.5, 0.65);
+          const pSpeed = 1.25 + Math.min(1.5, (levelNum - 1) * 0.14) + Math.random() * 0.35;
+          porcupines.push(createBrazilianPorcupine(pa, py, pSpeed, i * 1.4));
+          usedHeights.push({ y: py, angle: pa });
+        }
+
+        // 2. Overhanging Mossy Branches (from Level 1 onward!) & Barging Sloths
+        const branchCount = Math.min(20, 3 + Math.floor(levelNum * 1.15));
+        for (let i = 0; i < branchCount; i++) {
+          const frac = (i + 0.6) / branchCount;
+          const by = minSafeY + 1.0 + frac * Math.max(8, usableSpan - 2.0);
+          const ba = pickClearAngle(by, Math.PI + i * 2.15 + levelNum * 0.6, 2.8, 0.72);
+          const isForked = levelNum >= 2 && (i % 2 === 1);
+          const hasSloth = i % 2 === 0 || levelNum >= 3;
+          const slothSpeed = 1.05 + Math.min(1.3, (levelNum - 1) * 0.12) + Math.random() * 0.3;
+          branches.push(createOverhangingBranch(ba, by, isForked, hasSloth, slothSpeed, i * 1.6));
+          usedHeights.push({ y: by, angle: ba });
+        }
+
+        // 3. Chasing Emerald Tree Snakes — Level 1 has 1 snake; Level 2+ brings out TWO snakes!
+        const snakeCount = levelNum >= 2 ? 2 : 1;
+        for (let s = 0; s < snakeCount; s++) {
+          const baseDelay = Math.max(4.8, 8.8 - (levelNum - 1) * 0.4) + s * 4.5 + Math.random() * 2.5;
+          snakes.push(createChasingSnake(s, baseDelay));
+        }
+
+        // 4. Pokeable Hornet's Nests (Marimbondo)
+        const hornetCount = Math.min(6, 1 + Math.floor(levelNum / 2));
+        for (let i = 0; i < hornetCount; i++) {
+          const frac = (i + 0.5) / hornetCount;
+          const hy = minSafeY + 2.5 + frac * Math.max(8, usableSpan - 4.5);
+          const ha = pickClearAngle(hy, Math.PI * 1.15 + i * 2.4 + levelNum * 1.05, 2.6, 0.65);
+          hornetNests.push(createHornetsNest(ha, hy));
+          usedHeights.push({ y: hy, angle: ha });
+        }
+
+        // 5. Special Jabuticaba Power-Ups (Glowing Yellow Super Mode!)
+        const jabuCount = levelNum >= 3 ? 2 : 1;
+        for (let i = 0; i < jabuCount; i++) {
+          const frac = jabuCount === 1 ? 0.44 : (0.28 + i * 0.44);
+          const jy = minSafeY + frac * usableSpan;
+          const ja = pickClearAngle(jy, Math.PI * 0.85 + i * 2.7 + levelNum * 1.3, 2.4, 0.6);
+          jabuticabas.push(createJabuticabaPowerup(ja, jy, i));
+          usedHeights.push({ y: jy, angle: ja });
+        }
+
+        // 6. Optional Bonus Brazilian Fruits (Caju, Papaya, Maracujá & Bananas)
+        const fruitCount = Math.min(16, 4 + Math.floor((levelNum - 1) * 0.85));
+        for (let i = 0; i < fruitCount; i++) {
+          const frac = (i + 0.45) / fruitCount;
+          const fy = FLOOR_Y + 3.2 + frac * Math.max(10, state.treeHeight - FLOOR_Y - 5.5);
+          const fa = pickClearAngle(fy, Math.PI * 0.5 + i * 1.85 + levelNum * 0.85, 2.2, 0.58);
+          const fType = FRUIT_TYPES[i % FRUIT_TYPES.length];
+          fruits.push(createBrazilianFruit(fType, fa, fy, i));
+          usedHeights.push({ y: fy, angle: fa });
+        }
+
+        state.fruitsCollected = 0;
+        state.totalFruits = fruits.length;
+        updateFruitsUI(false);
+      }
+
+      // ---------------------------------------------------------------------
+      // STATE TRANSITIONS
+      // ---------------------------------------------------------------------
+      function resetPlayerToTreeBase() {
+        state.theta = Math.PI * 0.25;
+        state.camTheta = state.theta;
+        state.y = FLOOR_Y;
+        state.maxYReached = FLOOR_Y;
+        state.vy = 0;
+        state.angVel = 0;
+        state.flapThrust = 0;
+        state.flapStroke = Math.PI * 2;
+        state.wingFlapImpulse = 0;
+        state.waltzPhase = 0;
+        state.moveNoteCooldown = 0;
+        state.invulnTimer = 0;
+        state.hitFallTimer = 0;
+        state.koFallTimer = 0;
+        state.superTimer = 0;
+        state.superBumpCooldown = 0;
+        state.input.up = false;
+        state.input.down = false;
+        setToucanSuperVisual(false);
+        superBadge.classList.remove('active');
+        syncToucanTransform(0);
+      }
+
+      function snapCameraBehindBird() {
+        state.camTheta = state.theta;
+        const camAngle = state.camTheta + 0.08;
+        const camDist = ORBIT_RADIUS + 10.6;
+        state.camPos.set(
+          Math.cos(camAngle) * camDist,
+          Math.max(3.2, state.y + 1.5),
+          Math.sin(camAngle) * camDist
+        );
+        const lookAngle = state.theta + 0.22;
+        state.camLook.set(
+          Math.cos(lookAngle) * ORBIT_RADIUS,
+          state.y + 0.35,
+          Math.sin(lookAngle) * ORBIT_RADIUS
+        );
+        camera.position.copy(state.camPos);
+        camera.lookAt(state.camLook);
+      }
+
+      function startNewGame(playIntro = true) {
+        sound.init();
+        sound.resetMelody();
+
+        overlayTitle.classList.remove('visible');
+        overlayPause.classList.remove('visible');
+        overlayGameOver.classList.remove('visible');
+
+        state.level = 1;
+        state.lives = MAX_LIVES;
+        state.score = 0;
+        state.totalRunFruits = 0;
+
+        buildLevelStage(1);
+        levelDisplay.textContent = 'Lvl 1';
+        updateLivesUI();
+        updateFruitsUI(false);
+        resetPlayerToTreeBase();
+        updateAltitudeUI();
+
+        if (playIntro && !state.hasPlayedIntroOnce) {
+          state.mode = 'INTRO';
+          state.introTimer = 0;
+          state.introCracked = false;
+          state.introHatched = false;
+          state.introChirpCount = 0;
+
+          toucan.visible = false;
+          eggGroup.visible = true;
+          eggGroup.position.copy(nestPos).add(new THREE.Vector3(0, 0.6, 0));
+          eggGroup.rotation.set(0, 0, 0);
+          eggGroup.userData.lowerHalf.position.set(0, 0, 0);
+          eggGroup.userData.upperHalf.position.set(0, 0, 0);
+          eggGroup.userData.upperHalf.rotation.set(0, 0, 0);
+          eggGroup.userData.crackBand.visible = false;
+
+          setGameplayHUDVisible(false);
+          btnSkipIntro.classList.add('visible');
+
+          // Position camera nicely to watch the egg fall from the canopy nest
+          const startAng = Math.atan2(nestPos.z, nestPos.x) + 0.14;
+          state.camPos.set(
+            Math.cos(startAng) * (ORBIT_RADIUS + 11.5),
+            nestPos.y + 1.5,
+            Math.sin(startAng) * (ORBIT_RADIUS + 11.5)
+          );
+          state.camLook.copy(eggGroup.position);
+          camera.position.copy(state.camPos);
+          camera.lookAt(state.camLook);
+        } else {
+          beginGameplayFromIntro();
+        }
+      }
+
+      function beginGameplayFromIntro() {
+        state.hasPlayedIntroOnce = true;
+        state.mode = 'PLAYING';
+        btnSkipIntro.classList.remove('visible');
+        eggGroup.visible = false;
+        toucan.visible = true;
+        toucan.scale.setScalar(0.84);
+
+        resetPlayerToTreeBase();
+        setGameplayHUDVisible(true);
+        updateAltitudeUI();
+        snapCameraBehindBird();
+
+        const theme = LEVEL_THEMES[(state.level - 1) % LEVEL_THEMES.length];
+        showToast('Level ' + state.level + ' — ' + theme.name, 'Press SPACE to flap to Rosa · ↑ ↓ to steer', 2400);
+      }
+
+      function advanceToNextLevel() {
+        state.level += 1;
+        if (state.level > state.bestLevel) {
+          state.bestLevel = state.level;
+          try {
+            localStorage.setItem('tucano_mata_best_level', String(state.bestLevel));
+          } catch (e) {}
+        }
+
+        buildLevelStage(state.level);
+        levelDisplay.textContent = 'Lvl ' + state.level;
+        resetPlayerToTreeBase();
+        state.mode = 'PLAYING';
+        setGameplayHUDVisible(true);
+        updateAltitudeUI();
+        snapCameraBehindBird();
+
+        const theme = LEVEL_THEMES[(state.level - 1) % LEVEL_THEMES.length];
+        const extraHint = state.level === 2
+          ? 'Taller tree — watch out for twin emerald tree snakes!'
+          : 'Tree height: ' + state.treeHeight + 'm · Grab Jabuticabas for Super Glow!';
+        showToast('Level ' + state.level + ' — ' + theme.name, extraHint, 2500);
+      }
+
+      function togglePause() {
+        if (state.mode === 'PLAYING') {
+          state.mode = 'PAUSED';
+          state.input.up = false;
+          state.input.down = false;
+          overlayPause.classList.add('visible');
+        } else if (state.mode === 'PAUSED') {
+          state.mode = 'PLAYING';
+          overlayPause.classList.remove('visible');
+        }
+      }
+
+      function openGameOver() {
+        state.mode = 'GAMEOVER';
+        setGameplayHUDVisible(false);
+        btnSkipIntro.classList.remove('visible');
+        superBadge.classList.remove('active');
+        setToucanSuperVisual(false);
+
+        if (state.level > state.bestLevel) {
+          state.bestLevel = state.level;
+          try {
+            localStorage.setItem('tucano_mata_best_level', String(state.bestLevel));
+          } catch (e) {}
+        }
+
+        goLevelEl.textContent = String(state.level);
+        goBestEl.textContent = String(state.bestLevel);
+        goScoreEl.textContent = String(state.score);
+        recordAndRenderRanking(state.score, state.level, state.totalRunFruits);
+
+        overlayGameOver.classList.add('visible');
+      }
+
+      // ---------------------------------------------------------------------
+      // PLAYER ACTIONS: SPACE-TO-FLAP & DAMAGE / TUMBLE-FALL
+      // ---------------------------------------------------------------------
+      function triggerFlap() {
+        if (state.mode !== 'PLAYING') return;
+        // Let the brief stunned tumble-fall play out before regaining flight control
+        if (state.hitFallTimer > 0.28) return;
+
+        sound.init();
+        sound.playFlap();
+
+        const isSuper = state.superTimer > 0;
+        const liftMult = isSuper ? 1.2 : 1.0;
+
+        if (state.input.up) {
+          state.vy = Math.max(state.vy * 0.35, 0) + 6.9 * liftMult;
+        } else if (state.input.down) {
+          state.vy = Math.max(state.vy * 0.3, -2.5) + 3.2 * liftMult;
+        } else {
+          state.vy = Math.max(state.vy * 0.35, 0) + 5.7 * liftMult;
+        }
+        state.vy = THREE.MathUtils.clamp(state.vy, -8.5, 9.8);
+
+        // Spiral forward momentum powered by each wing flap
+        const targetAngVel = isSuper ? 1.55 : 1.18;
+        state.angVel = Math.max(state.angVel, targetAngVel);
+        state.flapThrust = 1.0;
+        state.flapStroke = 0;
+        state.wingFlapImpulse = 1.0;
+
+        // Subtle wind or golden sparkle puff under wings
+        _tempVec.copy(toucan.position);
+        _tempVec.y -= 0.35;
+        spawnPuff(_tempVec, isSuper ? 0xffd60a : 0xe9f5ec, isSuper ? 4 : 2);
+      }
+
+      function triggerHit(sourceName) {
+        if (state.mode !== 'PLAYING') return false;
+
+        // Glowing yellow Jabuticaba Super Period smashes right through hazards!
+        if (state.superTimer > 0) {
+          if (state.superBumpCooldown <= 0) {
+            state.superBumpCooldown = 0.55;
+            addBonusScore(50);
+            spawnPuff(toucan.position, 0xffd60a, 8);
+            showToast('Super Glow Smash! +50', 'Powered right past ' + sourceName + '!', 1100);
+          }
+          return true;
+        }
+
+        if (state.invulnTimer > 0 || state.hitFallTimer > 0) return false;
+
+        state.lives = Math.max(0, state.lives - 1);
+        updateLivesUI();
+        sound.playHit();
+
+        // Red edge flash + scattered blocky feathers
+        hitFlashEl.classList.add('active');
+        setTimeout(() => hitFlashEl.classList.remove('active'), 240);
+        spawnPuff(toucan.position, 0xff7b1c, 8);
+        spawnPuff(toucan.position, 0x181a1f, 6);
+
+        if (state.lives <= 0) {
+          state.mode = 'KO_FALL';
+          state.koFallTimer = 0;
+          state.vy = 2.6;
+          state.angVel *= 0.25;
+          showToast('Out of Feathers!', 'Hit by ' + sourceName, 1400);
+        } else {
+          // Small tumble-fall animation before catching the wind again
+          state.hitFallTimer = state.hitFallDuration;
+          state.invulnTimer = 2.4;
+          state.vy = 2.4;
+          state.angVel = -0.35;
+          state.flapThrust = 0;
+          showToast(
+            'Ouch! ' + sourceName,
+            state.lives + (state.lives === 1 ? ' life remaining' : ' lives remaining'),
+            1450
+          );
+        }
+        return false;
+      }
+
+      // ---------------------------------------------------------------------
+      // TOUCAN TRANSFORM, WING ANIMATION & SIDE-PROFILE FOLLOW CAMERA
+      // ---------------------------------------------------------------------
+      function syncToucanTransform(dt) {
+        const px = Math.cos(state.theta) * ORBIT_RADIUS;
+        const pz = Math.sin(state.theta) * ORBIT_RADIUS;
+        toucan.position.set(px, state.y, pz);
+
+        // Local +Z points tangentially along the spiral path in direction of increasing theta
+        toucan.rotation.y = -state.theta;
+
+        if (state.mode === 'KO_FALL') {
+          toucan.rotation.x = Math.min(1.4, state.koFallTimer * 3.8);
+          toucan.rotation.z = Math.sin(state.koFallTimer * 14) * 0.95;
+        } else if (state.hitFallTimer > 0) {
+          const t = 1 - state.hitFallTimer / state.hitFallDuration;
+          toucan.rotation.x = Math.sin(t * Math.PI) * 0.85;
+          toucan.rotation.z = Math.sin(t * Math.PI * 3.0) * 0.72;
+        } else {
+          // Pitch beak smoothly upward when climbing and downward when diving
+          const targetPitch = -THREE.MathUtils.clamp(state.vy * 0.065, -0.48, 0.48);
+          toucan.rotation.x = THREE.MathUtils.lerp(toucan.rotation.x, targetPitch, Math.min(1, dt * 10 || 1));
+
+          // Gentle soothing Rosa waltz bank while airborne
+          const airborne = state.y > FLOOR_Y + 0.08;
+          const bank = airborne ? (0.12 + Math.sin(state.waltzPhase) * 0.08) : 0;
+          toucan.rotation.z = THREE.MathUtils.lerp(toucan.rotation.z, bank, Math.min(1, dt * 7 || 1));
+        }
+
+        // Subtle invulnerability flicker (disabled during golden Super Mode)
+        if (state.mode === 'PLAYING' && state.invulnTimer > 0 && state.superTimer <= 0) {
+          toucan.visible = Math.floor(state.invulnTimer * 16) % 2 === 0;
+        } else if (state.mode !== 'INTRO') {
+          toucan.visible = true;
+        }
+      }
+
+      function animateToucanWings(dt) {
+        if (!toucan || !toucan.userData.leftWing) return;
+        const { leftWing, rightWing, tailPivot } = toucan.userData;
+
+        const grounded = state.mode === 'PLAYING' && state.y <= FLOOR_Y + 0.05 && state.vy <= 0.1 && state.flapStroke >= Math.PI * 2;
+        let flapAngle = 0;
+
+        if (state.mode === 'KO_FALL' || state.hitFallTimer > 0) {
+          // Panicked startled flutter during tumble-fall
+          state.wingPhase += dt * 28;
+          flapAngle = Math.sin(state.wingPhase) * 0.78;
+        } else if (state.mode === 'LEVEL_CLEAR') {
+          state.wingPhase += dt * 11;
+          flapAngle = Math.sin(state.wingPhase) * 0.55;
+        } else if (grounded) {
+          // Fold wings neatly against the toucan's sides when resting on the forest floor
+          flapAngle = -0.95;
+        } else {
+          if (state.flapStroke < Math.PI * 2) {
+            state.flapStroke = Math.min(Math.PI * 2, state.flapStroke + dt * 19.5);
+            flapAngle = Math.sin(state.flapStroke) * 0.92;
+          } else {
+            // Smooth outstretched gliding posture between flaps
+            state.wingPhase += dt * 4.2;
+            flapAngle = 0.14 + Math.sin(state.wingPhase) * 0.08;
+          }
+        }
+
+        leftWing.rotation.z  = THREE.MathUtils.lerp(leftWing.rotation.z,  -flapAngle, Math.min(1, dt * 22));
+        rightWing.rotation.z = THREE.MathUtils.lerp(rightWing.rotation.z,  flapAngle, Math.min(1, dt * 22));
+        tailPivot.rotation.x = THREE.MathUtils.clamp(-state.vy * 0.05, -0.35, 0.35);
+      }
+
+      function updateFollowCamera(dt) {
+        // Smooth side-profile follow & tracking camera positioned beside the toucan around the tree
+        if (!state.camOffset.dragging) {
+          state.camOffset.yaw = THREE.MathUtils.lerp(state.camOffset.yaw, 0, Math.min(1, dt * 1.8));
+          state.camOffset.pitch = THREE.MathUtils.lerp(state.camOffset.pitch, 0, Math.min(1, dt * 1.8));
+        }
+
+        // Track theta tightly so the camera stays squarely on the bird's side without lagging behind its back
+        state.camTheta = THREE.MathUtils.lerp(state.camTheta, state.theta, Math.min(1, dt * 10.0));
+
+        const camAngle = state.camTheta + 0.10 + state.camOffset.yaw;
+        const camDist  = ORBIT_RADIUS + 10.6;
+        const camX = Math.cos(camAngle) * camDist;
+        const camZ = Math.sin(camAngle) * camDist;
+        const camY = Math.max(3.0, toucan.position.y + 1.5 + state.camOffset.pitch * 5.5);
+
+        _tempVec.set(camX, camY, camZ);
+        state.camPos.lerp(_tempVec, Math.min(1, dt * 8.0));
+
+        // Frame the toucan in clean side profile with forward visibility ahead of its beak
+        const lookAngle = state.theta + 0.24;
+        const lookX = Math.cos(lookAngle) * ORBIT_RADIUS;
+        const lookZ = Math.sin(lookAngle) * ORBIT_RADIUS;
+        const lookY = toucan.position.y + 0.35;
+
+        const lookLerp = Math.min(1, dt * 10.0);
+        state.camLook.x = THREE.MathUtils.lerp(state.camLook.x, lookX, lookLerp);
+        state.camLook.y = THREE.MathUtils.lerp(state.camLook.y, lookY, lookLerp);
+        state.camLook.z = THREE.MathUtils.lerp(state.camLook.z, lookZ, lookLerp);
+
+        camera.position.copy(state.camPos);
+        camera.lookAt(state.camLook);
+      }
+
+      function updateTrunkVisibility(dt) {
+        // If user drags camera so the trunk sits between camera & toucan, gently make bark translucent
+        const camDistToOrigin = Math.hypot(camera.position.x, camera.position.z);
+        const dot = (camera.position.x * toucan.position.x + camera.position.z * toucan.position.z) /
+                    Math.max(0.01, camDistToOrigin * ORBIT_RADIUS);
+        const targetOpacity = dot < -0.25 ? 0.32 : 1.0;
+        trunkOpacity = THREE.MathUtils.lerp(trunkOpacity, targetOpacity, Math.min(1, dt * 8));
+
+        for (let i = 0; i < trunkFadeMats.length; i++) {
+          const mat = trunkFadeMats[i];
+          const isFade = trunkOpacity < 0.98;
+          if (mat.transparent !== isFade) {
+            mat.transparent = isFade;
+            mat.needsUpdate = true;
+          }
+          mat.opacity = trunkOpacity;
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // INTRO ANIMATION: EGG FALL -> HATCH -> BABY CLIMB ATTEMPT
+      // ---------------------------------------------------------------------
+      function updateIntro(dt) {
+        state.introTimer += dt;
+        const t = state.introTimer;
+
+        const startX = nestPos.x;
+        const startZ = nestPos.z;
+        const landX  = Math.cos(Math.PI * 0.25) * ORBIT_RADIUS;
+        const landZ  = Math.sin(Math.PI * 0.25) * ORBIT_RADIUS;
+        const landY  = FLOOR_Y - 0.55;
+
+        if (t < 2.35) {
+          // Phase 1: Speckled egg rolls off the high canopy nest and tumbles to the fern bed
+          const p = t / 2.35;
+          const easeY = p * p;
+          const ex = THREE.MathUtils.lerp(startX, landX, p);
+          const ez = THREE.MathUtils.lerp(startZ, landZ, p);
+          const ey = THREE.MathUtils.lerp(nestPos.y + 0.5, landY, easeY);
+
+          eggGroup.position.set(ex, ey, ez);
+          eggGroup.rotation.x = p * Math.PI * 4.2;
+          eggGroup.rotation.z = Math.sin(p * Math.PI * 3) * 0.45;
+
+          const ang = Math.atan2(ez, ex) + 0.14;
+          _tempVec.set(Math.cos(ang) * (ORBIT_RADIUS + 10.5), Math.max(3.6, ey + 2.0), Math.sin(ang) * (ORBIT_RADIUS + 10.5));
+          state.camPos.lerp(_tempVec, Math.min(1, dt * 5.5));
+          state.camLook.lerp(eggGroup.position, Math.min(1, dt * 7.5));
+        } else if (t < 4.25) {
+          // Phase 2: Egg bounces, wobbles, cracks open, and hatches the blocky baby toucan
+          const lt = t - 2.35;
+          eggGroup.position.set(landX, landY + Math.abs(Math.sin(lt * 7)) * Math.max(0, 0.35 - lt * 0.3), landZ);
+          eggGroup.rotation.x = 0;
+          eggGroup.rotation.z = Math.sin(lt * 18) * 0.24;
+
+          if (lt > 0.55 && !state.introCracked) {
+            state.introCracked = true;
+            eggGroup.userData.crackBand.visible = true;
+            sound.playCrack();
+            spawnPuff(eggGroup.position, 0xfff3df, 6);
+          }
+
+          if (lt > 1.2 && !state.introHatched) {
+            state.introHatched = true;
+            sound.playCrack();
+            sound.playChirp();
+            spawnPuff(eggGroup.position, 0xfff3df, 10);
+            toucan.visible = true;
+            toucan.scale.setScalar(0.62);
+            toucan.position.set(landX, FLOOR_Y, landZ);
+            toucan.rotation.set(0, -Math.PI * 0.25, 0);
+          }
+
+          if (state.introHatched) {
+            const ht = lt - 1.2;
+            eggGroup.userData.upperHalf.position.set(ht * 1.4, 0.3 + ht * 1.2, ht * 0.8);
+            eggGroup.userData.upperHalf.rotation.z = ht * 3.5;
+            toucan.scale.setScalar(THREE.MathUtils.lerp(0.62, 0.84, Math.min(1, ht * 1.6)));
+            toucan.position.y = FLOOR_Y + Math.abs(Math.sin(ht * 10)) * 0.4;
+            animateToucanWings(dt);
+          }
+
+          const ang = Math.PI * 0.25 + 0.12;
+          _tempVec.set(Math.cos(ang) * (ORBIT_RADIUS + 9.2), 3.4, Math.sin(ang) * (ORBIT_RADIUS + 9.2));
+          state.camPos.lerp(_tempVec, Math.min(1, dt * 4.5));
+          _tempVec2.set(landX, FLOOR_Y + 0.4, landZ);
+          state.camLook.lerp(_tempVec2, Math.min(1, dt * 6));
+        } else if (t < 6.0) {
+          // Phase 3: Baby toucan eagerly flaps & hops, trying to climb back up the tree
+          const ct = t - 4.25;
+          eggGroup.visible = false;
+          toucan.visible = true;
+          toucan.scale.setScalar(0.84);
+
+          if (state.introChirpCount === 0 && ct > 0.25) {
+            state.introChirpCount = 1;
+            sound.playFlap();
+          } else if (state.introChirpCount === 1 && ct > 0.95) {
+            state.introChirpCount = 2;
+            sound.playFlap();
+          }
+
+          const hopY = FLOOR_Y + Math.abs(Math.sin(ct * 4.8)) * 1.45;
+          const hopTheta = Math.PI * 0.25 + ct * 0.22;
+          toucan.position.set(Math.cos(hopTheta) * ORBIT_RADIUS, hopY, Math.sin(hopTheta) * ORBIT_RADIUS);
+          toucan.rotation.set(-0.28, -hopTheta, 0.1);
+          state.wingPhase += dt * 22;
+          const fl = Math.sin(state.wingPhase) * 0.85;
+          toucan.userData.leftWing.rotation.z = -fl;
+          toucan.userData.rightWing.rotation.z = fl;
+
+          const ang = hopTheta + 0.10;
+          _tempVec.set(Math.cos(ang) * (ORBIT_RADIUS + 10.2), hopY + 1.5, Math.sin(ang) * (ORBIT_RADIUS + 10.2));
+          state.camPos.lerp(_tempVec, Math.min(1, dt * 6));
+          state.camLook.lerp(toucan.position, Math.min(1, dt * 8));
+        } else {
+          beginGameplayFromIntro();
+        }
+
+        camera.position.copy(state.camPos);
+        camera.lookAt(state.camLook);
+      }
+
+      // ---------------------------------------------------------------------
+      // WILDLIFE, HAZARDS & BONUS COLLECTIBLES UPDATES (EXACT HURTBOXES)
+      // ---------------------------------------------------------------------
+      function updatePorcupines(dt) {
+        const birdRadius = 0.56;
+        for (let i = 0; i < porcupines.length; i++) {
+          const p = porcupines[i];
+          const wave = Math.sin(state.clockTime * p.speed + p.phase);
+          // Smooth peek-out / tuck-in cycle from the bark hollow
+          const peek = THREE.MathUtils.clamp((wave - 0.05) / 0.75, 0, 1);
+          p.extAmount = peek;
+          p.extZ = TRUNK_RADIUS - 0.82 + peek * 2.55;
+          p.body.position.z = p.extZ;
+          p.body.rotation.y = Math.sin(state.clockTime * 3.5 + p.phase) * 0.08 * peek;
+
+          if (peek > 0.22) {
+            _tempVec.copy(toucan.position);
+            p.container.worldToLocal(_tempVec);
+            // Porcupine body sits along container +Z from (extZ - 0.55) to (extZ + 1.25)
+            if (
+              Math.abs(_tempVec.x) < 0.52 + birdRadius &&
+              Math.abs(_tempVec.y) < 0.50 + birdRadius &&
+              _tempVec.z > p.extZ - 0.50 - birdRadius &&
+              _tempVec.z < p.extZ + 1.18 + birdRadius
+            ) {
+              triggerHit('a Brazilian Porcupine');
+            }
+          }
+        }
+      }
+
+      function updateBranches() {
+        const birdRadius = 0.52;
+        const boughStartZ = TRUNK_RADIUS - 0.1;
+        const boughEndZ   = ORBIT_RADIUS + 1.55;
+
+        for (let i = 0; i < branches.length; i++) {
+          const b = branches[i];
+          if (Math.abs(toucan.position.y - b.y) > 2.2) continue;
+
+          // Main overhanging mossy bough hurtbox (hanging decorative vines are safe!)
+          _tempVec.copy(toucan.position);
+          b.container.worldToLocal(_tempVec);
+          if (
+            Math.abs(_tempVec.x) < 0.42 + birdRadius &&
+            _tempVec.y > -0.36 - birdRadius &&
+            _tempVec.y <  0.44 + birdRadius &&
+            _tempVec.z > boughStartZ &&
+            _tempVec.z < boughEndZ + birdRadius
+          ) {
+            triggerHit('a Mossy Branch');
+            continue;
+          }
+
+          // Optional angled forked side-shoot hurtbox on Level 2+
+          if (b.forkGroup) {
+            _tempVec.copy(toucan.position);
+            b.forkGroup.worldToLocal(_tempVec);
+            if (
+              Math.abs(_tempVec.x) < 0.28 + birdRadius &&
+              Math.abs(_tempVec.y) < 0.26 + birdRadius &&
+              _tempVec.z > -0.1 &&
+              _tempVec.z < 2.35 + birdRadius
+            ) {
+              triggerHit('a Forked Branch');
+            }
+          }
+        }
+      }
+
+      function updateSloths(dt) {
+        const birdRadius = 0.54;
+        for (let i = 0; i < sloths.length; i++) {
+          const s = sloths[i];
+          const cycle = state.clockTime * s.speed + s.phase;
+          // Shuffles back and forth across the flight orbit beneath its mossy branch
+          const slide = Math.sin(cycle);
+          s.zPos = ORBIT_RADIUS + slide * 1.15;
+          s.mesh.position.z = s.zPos;
+          s.mesh.rotation.z = Math.sin(cycle * 2.0) * 0.08;
+
+          // Hand-over-hand lazy arm swing animation
+          for (let a = 0; a < s.arms.length; a++) {
+            const sign = a % 2 === 0 ? 1 : -1;
+            s.arms[a].rotation.x = Math.sin(cycle * 2.4 + a * 1.4) * 0.26 * sign;
+          }
+
+          if (Math.abs(toucan.position.y - (s.y - 0.92)) > 2.0) continue;
+
+          _tempVec.copy(toucan.position);
+          s.mesh.worldToLocal(_tempVec);
+          if (
+            Math.abs(_tempVec.x) < 0.44 + birdRadius &&
+            Math.abs(_tempVec.y) < 0.46 + birdRadius &&
+            Math.abs(_tempVec.z) < 0.72 + birdRadius
+          ) {
+            triggerHit('a Barging Sloth');
+          }
+        }
+      }
+
+      function updateSnakes(dt) {
+        for (let i = 0; i < snakes.length; i++) {
+          const sn = snakes[i];
+
+          if (sn.state === 'HIDDEN') {
+            sn.spawnTimer -= dt;
+            if (sn.spawnTimer <= 0 && state.y > FLOOR_Y + 3.2 && state.y < state.treeHeight - 2.5) {
+              sn.state = 'EMERGING';
+              sn.timer = 0;
+              sn.theta = state.theta - 0.95 - sn.variantIdx * 0.45;
+              sn.y = THREE.MathUtils.clamp(state.y - 1.2 + sn.variantIdx * 1.6, FLOOR_Y + 2.0, state.treeHeight - 3.0);
+              sn.radius = TRUNK_RADIUS;
+              sn.chaseDuration = 8.2 + Math.min(4.5, (state.level - 1) * 0.55);
+              sn.group.visible = true;
+              sound.playSnakeHiss();
+              showToast(
+                sn.variantIdx === 1 ? 'Second Tree Boa!' : 'Emerald Tree Boa!',
+                'Keep flapping to out-fly the snake!',
+                1600
+              );
+            }
+            continue;
+          }
+
+          sn.timer += dt;
+          sn.slitherPhase += dt * 7.8;
+
+          // Flick the forked red tongue periodically
+          sn.tongue.visible = Math.sin(state.clockTime * 11 + sn.variantIdx * 2) > 0.25;
+
+          if (sn.state === 'EMERGING') {
+            const p = Math.min(1, sn.timer / 0.85);
+            sn.radius = THREE.MathUtils.lerp(TRUNK_RADIUS, ORBIT_RADIUS, p);
+            if (p >= 1) {
+              sn.state = 'CHASING';
+              sn.timer = 0;
+            }
+          } else if (sn.state === 'CHASING') {
+            // Slither around the trunk chasing the toucan's spiral angle and altitude
+            const chaseAngSpeed = 0.78 + Math.min(0.45, (state.level - 1) * 0.055) + sn.variantIdx * 0.06;
+            const chaseYSpeed   = 2.65 + Math.min(1.8, (state.level - 1) * 0.2);
+
+            let dTheta = state.theta - sn.theta;
+            while (dTheta > Math.PI) dTheta -= Math.PI * 2;
+            while (dTheta < -Math.PI) dTheta += Math.PI * 2;
+
+            sn.theta += THREE.MathUtils.clamp(dTheta, -chaseAngSpeed * dt, chaseAngSpeed * dt);
+            const dy = state.y - sn.y;
+            sn.y += THREE.MathUtils.clamp(dy, -chaseYSpeed * dt, chaseYSpeed * dt);
+            sn.radius = ORBIT_RADIUS + Math.sin(sn.slitherPhase) * 0.24;
+
+            if (sn.timer >= sn.chaseDuration || state.hitFallTimer > 0) {
+              sn.state = 'RETREATING';
+              sn.timer = 0;
+            }
+          } else if (sn.state === 'RETREATING') {
+            const p = Math.min(1, sn.timer / 0.9);
+            sn.radius = THREE.MathUtils.lerp(ORBIT_RADIUS, TRUNK_RADIUS - 0.5, p);
+            if (p >= 1) {
+              sn.state = 'HIDDEN';
+              sn.group.visible = false;
+              sn.spawnTimer = Math.max(5.5, 10.0 - (state.level - 1) * 0.45) + Math.random() * 4.0;
+              continue;
+            }
+          }
+
+          // Position articulated head & trailing sinusoidal body segments around the trunk
+          for (let s = 0; s < sn.segments.length; s++) {
+            const seg = sn.segments[s];
+            const lag = s * 0.115;
+            const segTheta = sn.theta - lag;
+            const segR = sn.radius + Math.sin(sn.slitherPhase - s * 0.7) * 0.22;
+            const segY = sn.y - lag * 0.75 + Math.cos(sn.slitherPhase - s * 0.55) * 0.14;
+            seg.position.set(Math.cos(segTheta) * segR, segY, Math.sin(segTheta) * segR);
+            seg.rotation.y = -segTheta;
+
+            // Check collision on head and first 5 segments while chasing
+            if (sn.state === 'CHASING' && s < 6) {
+              const hitDist = s === 0 ? 1.05 : 0.85;
+              if (seg.position.distanceTo(toucan.position) < hitDist) {
+                const smashed = triggerHit('an Emerald Tree Boa');
+                if (smashed) {
+                  sn.state = 'RETREATING';
+                  sn.timer = 0;
+                }
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      function updateHornetNests(dt) {
+        for (let i = 0; i < hornetNests.length; i++) {
+          const hn = hornetNests[i];
+
+          // Shaking animation right after being poked
+          if (hn.shakeTimer > 0) {
+            hn.shakeTimer = Math.max(0, hn.shakeTimer - dt);
+            hn.nestGroup.rotation.z = Math.sin(state.clockTime * 42) * 0.24 * (hn.shakeTimer / 0.9);
+          } else {
+            hn.nestGroup.rotation.z = Math.sin(state.clockTime * 1.6 + i) * 0.04;
+          }
+
+          const distToNest = toucan.position.distanceTo(hn.homePos);
+
+          if (hn.state === 'IDLE') {
+            // Calmly orbit 3 scout hornets near the papery nest
+            hn.swarmGroup.position.lerp(hn.homePos, Math.min(1, dt * 4));
+            if (distToNest < 2.25) {
+              // Player poked the hornet's nest!
+              hn.state = 'SWARMING';
+              hn.timer = 0;
+              hn.shakeTimer = 0.9;
+              for (let h = 0; h < hn.hornets.length; h++) hn.hornets[h].visible = true;
+              sound.playHornetBuzz();
+              showToast('Hornet Swarm!', 'You poked the nest — flap away!', 1600);
+            }
+          } else if (hn.state === 'SWARMING') {
+            hn.timer += dt;
+            const swarmSpeed = 5.4 + Math.min(2.2, (state.level - 1) * 0.22);
+            _tempVec.copy(toucan.position).sub(hn.swarmGroup.position);
+            const distToBird = _tempVec.length();
+            if (distToBird > 0.01) {
+              _tempVec.normalize().multiplyScalar(Math.min(distToBird, swarmSpeed * dt));
+              hn.swarmGroup.position.add(_tempVec);
+            }
+
+            if (distToBird < 1.15) {
+              const smashed = triggerHit('Angry Hornets');
+              hn.state = 'COOLDOWN';
+              hn.timer = 0;
+              if (smashed) {
+                spawnPuff(hn.swarmGroup.position, 0xffd60a, 6);
+              }
+            } else if (hn.timer > 5.8 || distToBird > 12.5) {
+              hn.state = 'COOLDOWN';
+              hn.timer = 0;
+            }
+          } else if (hn.state === 'COOLDOWN') {
+            hn.timer += dt;
+            hn.swarmGroup.position.lerp(hn.homePos, Math.min(1, dt * 3.5));
+            if (hn.timer > 3.5) {
+              hn.state = 'IDLE';
+              for (let h = 0; h < hn.hornets.length; h++) hn.hornets[h].visible = h < 3;
+            }
+          }
+
+          // Animate individual buzzing hornets in the swarm
+          for (let h = 0; h < hn.hornets.length; h++) {
+            const hornet = hn.hornets[h];
+            if (!hornet.visible) continue;
+            const ud = hornet.userData;
+            const spd = hn.state === 'SWARMING' ? 9.5 : 3.2;
+            const rad = hn.state === 'SWARMING' ? ud.offsetRadius * 0.72 : ud.offsetRadius;
+            const a = state.clockTime * spd + ud.offsetAngle;
+            hornet.position.set(
+              Math.cos(a) * rad,
+              ud.offsetY + Math.sin(a * 1.7) * 0.24,
+              Math.sin(a) * rad
+            );
+            hornet.rotation.y = -a;
+            const wf = Math.sin(state.clockTime * 65 + h) * 0.65;
+            ud.wl.rotation.z = wf;
+            ud.wr.rotation.z = -wf;
+          }
+        }
+      }
+
+      function updateJabuticabas(dt) {
+        for (let i = 0; i < jabuticabas.length; i++) {
+          const j = jabuticabas[i];
+          if (j.collected) continue;
+
+          j.mesh.rotation.y += dt * 1.9;
+          j.container.position.y = j.baseY + Math.sin(state.clockTime * 2.8 + j.phase) * 0.28;
+          j.halo1.rotation.z += dt * 2.4;
+          j.halo2.rotation.x += dt * 1.9;
+
+          if (toucan.position.distanceTo(j.container.position) < 1.55) {
+            j.collected = true;
+            j.container.visible = false;
+            state.superTimer = state.superDuration;
+            state.superBumpCooldown = 0;
+            addBonusScore(150);
+            sound.playJabuticabaSuper();
+            spawnPuff(j.container.position, 0xffd60a, 14);
+            spawnPuff(j.container.position, 0x5a189a, 6);
+            updateFruitsUI(false);
+            showToast('Jabuticaba Super Glow! +150', 'Invincible golden flight activated!', 2000);
+          }
+        }
+      }
+
+      function updateFruits(dt) {
+        for (let i = 0; i < fruits.length; i++) {
+          const f = fruits[i];
+          if (f.collected) continue;
+
+          f.mesh.rotation.y += dt * 1.65;
+          f.container.position.y = f.baseY + Math.sin(state.clockTime * 2.5 + f.phase) * 0.24;
+          f.halo.scale.setScalar(0.95 + Math.sin(state.clockTime * 4.0 + f.phase) * 0.1);
+
+          if (toucan.position.distanceTo(f.container.position) < 1.5) {
+            f.collected = true;
+            f.container.visible = false;
+            state.fruitsCollected += 1;
+            state.totalRunFruits += 1;
+            addBonusScore(100);
+            spawnPuff(f.container.position, f.type.puffColor, 10);
+
+            const allDone = state.fruitsCollected >= state.totalFruits;
+            sound.playFruitCollect(allDone);
+            updateFruitsUI(true);
+
+            if (allDone) {
+              addBonusScore(600);
+              let subMsg = 'Full Harvest Bonus +600!';
+              if (state.lives < MAX_LIVES) {
+                state.lives += 1;
+                updateLivesUI();
+                subMsg += ' +1 ❤️ restored!';
+              }
+              showToast('All Fruits Gathered!', subMsg, 2200);
+            } else {
+              showToast(f.type.label + ' +100', 'Bonus fruit (' + state.fruitsCollected + '/' + state.totalFruits + ')', 1050);
+            }
+          }
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // CORE GAMEPLAY LOOP (PLAYING, KO_FALL, LEVEL_CLEAR, TITLE)
+      // ---------------------------------------------------------------------
+      function updatePlaying(dt) {
+        state.waltzPhase += dt * 2.45;
+        if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+        if (state.superBumpCooldown > 0) state.superBumpCooldown = Math.max(0, state.superBumpCooldown - dt);
+        if (state.moveNoteCooldown > 0) state.moveNoteCooldown = Math.max(0, state.moveNoteCooldown - dt);
+
+        // Glowing yellow Jabuticaba Super Mode timer & visual shimmer
+        if (state.superTimer > 0) {
+          state.superTimer = Math.max(0, state.superTimer - dt);
+          const ratio = state.superTimer / state.superDuration;
+          superBadge.classList.add('active');
+          superBarFill.style.width = (ratio * 100).toFixed(1) + '%';
+
+          const pulse = 0.65 + Math.sin(state.clockTime * 16) * 0.35;
+          setToucanSuperVisual(true, state.superTimer < 1.8 ? (Math.sin(state.clockTime * 24) > 0 ? 1 : 0.2) : pulse);
+          if (Math.random() < dt * 10) {
+            spawnPuff(toucan.position, 0xffd60a, 1);
+          }
+          if (state.superTimer <= 0) {
+            setToucanSuperVisual(false);
+            superBadge.classList.remove('active');
+          }
+        }
+
+        if (state.hitFallTimer > 0) {
+          // Small tumble-fall animation after taking a hit
+          state.hitFallTimer = Math.max(0, state.hitFallTimer - dt);
+          state.vy -= 13.5 * dt;
+          state.y = Math.max(FLOOR_Y, state.y + state.vy * dt);
+          state.theta += state.angVel * dt;
+          state.angVel *= Math.pow(0.25, dt);
+
+          if (state.hitFallTimer <= 0) {
+            state.vy = 2.2;
+          }
+        } else {
+          // True Space-to-flap flight with Up/Down steering & Rosa shimmer notes
+          const gravity = state.superTimer > 0 ? 9.6 : 11.4;
+          state.flapThrust = Math.max(0, state.flapThrust - dt * 1.45);
+
+          let steerAccel = 0;
+          if (state.input.up) {
+            steerAccel = 3.2; // Tilts wings to glide gently while airborne (still needs Space to climb!)
+            if (state.y > FLOOR_Y + 0.15 && state.moveNoteCooldown <= 0) {
+              sound.playMovementNote(true);
+              state.moveNoteCooldown = 0.55;
+            }
+          } else if (state.input.down) {
+            steerAccel = -5.6; // Dives cleanly under branches or away from hornets
+            if (state.y > FLOOR_Y + 0.15 && state.moveNoteCooldown <= 0) {
+              sound.playMovementNote(false);
+              state.moveNoteCooldown = 0.55;
+            }
+          }
+
+          state.vy += (-gravity + steerAccel) * dt;
+          state.vy = THREE.MathUtils.clamp(state.vy, -11.5, 9.8);
+          state.y += state.vy * dt;
+
+          // Ground contact at the mossy forest floor
+          if (state.y <= FLOOR_Y) {
+            state.y = FLOOR_Y;
+            if (state.vy < 0) state.vy = 0;
+            state.angVel = Math.max(0, state.angVel - dt * 3.8);
+          } else {
+            // Natural gentle air drag on forward spiral speed between flaps
+            const minGlide = state.superTimer > 0 ? 0.55 : 0.22;
+            state.angVel = THREE.MathUtils.lerp(state.angVel, minGlide, Math.min(1, dt * 0.85));
+          }
+
+          // Upper canopy ceiling clamp
+          if (state.y > state.treeHeight + 2.4) {
+            state.y = state.treeHeight + 2.4;
+            if (state.vy > 0) state.vy = 0;
+          }
+
+          state.theta += state.angVel * dt;
+
+          // Subtle altitude climb points
+          if (state.y > state.maxYReached + 2.0) {
+            state.maxYReached = state.y;
+            addBonusScore(10);
+          }
+        }
+
+        syncToucanTransform(dt);
+        animateToucanWings(dt);
+        updateFollowCamera(dt);
+        updateTrunkVisibility(dt);
+        updateAltitudeUI();
+
+        // Update all wildlife, hazards & bonus items
+        updatePorcupines(dt);
+        if (state.mode !== 'PLAYING') return;
+        updateBranches();
+        if (state.mode !== 'PLAYING') return;
+        updateSloths(dt);
+        if (state.mode !== 'PLAYING') return;
+        updateSnakes(dt);
+        if (state.mode !== 'PLAYING') return;
+        updateHornetNests(dt);
+        if (state.mode !== 'PLAYING') return;
+        updateJabuticabas(dt);
+        updateFruits(dt);
+
+        // Check if toucan reached the woven canopy nest (fruits are a bonus, not required!)
+        if (toucan.position.distanceTo(nestPos) < 2.25) {
+          state.mode = 'LEVEL_CLEAR';
+          state.levelClearTimer = 0;
+          addBonusScore(250);
+          sound.playNestWin();
+          spawnPuff(nestPos, 0xffd166, 12);
+          spawnPuff(nestPos, 0x52b788, 10);
+          showToast(
+            'Nest Reached! +250',
+            'Flying higher to Level ' + (state.level + 1) + '!',
+            2100
+          );
+        }
+      }
+
+      function updateKoFall(dt) {
+        state.koFallTimer += dt;
+        state.vy -= 14.0 * dt;
+        state.y = Math.max(FLOOR_Y, state.y + state.vy * dt);
+        state.theta += state.angVel * dt;
+        state.angVel *= Math.pow(0.2, dt);
+
+        syncToucanTransform(dt);
+        animateToucanWings(dt);
+        updateFollowCamera(dt);
+
+        if (state.koFallTimer > 1.35) {
+          openGameOver();
+        }
+      }
+
+      function updateLevelClear(dt) {
+        state.levelClearTimer += dt;
+        // Ease toucan gently into the cozy woven nest bowl
+        toucan.position.lerp(
+          _tempVec.set(nestPos.x, nestPos.y + 0.55, nestPos.z),
+          Math.min(1, dt * 4.5)
+        );
+        toucan.rotation.x = THREE.MathUtils.lerp(toucan.rotation.x, 0, Math.min(1, dt * 6));
+        toucan.rotation.z = THREE.MathUtils.lerp(toucan.rotation.z, 0, Math.min(1, dt * 6));
+        animateToucanWings(dt);
+
+        // Side-profile celebratory framing of the nest
+        const nestAngle = Math.atan2(nestPos.z, nestPos.x);
+        const camAngle = nestAngle + 0.08;
+        const camDist = ORBIT_RADIUS + 10.0;
+        _tempVec.set(Math.cos(camAngle) * camDist, nestPos.y + 1.9, Math.sin(camAngle) * camDist);
+        state.camPos.lerp(_tempVec, Math.min(1, dt * 4));
+        state.camLook.lerp(nestPos, Math.min(1, dt * 6));
+        camera.position.copy(state.camPos);
+        camera.lookAt(state.camLook);
+
+        if (state.levelClearTimer > 2.2) {
+          advanceToNextLevel();
+        }
+      }
+
+      function updateTitleOrbit(dt) {
+        // Steady, calm framing on the blocky toucan resting beside the Mata Atlântica giant tree
+        toucan.visible = true;
+        toucan.position.set(Math.cos(Math.PI * 0.25) * ORBIT_RADIUS, FLOOR_Y + 0.45 + Math.sin(state.clockTime * 1.8) * 0.12, Math.sin(Math.PI * 0.25) * ORBIT_RADIUS);
+        toucan.rotation.set(0, -Math.PI * 0.25, 0);
+        state.wingPhase += dt * 3.5;
+        const idleFlap = -0.75 + Math.sin(state.wingPhase) * 0.08;
+        toucan.userData.leftWing.rotation.z = -idleFlap;
+        toucan.userData.rightWing.rotation.z = idleFlap;
+
+        const camAng = Math.PI * 0.25 + 0.18;
+        _tempVec.set(Math.cos(camAng) * (ORBIT_RADIUS + 10.2), 4.2, Math.sin(camAng) * (ORBIT_RADIUS + 10.2));
+        state.camPos.lerp(_tempVec, Math.min(1, dt * 3));
+        _tempVec2.set(toucan.position.x * 0.55, 4.6, toucan.position.z * 0.55);
+        state.camLook.lerp(_tempVec2, Math.min(1, dt * 3));
+        camera.position.copy(state.camPos);
+        camera.lookAt(state.camLook);
+      }
+
+      // ---------------------------------------------------------------------
+      // AMBIENT MATA ATLÂNTICA WORLD ANIMATION
+      // ---------------------------------------------------------------------
+      function updateAmbientWorld(dt) {
+        sound.playAmbientBird(dt);
+
+        // Keep real-time sun shadow frustum tracking the toucan's altitude smoothly
+        if (dirLight) {
+          const focusY = Math.max(4, state.y);
+          dirLight.position.set(16, focusY + 22, 18);
+          dirLight.target.position.set(0, focusY, 0);
+          dirLight.target.updateMatrixWorld();
+        }
+
+        // Particle puffs
+        for (let i = floatingPuffs.length - 1; i >= 0; i--) {
+          const pf = floatingPuffs[i];
+          pf.life -= dt;
+          if (pf.life <= 0) {
+            fxGroup.remove(pf.mesh);
+            floatingPuffs.splice(i, 1);
+          } else {
+            pf.mesh.position.addScaledVector(pf.vel, dt);
+            pf.vel.y -= 3.2 * dt;
+            pf.mesh.rotation.x += dt * 4;
+            pf.mesh.rotation.y += dt * 5;
+            pf.mesh.material.opacity = Math.max(0, pf.life / pf.maxLife);
+          }
+        }
+
+        // Shimmering stream ripples
+        for (let i = 0; i < streamRipples.length; i++) {
+          const r = streamRipples[i];
+          r.mesh.position.x = r.baseX + Math.sin(state.clockTime * 1.8 + r.phase) * 0.85;
+        }
+
+        // Sunbeams drift softly with player altitude for infinite levels
+        for (let i = 0; i < sunbeams.length; i++) {
+          sunbeams[i].position.y = Math.max(18, state.y + 4);
+        }
+
+        // Drifting sky clouds
+        for (let i = 0; i < clouds.length; i++) {
+          const c = clouds[i];
+          c.angle += c.speed * dt;
+          c.group.position.set(
+            Math.cos(c.angle) * c.dist,
+            c.baseY + Math.max(0, state.y - 18) * 0.65,
+            Math.sin(c.angle) * c.dist
+          );
+          c.group.rotation.y = -c.angle;
+        }
+
+        // Blue Morpho butterflies
+        for (let i = 0; i < butterflies.length; i++) {
+          const b = butterflies[i];
+          b.angle += b.speed * dt;
+          const by = b.baseY + Math.sin(state.clockTime * 2.2 + b.phase) * 1.4;
+          b.group.position.set(Math.cos(b.angle) * b.radius, by, Math.sin(b.angle) * b.radius);
+          b.group.rotation.y = -b.angle;
+          const flap = Math.sin(state.clockTime * 18 + b.phase) * 0.85;
+          b.lw.rotation.z = flap;
+          b.rw.rotation.z = -flap;
+        }
+
+        // Distant circling canopy macaws
+        for (let i = 0; i < canopyMacaws.length; i++) {
+          const m = canopyMacaws[i];
+          m.angle += m.speed * dt;
+          m.group.position.set(
+            Math.cos(m.angle) * m.radius,
+            m.baseY + Math.max(0, state.y - 15) * 0.65 + Math.sin(state.clockTime * 1.4 + i) * 1.5,
+            Math.sin(m.angle) * m.radius
+          );
+          m.group.rotation.y = -m.angle;
+          const fl = Math.sin(state.clockTime * 8.5 + i * 1.3) * 0.55;
+          m.lw.rotation.z = fl;
+          m.rw.rotation.z = -fl;
+        }
+
+        // Sunlit drifting pollen motes tracking altitude
+        if (pollenPoints) {
+          pollenPoints.rotation.y += dt * 0.04;
+          pollenPoints.position.y = Math.max(0, state.y - 14);
+        }
+
+        // Falling rainforest leaves
+        const topLeafY = Math.max(28, state.y + 16);
+        const botLeafY = Math.max(0.6, state.y - 14);
+        for (let i = 0; i < fallingLeaves.length; i++) {
+          const lf = fallingLeaves[i];
+          lf.mesh.position.y -= lf.fallSpeed * dt;
+          lf.mesh.position.x += Math.sin(state.clockTime * 1.8 + lf.swayPhase) * 0.65 * dt;
+          lf.mesh.rotation.x += dt * 1.6;
+          lf.mesh.rotation.z += dt * 1.2;
+          if (lf.mesh.position.y < botLeafY) {
+            lf.mesh.position.y = topLeafY;
+            lf.mesh.position.x = (Math.random() - 0.5) * 24;
+            lf.mesh.position.z = (Math.random() - 0.5) * 24;
+          }
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // SCENE INITIALIZATION & MAIN ANIMATION LOOP
+      // ---------------------------------------------------------------------
+      function initThree() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(LEVEL_THEMES[0].sky);
+        scene.fog = new THREE.FogExp2(LEVEL_THEMES[0].fog, 0.0115);
+
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        camera = new THREE.PerspectiveCamera(50, w / h, 0.2, 180);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        container.appendChild(renderer.domElement);
+
+        // Warm tropical sunlight + lush canopy hemisphere bounce
+        hemiLight = new THREE.HemisphereLight(LEVEL_THEMES[0].hemiSky, LEVEL_THEMES[0].hemiGnd, 0.92);
+        scene.add(hemiLight);
+
+        dirLight = new THREE.DirectionalLight(LEVEL_THEMES[0].sun, 1.18);
+        dirLight.position.set(16, 28, 18);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 2;
+        dirLight.shadow.camera.far = 75;
+        dirLight.shadow.camera.left = -18;
+        dirLight.shadow.camera.right = 18;
+        dirLight.shadow.camera.top = 18;
+        dirLight.shadow.camera.bottom = -18;
+        dirLight.shadow.bias = -0.0008;
+        scene.add(dirLight);
+        scene.add(dirLight.target);
+
+        rimLight = new THREE.DirectionalLight(0x8ee4af, 0.35);
+        rimLight.position.set(-14, 12, -16);
+        scene.add(rimLight);
+
+        // World, dynamic level, and particle groups
+        buildPersistentForestWorld();
+
+        levelGroup = new THREE.Group();
+        scene.add(levelGroup);
+
+        fxGroup = new THREE.Group();
+        scene.add(fxGroup);
+
+        // Create hero blocky toucan & speckled egg
+        toucan = createBlockyToucan();
+        scene.add(toucan);
+
+        eggGroup = createBlockyEgg();
+        eggGroup.visible = false;
+        scene.add(eggGroup);
+
+        // Build Level 1 stage behind the title screen
+        buildLevelStage(1);
+        updateLivesUI();
+        resetPlayerToTreeBase();
+        snapCameraBehindBird();
+      }
+
+      function handleResize() {
+        if (!renderer || !camera) return;
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+
+      function bindInputs() {
+        window.addEventListener('resize', handleResize);
+
+        // Strict keyboard controls: ONLY Up/Down arrows + Space to flap (+ P/Escape pause)
+        window.addEventListener('keydown', (e) => {
+          const activeTag = document.activeElement ? document.activeElement.tagName : '';
+          if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
+          if (e.code === 'ArrowUp') {
+            e.preventDefault();
+            state.input.up = true;
+            btnUp.classList.add('active');
+          } else if (e.code === 'ArrowDown') {
+            e.preventDefault();
+            state.input.down = true;
+            btnDown.classList.add('active');
+          } else if (e.code === 'Space') {
+            e.preventDefault();
+            if (state.mode === 'PLAYING' && !e.repeat) {
+              btnFlap.classList.add('active');
+              triggerFlap();
+            }
+          } else if (e.code === 'Escape' || e.code === 'KeyP') {
+            if (state.mode === 'PLAYING' || state.mode === 'PAUSED') {
+              togglePause();
+            }
+          }
+        });
+
+        window.addEventListener('keyup', (e) => {
+          const activeTag = document.activeElement ? document.activeElement.tagName : '';
+          if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
+          if (e.code === 'ArrowUp') {
+            state.input.up = false;
+            btnUp.classList.remove('active');
+          } else if (e.code === 'ArrowDown') {
+            state.input.down = false;
+            btnDown.classList.remove('active');
+          } else if (e.code === 'Space') {
+            btnFlap.classList.remove('active');
+          }
+        });
+
+        // Subtle mouse-drag camera angle inspect on the 3D stage
+        const domEl = renderer.domElement;
+        domEl.addEventListener('mousedown', (e) => {
+          state.camOffset.dragging = true;
+          state.camOffset.lastX = e.clientX;
+          state.camOffset.lastY = e.clientY;
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (!state.camOffset.dragging) return;
+          const dx = e.clientX - state.camOffset.lastX;
+          const dy = e.clientY - state.camOffset.lastY;
+          state.camOffset.lastX = e.clientX;
+          state.camOffset.lastY = e.clientY;
+          state.camOffset.yaw = THREE.MathUtils.clamp(state.camOffset.yaw - dx * 0.005, -0.75, 0.75);
+          state.camOffset.pitch = THREE.MathUtils.clamp(state.camOffset.pitch + dy * 0.004, -0.45, 0.55);
+        });
+        window.addEventListener('mouseup', () => {
+          state.camOffset.dragging = false;
+        });
+
+        // Touch / pointer controls for Up, Down, and Flap buttons
+        function bindHoldButton(el, prop) {
+          const down = (e) => {
+            e.preventDefault();
+            state.input[prop] = true;
+            el.classList.add('active');
+          };
+          const up = (e) => {
+            e.preventDefault();
+            state.input[prop] = false;
+            el.classList.remove('active');
+          };
+          el.addEventListener('pointerdown', down);
+          el.addEventListener('pointerup', up);
+          el.addEventListener('pointerleave', up);
+          el.addEventListener('pointercancel', up);
+        }
+        bindHoldButton(btnUp, 'up');
+        bindHoldButton(btnDown, 'down');
+
+        btnFlap.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          btnFlap.classList.add('active');
+          triggerFlap();
+        });
+        const releaseFlap = () => btnFlap.classList.remove('active');
+        btnFlap.addEventListener('pointerup', releaseFlap);
+        btnFlap.addEventListener('pointerleave', releaseFlap);
+        btnFlap.addEventListener('pointercancel', releaseFlap);
+
+        // UI buttons (blur on click so Space never re-activates a focused button!)
+        btnStart.addEventListener('click', () => {
+          btnStart.blur();
+          startNewGame(true);
+        });
+        btnSkipIntro.addEventListener('click', () => {
+          btnSkipIntro.blur();
+          beginGameplayFromIntro();
+        });
+        btnPause.addEventListener('click', () => {
+          btnPause.blur();
+          togglePause();
+        });
+        btnResume.addEventListener('click', () => {
+          btnResume.blur();
+          togglePause();
+        });
+        btnRestartPause.addEventListener('click', () => {
+          btnRestartPause.blur();
+          startNewGame(false);
+        });
+        btnRetry.addEventListener('click', () => {
+          if (goNameInput && goNameInput.value.trim()) {
+            updateCurrentRunName(goNameInput.value, false);
+          }
+          btnRetry.blur();
+          startNewGame(false);
+        });
+        if (goNameInput) {
+          goNameInput.addEventListener('input', () => {
+            updateCurrentRunName(goNameInput.value, false);
+          });
+          goNameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              updateCurrentRunName(goNameInput.value, true);
+              goNameInput.blur();
+            }
+          });
+        }
+        if (goNameSave) {
+          goNameSave.addEventListener('click', () => {
+            goNameSave.blur();
+            updateCurrentRunName(goNameInput ? goNameInput.value : '', true);
+          });
+        }
+        btnSound.addEventListener('click', () => {
+          btnSound.blur();
+          sound.init();
+          sound.toggleMute();
+        });
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        if (!state.lastFrameTime) state.lastFrameTime = now;
+        const dt = Math.min(0.05, Math.max(0.001, (now - state.lastFrameTime) / 1000));
+        state.lastFrameTime = now;
+
+        if (state.mode !== 'PAUSED') {
+          state.clockTime += dt;
+          updateAmbientWorld(dt);
+
+          if (state.mode === 'TITLE') {
+            updateTitleOrbit(dt);
+          } else if (state.mode === 'INTRO') {
+            updateIntro(dt);
+          } else if (state.mode === 'PLAYING') {
+            updatePlaying(dt);
+          } else if (state.mode === 'KO_FALL') {
+            updateKoFall(dt);
+          } else if (state.mode === 'LEVEL_CLEAR') {
+            updateLevelClear(dt);
+          }
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      // Start the 3D rainforest game cleanly once the window has loaded
+      window.onload = function () {
+        try {
+          initThree();
+          bindInputs();
+          requestAnimationFrame(animate);
+        } catch (err) {
+          showToast('WebGL Error', 'Could not initialize the 3D rainforest stage.', 4000);
+        }
+      };
+    })();
+  </script>
+</body>
+</html>
