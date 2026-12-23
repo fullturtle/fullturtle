@@ -6,121 +6,60 @@
     <title>Full Turtle Games</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
-    <!-- Matter.js 2D Physics Engine -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
-    <style>
-        * {
-            box-sizing: border-box;
+    <script>
+        if (!window.Matter) {
+            document.write('<script src="https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js"><\/script>');
         }
+    </script>
+    <style>
+        * { box-sizing: border-box; }
 
-        body { 
-            font-family: 'Fredoka', sans-serif; 
-            color: black; 
-            background: linear-gradient(to bottom, #ffffff, #8fbc8f); 
-            min-height: 100vh; 
-            height: 100vh;
+        body {
+            font-family: 'Fredoka', sans-serif;
             width: 100vw;
-            margin: 0; 
-            overflow: hidden; /* Keeps blocks inside the screen */
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            background: #009c3b;
             user-select: none;
             -webkit-user-select: none;
             position: relative;
         }
 
-        /* Upper right header & subtitle */
-        .upper-right-text {
+        /* Full-screen background video */
+        .bg-video {
             position: fixed;
-            top: 2rem;
-            right: 2.5rem;
-            text-align: right;
-            z-index: 20;
-            pointer-events: none; /* Lets you drag blocks behind empty spaces */
-        }
-
-        .upper-right-text button {
-            pointer-events: auto;
-            margin-top: 0.75rem;
-            font-family: 'Fredoka', sans-serif;
-            font-weight: 700;
-            font-size: 0.95rem;
-            padding: 8px 16px;
-            background: #0b2e0b;
-            color: #fff;
-            border: 3px solid #fff;
-            border-radius: 12px;
-            box-shadow: 0 4px 0 #051805;
-            cursor: pointer;
-            transition: transform 0.1s ease, box-shadow 0.1s ease;
-        }
-
-        .upper-right-text button:active {
-            transform: translateY(3px);
-            box-shadow: 0 1px 0 #051805;
-        }
-
-        h1 {
-            font-family: 'Bungee', cursive;
-            margin: 0 0 0.35rem 0;
-            font-size: clamp(1.8rem, 3.2vw, 2.6rem);
-            line-height: 1.1;
-            letter-spacing: 0.04em;
-            color: #0b2e0b;
-            text-shadow: 2px 2px 0px rgba(255, 255, 255, 0.85);
-        }
-
-        .subtitle {
-            font-family: 'Fredoka', sans-serif;
-            font-weight: 700;
-            font-size: clamp(0.95rem, 1.3vw, 1.15rem);
-            margin: 0;
-            color: #111;
-            letter-spacing: 0.02em;
-        }
-
-        /* Bigger TV-like frame on the middle-right (also acts as a physical shelf!) */
-        .tv-wrapper {
-            position: fixed;
-            right: 2.5rem;
-            top: 52%;
-            transform: translateY(-50%);
-            width: min(42vw, 520px);
-            z-index: 5;
-        }
-
-        .tv-video {
-            width: 100%;
-            border-radius: 18px;
-            border: 12px solid #1e1e1e;
-            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
-            background-color: #000;
-            display: block;
-            pointer-events: none;
-        }
-
-        /* Invisible canvas layer for Matter.js mouse/touch interaction */
-        #physics-canvas {
-            position: fixed;
-            top: 0;
-            left: 0;
+            inset: 0;
             width: 100%;
             height: 100%;
-            z-index: 15;
+            object-fit: cover;
+            z-index: 1;
             pointer-events: none;
         }
 
-        /* Container holding the draggable game blocks */
+        /* Subtle Brazilian-flag gradient tint over video for contrast */
+        .brazil-tint {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(
+                135deg,
+                rgba(0, 156, 59, 0.28) 0%,
+                rgba(255, 223, 0, 0.16) 52%,
+                rgba(0, 39, 118, 0.30) 100%
+            );
+            z-index: 2;
+            pointer-events: none;
+        }
+
         #blocks-container {
             position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
+            inset: 0;
             z-index: 10;
             overflow: hidden;
         }
 
-        /* Individual toy-block style for each game link */
         .game-block {
             position: absolute;
             top: 0;
@@ -133,15 +72,15 @@
             font-weight: 700;
             font-size: 1.02rem;
             letter-spacing: 0.02em;
-            color: #0a240a;
+            color: #ffffff;
+            text-shadow: 0 2px 0 rgba(0, 39, 118, 0.85);
             text-decoration: none;
-            background-color: #fef08a;
-            border: 3px solid #0b2e0b;
+            background: linear-gradient(135deg, #009c3b 0%, #ffdf00 55%, #002776 100%);
+            border: 3px solid #ffdf00;
             border-radius: 12px;
-            box-shadow: 0 5px 0 rgba(11, 46, 11, 0.85), 0 8px 16px rgba(0, 0, 0, 0.18);
+            box-shadow: 0 5px 0 rgba(0, 39, 118, 0.9), 0 10px 20px rgba(0, 0, 0, 0.32);
             cursor: grab;
             white-space: nowrap;
-            transform-origin: center center;
             will-change: transform;
             touch-action: none;
         }
@@ -151,49 +90,24 @@
         }
 
         .game-block:hover {
-            filter: brightness(1.05);
+            filter: brightness(1.08);
         }
 
-        /* Keep it usable on smaller screens */
-        @media (max-width: 820px) {
-            .upper-right-text {
-                top: 1rem;
-                right: 1rem;
-                left: 1rem;
-                text-align: center;
-            }
-            .tv-wrapper {
-                right: 50%;
-                top: 28%;
-                transform: translate(50%, -50%);
-                width: 82vw;
-                max-width: 380px;
-            }
+        @media (max-width: 600px) {
             .game-block {
                 padding: 7px 12px;
-                font-size: 0.85rem;
+                font-size: 0.86rem;
                 border-width: 2.5px;
             }
         }
     </style>
 </head>
 <body>
+    <video class="bg-video" autoplay loop muted playsinline>
+        <source src="gemini_generated_video_53cd4597.mp4" type="video/mp4">
+    </video>
+    <div class="brazil-tint"></div>
 
-    <!-- Bold Funky Text in Upper Right -->
-    <div class="upper-right-text">
-        <h1>Full Turtle Games</h1>
-        <p class="subtitle">Always go full turtle. Drag the blocks to play or click to launch!</p>
-        <button id="reset-btn">Drop Blocks Again</button>
-    </div>
-
-    <!-- TV Video on Middle Right -->
-    <div class="tv-wrapper" id="tv-box">
-        <video class="tv-video" autoplay loop muted playsinline>
-            <source src="gemini_generated_video_53cd4597.mp4" type="video/mp4">
-        </video>
-    </div>
-
-    <!-- Your 30 Game Links as Falling Toy Blocks -->
     <div id="blocks-container">
         <a class="game-block" href="banana_peeler.html">Fruit Peeler 3D</a>
         <a class="game-block" href="math_timber.html">Beaver Control</a>
@@ -216,7 +130,7 @@
         <a class="game-block" href="3d_christmas_heart_o_scope (5).html">Heart</a>
         <a class="game-block" href="making_my_life_difficult_simulator.html">Making My Life Difficult Simulator</a>
         <a class="game-block" href="the_coop_pastel_edition.html">Egg and Keys</a>
-        <a class="game-block" href="sky_cage_3d_voxel_bird_trapper (5)">Bird Traps</a>
+        <a class="game-block" href="sky_cage_3d_voxel_bird_trapper (5).html">Bird Traps</a>
         <a class="game-block" href="fountain_run_3d (11).html">Memory Game</a>
         <a class="game-block" href="three_little_pigs_10_level_tactical_woods (1).html">Three Little Pigs</a>
         <a class="game-block" href="rokurokubi_midnight_noodle_haunt (5).html">Yokai LOL</a>
@@ -225,171 +139,110 @@
         <a class="game-block" href="capybara_nail_salon_3d_memory_puzzle (1).html">Kaiu's Nail Salon</a>
         <a class="game-block" href="mole_tower_dig_3d_voxel_game (8).html">Mole Quest</a>
         <a class="game-block" href="silly_symphony_bey_bump_3d (14).html">Super Beyblade</a>
-        <a class="game-block" href="custom_card_duel_2d_edition (2).html">Teacher Arthur Card Game?</a>
+        <a class="game-block" href="tucano_mata_atl_ntica (9).html">Toucano</a>
     </div>
 
     <script>
-        // Wait for funky fonts to load so block sizes match the exact text width
-        document.fonts.ready.then(() => {
-            const { Engine, Runner, Bodies, Composite, Body, Mouse, MouseConstraint, Events } = Matter;
+        (function init() {
+            if (!window.Matter) {
+                console.error('Matter.js failed to load.');
+                return;
+            }
 
+            const { Engine, Runner, Bodies, Composite, Mouse, MouseConstraint, Events } = Matter;
             const engine = Engine.create();
-            const world = engine.world;
             engine.gravity.y = 1.05;
 
             const container = document.getElementById('blocks-container');
             const blockElements = Array.from(document.querySelectorAll('.game-block'));
-            const tvBox = document.getElementById('tv-box');
 
-            // Playful toy-block color palette
-            const blockColors = [
-                '#fef08a', // sunny yellow
-                '#bbf7d0', // mint green
-                '#fed7aa', // peach
-                '#bfdbfe', // sky blue
-                '#fbcfe8', // bubblegum pink
-                '#ddd6fe', // lavender
-                '#a7f3d0', // seafoam
-                '#fde68a'  // warm gold
+            // Brazilian flag gradient variations per block
+            const brazilGradients = [
+                'linear-gradient(135deg, #009c3b 0%, #ffdf00 100%)',
+                'linear-gradient(135deg, #ffdf00 0%, #009c3b 100%)',
+                'linear-gradient(135deg, #009c3b 0%, #002776 100%)',
+                'linear-gradient(135deg, #002776 0%, #009c3b 55%, #ffdf00 100%)',
+                'linear-gradient(135deg, #ffdf00 0%, #009c3b 55%, #002776 100%)',
+                'linear-gradient(135deg, #009c3b 0%, #ffdf00 55%, #002776 100%)'
             ];
 
             blockElements.forEach((el, i) => {
-                el.style.backgroundColor = blockColors[i % blockColors.length];
+                el.style.background = brazilGradients[i % brazilGradients.length];
             });
 
-            let walls = [];
-            let tvBody = null;
+            let bounds = [];
             const blockPairs = [];
 
-            function createBounds() {
-                // Remove old walls/TV collider if resizing
-                if (walls.length) Composite.remove(world, walls);
-                if (tvBody) Composite.remove(world, tvBody);
-
+            function rebuildBounds() {
+                if (bounds.length) Composite.remove(engine.world, bounds);
                 const w = window.innerWidth;
                 const h = window.innerHeight;
-                const thickness = 120;
+                const t = 120;
 
-                walls = [
-                    // Floor
-                    Bodies.rectangle(w / 2, h + thickness / 2, w + 200, thickness, { isStatic: true, friction: 0.7 }),
-                    // Left Wall
-                    Bodies.rectangle(-thickness / 2, h / 2, thickness, h * 3, { isStatic: true }),
-                    // Right Wall
-                    Bodies.rectangle(w + thickness / 2, h / 2, thickness, h * 3, { isStatic: true })
+                bounds = [
+                    Bodies.rectangle(w / 2, h + t / 2, w + 240, t, { isStatic: true, friction: 0.7 }),
+                    Bodies.rectangle(-t / 2, h / 2, t, h * 3, { isStatic: true }),
+                    Bodies.rectangle(w + t / 2, h / 2, t, h * 3, { isStatic: true })
                 ];
-
-                Composite.add(world, walls);
-
-                // Make the TV a solid physical box blocks can bounce off or stack on top of
-                const tvRect = tvBox.getBoundingClientRect();
-                tvBody = Bodies.rectangle(
-                    tvRect.left + tvRect.width / 2,
-                    tvRect.top + tvRect.height / 2,
-                    tvRect.width,
-                    tvRect.height,
-                    { isStatic: true, chamfer: { radius: 18 }, friction: 0.6 }
-                );
-                Composite.add(world, tvBody);
+                Composite.add(engine.world, bounds);
             }
 
             function spawnBlocks() {
-                // Clear existing physics blocks
-                blockPairs.forEach(pair => Composite.remove(world, pair.body));
+                blockPairs.forEach(p => Composite.remove(engine.world, p.body));
                 blockPairs.length = 0;
 
                 const w = window.innerWidth;
-                const isMobile = w <= 820;
-                // Spawn mostly on the left side on desktop so they fall cleanly beside the TV
-                const maxSpawnX = isMobile ? w - 90 : Math.max(300, w * 0.56);
 
-                blockElements.forEach((el, index) => {
+                blockElements.forEach((el, i) => {
                     const rect = el.getBoundingClientRect();
-                    const bw = rect.width || 140;
+                    const bw = rect.width || 150;
                     const bh = rect.height || 44;
-
-                    const x = bw / 2 + 20 + Math.random() * Math.max(40, maxSpawnX - bw - 40);
-                    // Stagger vertically above the screen so they rain down like blocks
-                    const y = -60 - index * 58 - Math.random() * 25;
-                    const angle = (Math.random() - 0.5) * 0.45;
-
+                    const x = bw / 2 + 24 + Math.random() * Math.max(40, w - bw - 48);
+                    const y = -60 - i * 54 - Math.random() * 24;
                     const body = Bodies.rectangle(x, y, bw, bh, {
-                        restitution: 0.35, // light bouncy toy feel
+                        restitution: 0.35,
                         friction: 0.55,
                         frictionAir: 0.015,
                         density: 0.002,
-                        angle: angle,
+                        angle: (Math.random() - 0.5) * 0.45,
                         chamfer: { radius: 10 }
                     });
-
-                    Composite.add(world, body);
+                    Composite.add(engine.world, body);
                     blockPairs.push({ el, body, bw, bh });
                 });
             }
 
-            createBounds();
+            rebuildBounds();
             spawnBlocks();
 
-            // Enable mouse/touch dragging directly on the blocks container
             const mouse = Mouse.create(container);
             const mouseConstraint = MouseConstraint.create(engine, {
-                mouse: mouse,
-                constraint: {
-                    stiffness: 0.2,
-                    render: { visible: false }
-                }
+                mouse,
+                constraint: { stiffness: 0.2, render: { visible: false } }
             });
-            Composite.add(world, mouseConstraint);
+            Composite.add(engine.world, mouseConstraint);
 
-            // Track drag vs. click so links only open when tapped/clicked, not when tossed around
-            let pointerDownPos = null;
-            let draggedLink = null;
-
+            let downPos = null;
             blockElements.forEach(el => {
-                el.addEventListener('pointerdown', (e) => {
-                    pointerDownPos = { x: e.clientX, y: e.clientY };
-                    draggedLink = el;
-                });
-
-                el.addEventListener('click', (e) => {
-                    if (pointerDownPos) {
-                        const dx = e.clientX - pointerDownPos.x;
-                        const dy = e.clientY - pointerDownPos.y;
-                        const moved = Math.hypot(dx, dy);
-                        // If the user dragged the block more than 6px, cancel navigation
-                        if (moved > 6) {
-                            e.preventDefault();
-                        }
+                el.addEventListener('pointerdown', e => { downPos = { x: e.clientX, y: e.clientY }; });
+                el.addEventListener('click', e => {
+                    if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) {
+                        e.preventDefault();
                     }
-                    pointerDownPos = null;
-                    draggedLink = null;
+                    downPos = null;
                 });
             });
 
-            // Sync HTML block elements to Matter.js physics bodies every frame
             Events.on(engine, 'afterUpdate', () => {
                 for (let i = 0; i < blockPairs.length; i++) {
                     const { el, body, bw, bh } = blockPairs[i];
-                    const x = body.position.x - bw / 2;
-                    const y = body.position.y - bh / 2;
-                    el.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${body.angle}rad)`;
+                    el.style.transform = `translate3d(${body.position.x - bw / 2}px, ${body.position.y - bh / 2}px, 0) rotate(${body.angle}rad)`;
                 }
             });
 
-            // Start the physics loop
-            const runner = Runner.create();
-            Runner.run(runner, engine);
-
-            // Reset button to drop the blocks again
-            document.getElementById('reset-btn').addEventListener('click', () => {
-                spawnBlocks();
-            });
-
-            // Keep walls & TV shelf aligned if the browser window is resized
-            window.addEventListener('resize', () => {
-                createBounds();
-            });
-        });
+            Runner.run(Runner.create(), engine);
+            window.addEventListener('resize', rebuildBounds);
+        })();
     </script>
 </body>
 </html>
