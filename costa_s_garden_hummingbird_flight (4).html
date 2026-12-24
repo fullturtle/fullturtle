@@ -1,0 +1,3668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>Costa's Garden — English Garden Hummingbird Flight</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- Three.js r128 & Tone.js (procedural musical score & SFX, no external media files) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        /* =========================================================
+           BASE & RESET — GOLDEN-HOUR ENGLISH GARDEN AESTHETIC
+        ========================================================= */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #6aa6de;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #263a30;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+
+        canvas:active {
+            cursor: grabbing;
+        }
+
+        /* =========================================================
+           MINIMALIST FLOATING HUD
+        ========================================================= */
+        #hud {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 16px 20px;
+            opacity: 0;
+            transition: opacity 0.45s ease;
+        }
+
+        #hud.visible {
+            opacity: 1;
+        }
+
+        .hud-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            width: 100%;
+        }
+
+        .hud-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 14px;
+            border-radius: 999px;
+            background: rgba(255, 253, 248, 0.78);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 8px 24px rgba(34, 58, 48, 0.14);
+            font-size: 13px;
+            font-weight: 500;
+            letter-spacing: 0.02em;
+            color: #263a30;
+        }
+
+        .stage-label {
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.14em;
+            color: #2f8554;
+        }
+
+        .divider {
+            width: 1px;
+            height: 14px;
+            background: rgba(38, 58, 48, 0.16);
+        }
+
+        .flower-counter {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .flower-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #ffe46b 0%, #ff4791 100%);
+            box-shadow: 0 0 10px rgba(255, 71, 145, 0.85);
+        }
+
+        /* Center Minimal Timer & Bloom Compass */
+        .timer-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            min-width: 140px;
+        }
+
+        .timer-readout {
+            font-variant-numeric: tabular-nums;
+            font-size: 22px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            color: #ffffff;
+            background: rgba(26, 44, 38, 0.44);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            padding: 2px 14px;
+            border-radius: 999px;
+            text-shadow: 0 2px 8px rgba(18, 30, 38, 0.45);
+            transition: color 0.2s ease, transform 0.2s ease, background 0.2s ease;
+        }
+
+        .timer-readout.urgent {
+            color: #ffd0d8;
+            background: rgba(178, 40, 68, 0.62);
+            text-shadow: 0 2px 10px rgba(48, 12, 22, 0.65);
+            transform: scale(1.08);
+        }
+
+        .timer-track {
+            width: 136px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.55);
+            border-radius: 999px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(32, 54, 46, 0.14);
+        }
+
+        .timer-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #52cf85, #ffd866);
+            border-radius: 999px;
+            transform-origin: left center;
+            transition: background 0.25s ease;
+        }
+
+        .timer-fill.urgent {
+            background: linear-gradient(90deg, #f25c7a, #ffae66);
+        }
+
+        .compass-hint {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            color: #263a30;
+            text-transform: uppercase;
+            background: rgba(255, 253, 248, 0.78);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            padding: 3px 11px;
+            border-radius: 999px;
+            margin-top: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .compass-arrow {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            color: #9e4be8;
+            transition: transform 0.06s linear;
+        }
+
+        /* Right HUD: Feathers (Lives) & Audio Button */
+        .hud-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .feathers {
+            gap: 6px;
+            padding: 8px 12px;
+        }
+
+        .feather-icon {
+            width: 16px;
+            height: 16px;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+
+        .feather-icon.lost {
+            opacity: 0.2;
+            transform: scale(0.8);
+        }
+
+        .icon-btn {
+            pointer-events: auto;
+            appearance: none;
+            cursor: pointer;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            background: rgba(255, 253, 248, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            box-shadow: 0 8px 20px rgba(34, 58, 48, 0.14);
+            color: #2e4a3d;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.18s ease, background 0.18s ease;
+        }
+
+        .icon-btn:hover {
+            transform: scale(1.06);
+            background: rgba(255, 255, 255, 0.96);
+        }
+
+        /* Bottom Minimal Controls Hint */
+        .hud-bottom {
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            width: 100%;
+        }
+
+        .controls-hint {
+            font-size: 11px;
+            letter-spacing: 0.06em;
+            color: #2e473b;
+            background: rgba(255, 253, 248, 0.72);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.86);
+            padding: 6px 14px;
+            border-radius: 999px;
+            box-shadow: 0 6px 18px rgba(34, 58, 48, 0.12);
+        }
+
+        .controls-hint strong {
+            color: #1c2e25;
+            font-weight: 600;
+        }
+
+        /* =========================================================
+           DIEGETIC NECTAR SIPPING PROGRESS RING
+        ========================================================= */
+        #sip-indicator {
+            position: fixed;
+            left: 50%;
+            bottom: 92px;
+            transform: translateX(-50%) scale(0.88);
+            z-index: 12;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            opacity: 0;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+        #sip-indicator.active {
+            opacity: 1;
+            transform: translateX(-50%) scale(1);
+        }
+
+        #sip-indicator svg {
+            width: 58px;
+            height: 58px;
+            filter: drop-shadow(0 4px 12px rgba(72, 42, 108, 0.35));
+        }
+
+        .sip-text {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: #ffffff;
+            text-shadow: 0 2px 8px rgba(24, 36, 44, 0.62);
+        }
+
+        /* =========================================================
+           STAGE TRANSITION BANNER & DAMAGE VIGNETTE
+        ========================================================= */
+        #stage-banner {
+            position: fixed;
+            top: 36%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.92);
+            z-index: 16;
+            pointer-events: none;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.4s ease, transform 0.4s ease;
+        }
+
+        #stage-banner.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        #stage-banner h2 {
+            font-family: 'Cormorant Garamond', Georgia, serif;
+            font-size: clamp(34px, 5vw, 54px);
+            font-weight: 600;
+            color: #ffffff;
+            letter-spacing: 0.04em;
+            text-shadow: 0 4px 24px rgba(34, 52, 66, 0.54);
+        }
+
+        #stage-banner p {
+            margin-top: 4px;
+            font-size: 13px;
+            font-weight: 500;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: #fff3bd;
+            text-shadow: 0 2px 10px rgba(32, 48, 56, 0.56);
+        }
+
+        #damage-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 14;
+            background: radial-gradient(circle at center, transparent 52%, rgba(235, 76, 110, 0.58) 100%);
+            opacity: 0;
+            transition: opacity 0.22s ease;
+        }
+
+        #damage-vignette.flash {
+            opacity: 1;
+        }
+
+        /* =========================================================
+           RESPONSIVE TOUCH CONTROLS (MOBILE / TABLET)
+        ========================================================= */
+        #touch-controls {
+            display: none;
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 20px;
+            z-index: 15;
+            padding: 0 20px;
+            justify-content: space-between;
+            align-items: flex-end;
+            pointer-events: none;
+        }
+
+        @media (hover: none) and (pointer: coarse), (max-width: 820px) {
+            #touch-controls.visible {
+                display: flex;
+            }
+            .controls-hint {
+                display: none;
+            }
+            #sip-indicator {
+                bottom: 145px;
+            }
+        }
+
+        .dpad {
+            pointer-events: auto;
+            display: grid;
+            grid-template-columns: repeat(3, 48px);
+            grid-template-rows: repeat(3, 48px);
+            gap: 6px;
+        }
+
+        .touch-btn {
+            pointer-events: auto;
+            appearance: none;
+            border: 1.5px solid rgba(255, 255, 255, 0.9);
+            background: rgba(255, 253, 248, 0.72);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border-radius: 16px;
+            color: #294437;
+            font-family: 'Inter', sans-serif;
+            font-size: 18px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 20px rgba(34, 56, 48, 0.18);
+            transition: transform 0.1s ease, background 0.1s ease;
+            touch-action: none;
+        }
+
+        .touch-btn.active {
+            transform: scale(0.92);
+            background: rgba(255, 255, 255, 0.96);
+        }
+
+        .flap-btn {
+            width: 82px;
+            height: 82px;
+            border-radius: 50%;
+            font-size: 12px;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: #ffffff;
+            background: linear-gradient(135deg, #3ec47c 0%, #9e56ec 100%);
+            border: 2px solid rgba(255, 255, 255, 0.94);
+        }
+
+        .flap-btn.active {
+            transform: scale(0.92);
+            filter: brightness(1.08);
+        }
+
+        /* =========================================================
+           MINIMAL START & GAME OVER OVERLAYS
+        ========================================================= */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 30;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: radial-gradient(circle at center, rgba(168, 208, 242, 0.24) 0%, rgba(36, 62, 54, 0.48) 100%);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            transition: opacity 0.4s ease, visibility 0.4s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 430px;
+            background: rgba(255, 253, 248, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.96);
+            border-radius: 28px;
+            padding: 32px 30px 28px;
+            text-align: center;
+            box-shadow: 0 24px 60px rgba(28, 48, 42, 0.22);
+        }
+
+        .bird-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: #7c3ec4;
+            background: rgba(158, 86, 236, 0.14);
+            border: 1px solid rgba(158, 86, 236, 0.3);
+            padding: 5px 13px;
+            border-radius: 999px;
+            margin-bottom: 14px;
+        }
+
+        .card h1 {
+            font-family: 'Cormorant Garamond', Georgia, serif;
+            font-size: 40px;
+            font-weight: 600;
+            line-height: 1.06;
+            color: #20342b;
+            margin-bottom: 12px;
+        }
+
+        .card p {
+            font-size: 14px;
+            line-height: 1.62;
+            color: #465d52;
+            margin-bottom: 22px;
+        }
+
+        .key-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 24px;
+        }
+
+        .key-item {
+            background: rgba(255, 255, 255, 0.82);
+            border: 1px solid rgba(38, 58, 48, 0.08);
+            border-radius: 16px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .key-cap {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: #2a4437;
+        }
+
+        .key-desc {
+            font-size: 11px;
+            color: #61786d;
+        }
+
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 24px;
+        }
+
+        .stat-box {
+            background: rgba(255, 255, 255, 0.82);
+            border: 1px solid rgba(38, 58, 48, 0.08);
+            border-radius: 16px;
+            padding: 12px 8px;
+        }
+
+        .stat-val {
+            font-size: 22px;
+            font-weight: 600;
+            color: #22362d;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-lbl {
+            margin-top: 2px;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: #687f74;
+        }
+
+        .primary-btn {
+            appearance: none;
+            border: none;
+            cursor: pointer;
+            width: 100%;
+            padding: 14px 28px;
+            border-radius: 999px;
+            font-family: 'Inter', sans-serif;
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            color: #ffffff;
+            background: linear-gradient(135deg, #3bbf77 0%, #9852e8 100%);
+            box-shadow: 0 12px 28px rgba(124, 62, 196, 0.28);
+            transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 16px 34px rgba(124, 62, 196, 0.36);
+            filter: brightness(1.05);
+        }
+
+        .primary-btn:active {
+            transform: translateY(0);
+        }
+
+        @media (max-width: 560px) {
+            #hud {
+                padding: 12px 12px;
+            }
+            .hud-pill {
+                padding: 6px 10px;
+                font-size: 12px;
+                gap: 7px;
+            }
+            .timer-readout {
+                font-size: 19px;
+            }
+            .timer-track {
+                width: 104px;
+            }
+            .card {
+                padding: 26px 20px 22px;
+            }
+            .card h1 {
+                font-size: 34px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Minimalist Floating HUD -->
+    <div id="hud">
+        <div class="hud-top">
+            <!-- Left: Stage & Glowing Flowers Progress -->
+            <div class="hud-pill">
+                <span class="stage-label" id="hud-stage">Stage 1</span>
+                <span class="divider"></span>
+                <span class="flower-counter">
+                    <span class="flower-dot"></span>
+                    <span id="hud-flowers">0 / 1</span>
+                </span>
+            </div>
+
+            <!-- Center: Countdown Timer & Nearest Bloom Compass -->
+            <div class="timer-wrap">
+                <div class="timer-readout" id="hud-timer">40.0</div>
+                <div class="timer-track">
+                    <div class="timer-fill" id="hud-timer-fill"></div>
+                </div>
+                <div class="compass-hint" id="hud-compass">
+                    <svg class="compass-arrow" id="compass-arrow" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2L19 20L12 16.2L5 20L12 2Z"/>
+                    </svg>
+                    <span id="compass-dist">Bloom</span>
+                </div>
+            </div>
+
+            <!-- Right: Costa's Violet Feathers (Lives) & Sound Toggle -->
+            <div class="hud-right">
+                <div class="hud-pill feathers" id="hud-feathers" title="Violet Feathers">
+                    <svg class="feather-icon" viewBox="0 0 24 24" fill="#9e4be8">
+                        <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5l6.74-6.76z"/>
+                    </svg>
+                    <svg class="feather-icon" viewBox="0 0 24 24" fill="#9e4be8">
+                        <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5l6.74-6.76z"/>
+                    </svg>
+                    <svg class="feather-icon" viewBox="0 0 24 24" fill="#9e4be8">
+                        <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5l6.74-6.76z"/>
+                    </svg>
+                </div>
+                <button class="icon-btn" id="sound-btn" aria-label="Toggle Sound" title="Toggle Sound">
+                    <svg id="sound-on-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <svg id="sound-off-icon" style="display:none;" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <line x1="23" y1="9" x2="17" y2="15"></line>
+                        <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <div class="hud-bottom">
+            <div class="controls-hint">
+                <strong>Space</strong> Flap Wings &nbsp;·&nbsp; <strong>Arrows</strong> Fly &amp; Steer &nbsp;·&nbsp; <strong>Drag Mouse</strong> Orbit Camera
+            </div>
+        </div>
+    </div>
+
+    <!-- Diegetic Nectar Sipping Ring -->
+    <div id="sip-indicator">
+        <svg viewBox="0 0 60 60">
+            <circle cx="30" cy="30" r="25" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="4.5"/>
+            <circle id="sip-ring" cx="30" cy="30" r="25" fill="none" stroke="#ffd859" stroke-width="4.5"
+                    stroke-linecap="round" stroke-dasharray="157.08" stroke-dashoffset="157.08"
+                    transform="rotate(-90 30 30)"/>
+        </svg>
+        <div class="sip-text">Sipping Nectar</div>
+    </div>
+
+    <!-- Stage Clear Floating Banner -->
+    <div id="stage-banner">
+        <h2 id="banner-title">Garden Complete</h2>
+        <p id="banner-sub">Entering Stage 2</p>
+    </div>
+
+    <!-- Subtle Damage Vignette -->
+    <div id="damage-vignette"></div>
+
+    <!-- Touch Controls for Mobile & Tablet -->
+    <div id="touch-controls">
+        <div class="dpad">
+            <div></div>
+            <button class="touch-btn" data-key="ArrowUp" aria-label="Fly Forward">▲</button>
+            <div></div>
+            <button class="touch-btn" data-key="ArrowLeft" aria-label="Turn Left">◀</button>
+            <button class="touch-btn" data-key="ArrowDown" aria-label="Fly Backward">▼</button>
+            <button class="touch-btn" data-key="ArrowRight" aria-label="Turn Right">▶</button>
+            <div></div>
+            <div></div>
+            <div></div>
+        </div>
+        <button class="touch-btn flap-btn" data-key="Space" aria-label="Flap Wings">Flap</button>
+    </div>
+
+    <!-- Minimal Start Overlay -->
+    <div class="overlay" id="start-overlay">
+        <div class="card">
+            <div class="bird-badge">Calypte costae · Infinite Garden</div>
+            <h1>Costa's Garden</h1>
+            <p>
+                Soar as a Costa's Hummingbird through a colorful English estate alive with butterflies, snails, and inching caterpillars.
+                Sip nectar from glowing giant blossoms before dusk—and watch out for prowling raccoons and leaping frogs.
+            </p>
+            <div class="key-grid">
+                <div class="key-item">
+                    <span class="key-cap">Spacebar</span>
+                    <span class="key-desc">Flap Wings &amp; Climb</span>
+                </div>
+                <div class="key-item">
+                    <span class="key-cap">Arrow Keys</span>
+                    <span class="key-desc">Fly &amp; Steer</span>
+                </div>
+            </div>
+            <button class="primary-btn" id="start-btn">Take Flight</button>
+        </div>
+    </div>
+
+    <!-- Minimal Game Over Overlay -->
+    <div class="overlay hidden" id="gameover-overlay">
+        <div class="card">
+            <div class="bird-badge" id="gameover-badge">Dusk Has Fallen</div>
+            <h1 id="gameover-title">Flight Ended</h1>
+            <p id="gameover-desc">
+                Golden twilight settled over the English garden. Rest your wings and soar even farther next flight.
+            </p>
+            <div class="stats-row">
+                <div class="stat-box">
+                    <div class="stat-val" id="stat-stage">1</div>
+                    <div class="stat-lbl">Stage</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-val" id="stat-blooms">0</div>
+                    <div class="stat-lbl">Blooms</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-val" id="stat-best">1</div>
+                    <div class="stat-lbl">Best</div>
+                </div>
+            </div>
+            <button class="primary-btn" id="restart-btn">Fly Again</button>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================================
+           COSTA'S GARDEN — EXPANSIVE COLORFUL ENGLISH ESTATE HUMMINGBIRD GAME
+           Built on top of the Three.js voxel stage foundation with:
+           - Blocky Costa's Hummingbird (Calypte costae) with grounded flight physics
+           - Golden-hour soft-shadow lighting & procedural sky dome
+           - Elaborate countryside estate beyond the brick walls
+           - Infinite escalating stages (larger garden, more blooms, tighter clock)
+           - Blocky predators (Pond Frogs & Garden Raccoons)
+           - Blocky peaceful wildlife (Snails, Caterpillars & Butterflies)
+           - Reactive Tone.js chamber-flute & harp flight score
+        ========================================================================= */
+
+        // Core Three.js stage globals (extended from provided Three.js base stage)
+        let camera, scene, renderer;
+        let plane;
+        let clock;
+        let sunLight = null;
+        let skyDome = null;
+        let stageGroup = null;
+        let cloudGroup = null;
+        let ambientPollen = null;
+
+        // Reusable sun offset for moving real-time shadow frustum with the bird
+        const SUN_OFFSET = new THREE.Vector3(520, 560, 290);
+
+        // Bird rig parts
+        let birdGroup = null;
+        let leftWingPivot = null;
+        let rightWingPivot = null;
+        let tailGroup = null;
+        let beakTipObj = null;
+
+        // Temporary reusable vectors to avoid per-frame GC churn
+        const _beakTip = new THREE.Vector3();
+        const _camTargetPos = new THREE.Vector3();
+        const _camLookAt = new THREE.Vector3();
+        const _tongueOrigin = new THREE.Vector3();
+        const _tongueTip = new THREE.Vector3();
+
+        // Active particles pool
+        let nectarParticles = [];
+        const MAX_PARTICLES = 180;
+
+        // Pending stage transition timer handle (cleared safely on restart)
+        let stageTransitionTimer = null;
+
+        // Persistent best stage (safe try/catch for sandboxed iframes)
+        let savedBestStage = 1;
+        try {
+            const stored = parseInt(localStorage.getItem('costasGardenBestStage'), 10);
+            if (!isNaN(stored) && stored > 0) savedBestStage = stored;
+        } catch (err) {
+            savedBestStage = 1;
+        }
+
+        // Core game state
+        const gameState = {
+            mode: 'menu',               // 'menu' | 'playing' | 'transition' | 'gameover'
+            stage: 1,
+            bestStage: savedBestStage,
+            stageSize: 1700,
+            timeLimit: 40,
+            timeLeft: 40,
+            flowersTarget: [],
+            flowersDrainedCount: 0,
+            totalBloomsDrained: 0,
+            predators: [],
+            critters: [],               // Peaceful garden wildlife: snails, caterpillars, butterflies
+            obstacles: [],
+            soundEnabled: true
+        };
+
+        // Hummingbird flight physics & animation state
+        const birdState = {
+            pos: new THREE.Vector3(0, 58, 132),
+            vel: new THREE.Vector3(0, 0, 0),
+            yaw: 0,
+            pitch: 0,
+            roll: 0,
+            wingPhase: 0,
+            flapBoost: 0,
+            lives: 3,
+            invincibleTimer: 0,
+            sippingFlower: null,
+            scoreStepAccum: 0,
+            lastMovePos: new THREE.Vector3(0, 58, 132)
+        };
+
+        // Input state (Keyboard + Touch)
+        const input = {
+            up: false,
+            down: false,
+            left: false,
+            right: false,
+            flap: false,
+            flapJustPressed: false
+        };
+
+        // Camera orbit state (mouse drag to inspect garden & adjust camera angle)
+        const camState = {
+            isDragging: false,
+            lastX: 0,
+            lastY: 0,
+            orbitYaw: 0,
+            orbitPitch: 0.24,
+            distance: 94
+        };
+
+        // DOM references
+        const dom = {
+            hud: document.getElementById('hud'),
+            hudStage: document.getElementById('hud-stage'),
+            hudFlowers: document.getElementById('hud-flowers'),
+            hudTimer: document.getElementById('hud-timer'),
+            hudTimerFill: document.getElementById('hud-timer-fill'),
+            compassArrow: document.getElementById('compass-arrow'),
+            compassDist: document.getElementById('compass-dist'),
+            hudFeathers: document.getElementById('hud-feathers'),
+            soundBtn: document.getElementById('sound-btn'),
+            soundOnIcon: document.getElementById('sound-on-icon'),
+            soundOffIcon: document.getElementById('sound-off-icon'),
+            sipIndicator: document.getElementById('sip-indicator'),
+            sipRing: document.getElementById('sip-ring'),
+            stageBanner: document.getElementById('stage-banner'),
+            bannerTitle: document.getElementById('banner-title'),
+            bannerSub: document.getElementById('banner-sub'),
+            damageVignette: document.getElementById('damage-vignette'),
+            touchControls: document.getElementById('touch-controls'),
+            startOverlay: document.getElementById('start-overlay'),
+            startBtn: document.getElementById('start-btn'),
+            gameoverOverlay: document.getElementById('gameover-overlay'),
+            gameoverBadge: document.getElementById('gameover-badge'),
+            gameoverTitle: document.getElementById('gameover-title'),
+            gameoverDesc: document.getElementById('gameover-desc'),
+            statStage: document.getElementById('stat-stage'),
+            statBlooms: document.getElementById('stat-blooms'),
+            statBest: document.getElementById('stat-best'),
+            restartBtn: document.getElementById('restart-btn')
+        };
+
+        /* =========================================================================
+           PROCEDURAL TONE.JS AUDIO ENGINE — MUSICAL FLIGHT MOVEMENT SCORE
+           Flight movement & wing flaps advance through a bright chamber-flute &
+           harp score motif. Replace MOVEMENT_SCORE_NOTES below to swap melodies.
+        ========================================================================= */
+        const MOVEMENT_SCORE_NOTES = [
+            // Measure 1 — nimble fluttering ascent
+            { melody: 'D5', bass: 'D4', dur: '16n' },
+            { melody: 'F#5', bass: null, dur: '16n' },
+            { melody: 'A5', bass: null, dur: '16n' },
+            { melody: 'G5', bass: 'A3', dur: '16n' },
+            { melody: 'F#5', bass: null, dur: '16n' },
+            { melody: 'E5', bass: null, dur: '16n' },
+            { melody: 'D5', bass: 'D4', dur: '16n' },
+            { melody: 'E5', bass: null, dur: '16n' },
+            // Measure 2 — chromatic hummingbird turn
+            { melody: 'F#5', bass: 'B3', dur: '16n' },
+            { melody: 'G5', bass: null, dur: '16n' },
+            { melody: 'G#5', bass: null, dur: '16n' },
+            { melody: 'A5', bass: 'F#3', dur: '16n' },
+            { melody: 'B5', bass: null, dur: '16n' },
+            { melody: 'A5', bass: null, dur: '16n' },
+            { melody: 'G5', bass: 'G3', dur: '16n' },
+            { melody: 'F#5', bass: null, dur: '16n' },
+            // Measure 3 — soaring garden arpeggio
+            { melody: 'E5', bass: 'A3', dur: '16n' },
+            { melody: 'G5', bass: null, dur: '16n' },
+            { melody: 'B5', bass: null, dur: '16n' },
+            { melody: 'C#6', bass: 'E4', dur: '16n' },
+            { melody: 'D6', bass: null, dur: '16n' },
+            { melody: 'C#6', bass: null, dur: '16n' },
+            { melody: 'B5', bass: 'G3', dur: '16n' },
+            { melody: 'A5', bass: null, dur: '16n' },
+            // Measure 4 — graceful cadence back to home
+            { melody: 'G5', bass: 'A3', dur: '16n' },
+            { melody: 'F#5', bass: null, dur: '16n' },
+            { melody: 'E5', bass: null, dur: '16n' },
+            { melody: 'F#5', bass: 'D4', dur: '16n' },
+            { melody: 'A5', bass: null, dur: '16n' },
+            { melody: 'G5', bass: null, dur: '16n' },
+            { melody: 'F#5', bass: 'A3', dur: '16n' },
+            { melody: 'E5', bass: null, dur: '16n' }
+        ];
+
+        const audio = {
+            ready: false,
+            scoreMelodySynth: null,
+            scorePluckSynth: null,
+            chimeSynth: null,
+            fxSynth: null,
+            scoreIndex: 0,
+            lastMoveNoteAt: 0,
+            lastFlapAt: 0,
+            lastSipAt: 0,
+            lastFxAt: 0,
+
+            async init() {
+                if (this.ready || typeof Tone === 'undefined') return;
+                try {
+                    await Tone.start();
+
+                    // Airy chamber-flute voice for melodic flight movement
+                    this.scoreMelodySynth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.018, decay: 0.14, sustain: 0.16, release: 0.24 }
+                    }).toDestination();
+                    this.scoreMelodySynth.volume.value = -16;
+
+                    // Crisp plucked harp/pizzicato voice for wing flaps & accompaniment
+                    this.scorePluckSynth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'sine' },
+                        envelope: { attack: 0.005, decay: 0.12, sustain: 0.02, release: 0.2 }
+                    }).toDestination();
+                    this.scorePluckSynth.volume.value = -14;
+
+                    this.chimeSynth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.015, decay: 0.25, sustain: 0.08, release: 0.55 }
+                    }).toDestination();
+                    this.chimeSynth.volume.value = -13;
+
+                    this.fxSynth = new Tone.Synth({
+                        oscillator: { type: 'sine' },
+                        envelope: { attack: 0.01, decay: 0.16, sustain: 0.05, release: 0.18 }
+                    }).toDestination();
+                    this.fxSynth.volume.value = -14;
+
+                    this.ready = true;
+                } catch (err) {
+                    console.warn('Audio initialization skipped:', err);
+                }
+            },
+
+            safeNow(prevRef, minGap) {
+                const now = Tone.now();
+                return Math.max(now + 0.005, prevRef + minGap);
+            },
+
+            // Advance the movement score note-by-note as the hummingbird flies
+            playMovementNote(speedRatio, altitudeRatio) {
+                if (!this.ready || !gameState.soundEnabled) return;
+                try {
+                    const minGap = THREE.MathUtils.lerp(0.19, 0.085, THREE.MathUtils.clamp(speedRatio, 0, 1));
+                    const now = Tone.now();
+                    if (now - this.lastMoveNoteAt < minGap) return;
+                    const t = this.safeNow(this.lastMoveNoteAt, minGap);
+                    this.lastMoveNoteAt = t;
+
+                    const step = MOVEMENT_SCORE_NOTES[this.scoreIndex % MOVEMENT_SCORE_NOTES.length];
+                    this.scoreIndex = (this.scoreIndex + 1) % MOVEMENT_SCORE_NOTES.length;
+
+                    const vel = THREE.MathUtils.lerp(0.28, 0.72, THREE.MathUtils.clamp(speedRatio, 0, 1));
+                    this.scoreMelodySynth.triggerAttackRelease(step.melody, step.dur, t, vel);
+                    if (step.bass) {
+                        this.scorePluckSynth.triggerAttackRelease(step.bass, '8n', t, vel * 0.75);
+                    }
+                    // Subtle high sparkle harmonic when soaring near the tree canopies
+                    if (altitudeRatio > 0.62 && this.scoreIndex % 4 === 0) {
+                        this.scorePluckSynth.triggerAttackRelease('A6', '32n', t + 0.02, 0.22);
+                    }
+                } catch (err) { /* ignore scheduling jitter */ }
+            },
+
+            // Wing flap plays a crisp accented harp-flutter chord anchored to the current score note
+            playFlap() {
+                if (!this.ready || !gameState.soundEnabled) return;
+                try {
+                    const now = Tone.now();
+                    if (now - this.lastFlapAt < 0.12) return;
+                    const t = this.safeNow(this.lastFlapAt, 0.12);
+                    this.lastFlapAt = t;
+
+                    const step = MOVEMENT_SCORE_NOTES[this.scoreIndex % MOVEMENT_SCORE_NOTES.length];
+                    this.scorePluckSynth.triggerAttackRelease(step.melody, '16n', t, 0.55);
+                    if (step.bass) {
+                        this.scorePluckSynth.triggerAttackRelease(step.bass, '16n', t + 0.025, 0.42);
+                    }
+                } catch (err) { /* ignore scheduling jitter */ }
+            },
+
+            playSipTick(progress) {
+                if (!this.ready || !gameState.soundEnabled) return;
+                try {
+                    const now = Tone.now();
+                    if (now - this.lastSipAt < 0.14) return;
+                    const t = this.safeNow(this.lastSipAt, 0.14);
+                    this.lastSipAt = t;
+                    const notes = ['C5', 'D5', 'E5', 'G5', 'A5', 'C6'];
+                    const idx = Math.min(notes.length - 1, Math.floor(progress * notes.length));
+                    this.chimeSynth.triggerAttackRelease(notes[idx], '16n', t, 0.35);
+                } catch (err) { /* ignore */ }
+            },
+
+            playBloomComplete() {
+                if (!this.ready || !gameState.soundEnabled) return;
+                try {
+                    const t = Tone.now() + 0.01;
+                    this.chimeSynth.triggerAttackRelease('C5', '8n', t, 0.65);
+                    this.chimeSynth.triggerAttackRelease('E5', '8n', t + 0.07, 0.65);
+                    this.chimeSynth.triggerAttackRelease('G5', '8n', t + 0.14, 0.7);
+                    this.chimeSynth.triggerAttackRelease('C6', '4n', t + 0.21, 0.8);
+                } catch (err) { /* ignore */ }
+            },
+
+            playStageClear() {
+                if (!this.ready || !gameState.soundEnabled) return;
+                try {
+                    const t = Tone.now() + 0.02;
+                    ['G4', 'B4', 'D5', 'G5', 'B5'].forEach((n, i) => {
+                        this.chimeSynth.triggerAttackRelease(n, '4n', t + i * 0.09, 0.7);
+                    });
+                } catch (err) { /* ignore */ }
+            },
+
+            playCroak() {
+                if (!this.ready || !gameState.soundEnabled) return;
+                try {
+                    const now = Tone.now();
+                    if (now - this.lastFxAt < 0.25) return;
+                    const t = this.safeNow(this.lastFxAt, 0.25);
+                    this.lastFxAt = t;
+                    this.fxSynth.triggerAttackRelease('G2', '16n', t);
+                    this.fxSynth.triggerAttackRelease('B2', '16n', t + 0.08);
+                } catch (err) { /* ignore */ }
+            },
+
+            playPounce() {
+                if (!this.ready || !gameState.soundEnabled) return;
+                try {
+                    const now = Tone.now();
+                    if (now - this.lastFxAt < 0.25) return;
+                    const t = this.safeNow(this.lastFxAt, 0.25);
+                    this.lastFxAt = t;
+                    this.fxSynth.triggerAttackRelease('D3', '16n', t);
+                    this.fxSynth.triggerAttackRelease('A2', '16n', t + 0.07);
+                } catch (err) { /* ignore */ }
+            },
+
+            playHit() {
+                if (!this.ready || !gameState.soundEnabled) return;
+                try {
+                    const t = this.safeNow(this.lastFxAt, 0.12);
+                    this.lastFxAt = t;
+                    this.fxSynth.triggerAttackRelease('F4', '16n', t);
+                    this.fxSynth.triggerAttackRelease('C4', '8n', t + 0.07);
+                } catch (err) { /* ignore */ }
+            }
+        };
+
+        /* =========================================================================
+           PROCEDURAL MANICURED ENGLISH LAWN TEXTURE (VIBRANT EMERALD STRIPES)
+        ========================================================================= */
+        function createEnglishLawnTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+
+            // Rich, vibrant English emerald mowed lawn stripes
+            ctx.fillStyle = '#4d9c5e';
+            ctx.fillRect(0, 0, 512, 512);
+
+            const stripeCount = 8;
+            const stripeW = 512 / stripeCount;
+            for (let i = 0; i < stripeCount; i++) {
+                ctx.fillStyle = i % 2 === 0 ? '#57ad68' : '#408c51';
+                ctx.fillRect(i * stripeW, 0, stripeW, 512);
+            }
+
+            // Colorful meadow clover & scattered tiny wildflower flecks
+            const wildflowerColors = [
+                'rgba(255, 224, 92, 0.62)',  // Buttercup
+                'rgba(255, 148, 186, 0.58)', // Lawn daisy pink
+                'rgba(182, 152, 255, 0.54)', // Wild violet
+                'rgba(255, 250, 232, 0.6)'   // White clover
+            ];
+            for (let i = 0; i < 2100; i++) {
+                const x = Math.floor(Math.random() * 64) * 8;
+                const y = Math.floor(Math.random() * 64) * 8;
+                const s = Math.random() > 0.5 ? 8 : 4;
+                const r = Math.random();
+                if (r > 0.93) {
+                    ctx.fillStyle = wildflowerColors[i % wildflowerColors.length];
+                } else if (r > 0.46) {
+                    ctx.fillStyle = 'rgba(136, 212, 128, 0.3)';
+                } else {
+                    ctx.fillStyle = 'rgba(28, 76, 42, 0.28)';
+                }
+                ctx.fillRect(x, y, s, s);
+            }
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(40, 40);
+            return tex;
+        }
+
+        /* =========================================================================
+           PROCEDURAL GOLDEN-HOUR SKY DOME TEXTURE
+        ========================================================================= */
+        function createGoldenSkyDome() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+
+            // Smooth vertical sky gradient: azure zenith -> soft cerulean -> warm sunlit horizon
+            const grad = ctx.createLinearGradient(0, 0, 0, 512);
+            grad.addColorStop(0.0, '#2e6db8');
+            grad.addColorStop(0.32, '#5c9ee0');
+            grad.addColorStop(0.50, '#a8d1f2');
+            grad.addColorStop(0.56, '#f7dfb9');
+            grad.addColorStop(0.66, '#d9e3c8');
+            grad.addColorStop(1.0, '#6c9c78');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Soft golden sun halo positioned toward the directional sun
+            const sunGrad = ctx.createRadialGradient(340, 198, 6, 340, 198, 120);
+            sunGrad.addColorStop(0.0, 'rgba(255, 250, 224, 0.96)');
+            sunGrad.addColorStop(0.24, 'rgba(255, 226, 152, 0.62)');
+            sunGrad.addColorStop(0.65, 'rgba(255, 198, 134, 0.16)');
+            sunGrad.addColorStop(1.0, 'rgba(255, 198, 134, 0.0)');
+            ctx.fillStyle = sunGrad;
+            ctx.fillRect(0, 0, 512, 512);
+
+            const tex = new THREE.CanvasTexture(c);
+            const geo = new THREE.SphereGeometry(5200, 32, 20);
+            const mat = new THREE.MeshBasicMaterial({
+                map: tex,
+                side: THREE.BackSide,
+                depthWrite: false,
+                fog: false
+            });
+            return new THREE.Mesh(geo, mat);
+        }
+
+        /* =========================================================================
+           SHARED GEOMETRIES & COLORFUL ENGLISH COTTAGE VOXEL PALETTE
+        ========================================================================= */
+        const shared = {};
+
+        function initSharedAssets() {
+            shared.boxGeo = new THREE.BoxGeometry(1, 1, 1);
+            shared.cylGeo = new THREE.CylinderGeometry(1, 1, 1, 8);
+            shared.sphereGeo = new THREE.SphereGeometry(1, 10, 8);
+            shared.coneGeo = new THREE.ConeGeometry(1, 1, 6);
+            shared.particleGeo = new THREE.BoxGeometry(1.8, 1.8, 1.8);
+
+            const std = (color, roughness = 0.82, metalness = 0.04) =>
+                new THREE.MeshStandardMaterial({ color, roughness, metalness });
+
+            // Architecture, stone, paths & brick walls
+            shared.matCobbleLight = std(0xd8ccb4, 0.9);
+            shared.matCobbleDark = std(0xb9ab90, 0.92);
+            shared.matStone = std(0xc9c2b2, 0.86);
+            shared.matStoneDark = std(0x9a9384, 0.9);
+            shared.matBrick = std(0xb85d47, 0.88);
+            shared.matBrickTrim = std(0xe6d8be, 0.82);
+            shared.matTrellis = std(0xf2ead9, 0.76);
+            shared.matSlateRoof = std(0x4c5a70, 0.78, 0.08);
+            shared.matTerracotta = std(0xc96244, 0.82);
+            shared.matCopperDome = std(0x48a38a, 0.52, 0.35);
+            shared.matManorWall = std(0xe4d5b7, 0.86);
+            shared.matWindowGlow = new THREE.MeshStandardMaterial({
+                color: 0xffdf8e,
+                emissive: 0xf2a93b,
+                emissiveIntensity: 0.65,
+                roughness: 0.35
+            });
+            shared.matGlassHouse = new THREE.MeshStandardMaterial({
+                color: 0xbde8f5,
+                roughness: 0.18,
+                metalness: 0.15,
+                transparent: true,
+                opacity: 0.56
+            });
+
+            // Trees, hedges & foliage (rich multi-tone greens + flowering blossom trees)
+            shared.matHedge = std(0x2e7d47, 0.88);
+            shared.matHedgeLight = std(0x48a35d, 0.84);
+            shared.matTrunk = std(0x694732, 0.92);
+            shared.matTrunkDark = std(0x4d3323, 0.94);
+            shared.matLeafA = std(0x368f4b, 0.84);
+            shared.matLeafB = std(0x52ad59, 0.82);
+            shared.matLeafC = std(0x2a7342, 0.86);
+            shared.matBlossomPink = std(0xf78fb8, 0.78);
+            shared.matBlossomSoft = std(0xffc2db, 0.76);
+            shared.matStem = std(0x3b8f48, 0.82);
+            shared.matWater = new THREE.MeshStandardMaterial({
+                color: 0x2ca9c9,
+                roughness: 0.18,
+                metalness: 0.12,
+                transparent: true,
+                opacity: 0.84
+            });
+            shared.matLilyPad = std(0x3c9c56, 0.76);
+
+            // Countryside hills & patchwork fields beyond the brick wall
+            shared.matHillNear = std(0x569e54, 0.92);
+            shared.matHillMid = std(0x498c58, 0.94);
+            shared.matHillFar = std(0x5b8f7a, 0.96);
+            shared.matWheatField = std(0xdcb452, 0.9);
+            shared.matLavenderField = std(0x8c6ec9, 0.88);
+            shared.matMeadowGold = std(0x88b852, 0.9);
+
+            // Colorful cottage garden decorative flower petals
+            shared.petalPalette = [
+                std(0xff528b, 0.72), // Vivid English Rose
+                std(0x5e7ef2, 0.72), // Delphinium Blue
+                std(0xffb536, 0.72), // Marigold Gold
+                std(0xa362f0, 0.72), // Foxglove Violet
+                std(0xff7052, 0.72), // Coral Poppy
+                std(0x3ec2c9, 0.72), // Hydrangea Turquoise
+                std(0xff94c2, 0.72)  // Peony Pink
+            ];
+            shared.matPollenCenter = std(0xffd23f, 0.7);
+            shared.matDrainedPetal = std(0x7c8a82, 0.88);
+            shared.matDrainedCore = std(0x636e68, 0.9);
+
+            // Blocky animal materials
+            shared.matFrogBody = std(0x47b55c, 0.74);
+            shared.matFrogSpot = std(0x28783a, 0.8);
+            shared.matFrogBelly = std(0xe8f2b8, 0.82);
+            shared.matFrogEye = new THREE.MeshStandardMaterial({ color: 0xffd24c, roughness: 0.35 });
+            shared.matTongue = std(0xff6b97, 0.55);
+
+            shared.matRaccoonBody = std(0x747c8a, 0.84);
+            shared.matRaccoonLight = std(0xdbe0e8, 0.82);
+            shared.matRaccoonMask = std(0x232730, 0.84);
+            shared.matEyeBlack = new THREE.MeshBasicMaterial({ color: 0x121218 });
+            shared.matEyeWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+            // Peaceful garden wildlife materials (Snails, Caterpillars, Butterflies)
+            shared.matSnailBody = std(0xe5cfa8, 0.8);
+            shared.snailShellMats = [
+                std(0xe3765b, 0.7),
+                std(0x9b6ed9, 0.7),
+                std(0xe6a647, 0.7),
+                std(0x4ba8c4, 0.7)
+            ];
+            shared.matSnailShellRim = std(0xf7ead2, 0.78);
+
+            shared.matCaterpillarA = std(0x6fd44e, 0.74);
+            shared.matCaterpillarB = std(0x4eb55c, 0.74);
+            shared.matCaterpillarHead = std(0xff8e5c, 0.74);
+
+            shared.butterflyWingMats = [
+                std(0xff85c2, 0.62),
+                std(0xffca42, 0.62),
+                std(0x52c2f5, 0.62),
+                std(0xb67af5, 0.62),
+                std(0xff7d54, 0.62)
+            ];
+            shared.matButterflyBody = std(0x3a3245, 0.82);
+
+            // Drifting voxel clouds
+            shared.matCloud = new THREE.MeshStandardMaterial({
+                color: 0xfff8ef,
+                roughness: 0.94,
+                transparent: true,
+                opacity: 0.92
+            });
+        }
+
+        /* =========================================================================
+           BLOCKY COSTA'S HUMMINGBIRD MODEL (Calypte costae)
+        ========================================================================= */
+        function createCostasHummingbird() {
+            birdGroup = new THREE.Group();
+
+            const matEmerald = new THREE.MeshStandardMaterial({ color: 0x1fa866, roughness: 0.36, metalness: 0.22 });
+            const matEmeraldDark = new THREE.MeshStandardMaterial({ color: 0x137848, roughness: 0.44, metalness: 0.18 });
+            const matBelly = new THREE.MeshStandardMaterial({ color: 0xf5f7f2, roughness: 0.72, metalness: 0.04 });
+            const matViolet = new THREE.MeshStandardMaterial({
+                color: 0x9938f0,
+                emissive: 0x451078,
+                emissiveIntensity: 0.25,
+                roughness: 0.26,
+                metalness: 0.34
+            });
+            const matVioletBright = new THREE.MeshStandardMaterial({
+                color: 0xc26bff,
+                emissive: 0x621ba8,
+                emissiveIntensity: 0.34,
+                roughness: 0.22,
+                metalness: 0.36
+            });
+            const matWing = new THREE.MeshStandardMaterial({
+                color: 0x26444a,
+                roughness: 0.56,
+                metalness: 0.12,
+                transparent: true,
+                opacity: 0.9
+            });
+            const matWingEdge = new THREE.MeshStandardMaterial({ color: 0x3b6a68, roughness: 0.52, metalness: 0.14 });
+            const matBeak = new THREE.MeshStandardMaterial({ color: 0x1b1c22, roughness: 0.4, metalness: 0.2 });
+            const matEye = new THREE.MeshBasicMaterial({ color: 0x14121c });
+            const matEyeGlint = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+            // Chunky emerald torso & snowy pale belly
+            const torso = new THREE.Mesh(shared.boxGeo, matEmerald);
+            torso.scale.set(4.8, 4.4, 7.6);
+            torso.position.set(0, 0.2, 0.3);
+            birdGroup.add(torso);
+
+            const backRidge = new THREE.Mesh(shared.boxGeo, matEmeraldDark);
+            backRidge.scale.set(3.8, 1.2, 6.2);
+            backRidge.position.set(0, 2.6, 0.6);
+            birdGroup.add(backRidge);
+
+            const belly = new THREE.Mesh(shared.boxGeo, matBelly);
+            belly.scale.set(4.1, 1.8, 6.4);
+            belly.position.set(0, -1.9, 0.1);
+            birdGroup.add(belly);
+
+            // Blocky head
+            const head = new THREE.Mesh(shared.boxGeo, matEmerald);
+            head.scale.set(4.2, 3.9, 4.4);
+            head.position.set(0, 2.2, -4.4);
+            birdGroup.add(head);
+
+            // Signature Costa's Hummingbird amethyst-violet crown (2-tier stepped voxels)
+            const crownBase = new THREE.Mesh(shared.boxGeo, matViolet);
+            crownBase.scale.set(4.4, 1.3, 4.5);
+            crownBase.position.set(0, 4.35, -4.4);
+            birdGroup.add(crownBase);
+
+            const crownCrest = new THREE.Mesh(shared.boxGeo, matVioletBright);
+            crownCrest.scale.set(3.4, 0.9, 3.2);
+            crownCrest.position.set(0, 5.25, -4.2);
+            birdGroup.add(crownCrest);
+
+            // Signature flaring amethyst-violet gorget (throat & side flares)
+            const gorgetCenter = new THREE.Mesh(shared.boxGeo, matVioletBright);
+            gorgetCenter.scale.set(4.5, 2.2, 2.4);
+            gorgetCenter.position.set(0, 0.35, -4.8);
+            birdGroup.add(gorgetCenter);
+
+            [-1, 1].forEach(side => {
+                const flare = new THREE.Mesh(shared.boxGeo, matViolet);
+                flare.scale.set(1.6, 3.2, 2.2);
+                flare.position.set(side * 2.75, 0.15, -3.9);
+                flare.rotation.z = side * -0.26;
+                flare.rotation.y = side * 0.24;
+                birdGroup.add(flare);
+            });
+
+            // Pixel-block eyes with crisp white glint
+            [-1, 1].forEach(side => {
+                const eye = new THREE.Mesh(shared.boxGeo, matEye);
+                eye.scale.set(0.6, 1.1, 1.1);
+                eye.position.set(side * 2.18, 2.6, -5.2);
+                birdGroup.add(eye);
+
+                const glint = new THREE.Mesh(shared.boxGeo, matEyeGlint);
+                glint.scale.set(0.35, 0.4, 0.4);
+                glint.position.set(side * 2.34, 2.85, -5.45);
+                birdGroup.add(glint);
+            });
+
+            // Stepped 3-segment boxy needle beak & world-space sipping tip marker
+            const beakBase = new THREE.Mesh(shared.boxGeo, matBeak);
+            beakBase.scale.set(1.2, 1.1, 2.6);
+            beakBase.position.set(0, 1.9, -7.7);
+            birdGroup.add(beakBase);
+
+            const beakMid = new THREE.Mesh(shared.boxGeo, matBeak);
+            beakMid.scale.set(0.75, 0.72, 3.0);
+            beakMid.position.set(0, 1.85, -10.3);
+            birdGroup.add(beakMid);
+
+            const beakTip = new THREE.Mesh(shared.boxGeo, matBeak);
+            beakTip.scale.set(0.42, 0.42, 2.6);
+            beakTip.position.set(0, 1.8, -12.9);
+            birdGroup.add(beakTip);
+
+            beakTipObj = new THREE.Object3D();
+            beakTipObj.position.set(0, 1.8, -14.3);
+            birdGroup.add(beakTipObj);
+
+            // Tucked voxel feet
+            [-1, 1].forEach(side => {
+                const foot = new THREE.Mesh(shared.boxGeo, matBeak);
+                foot.scale.set(0.7, 0.9, 1.2);
+                foot.position.set(side * 1.1, -2.9, 1.2);
+                birdGroup.add(foot);
+            });
+
+            // Stepped blocky wings (Left & Right)
+            leftWingPivot = new THREE.Group();
+            leftWingPivot.position.set(-2.3, 1.1, -0.5);
+            const lwInner = new THREE.Mesh(shared.boxGeo, matWingEdge);
+            lwInner.scale.set(4.2, 0.7, 3.8);
+            lwInner.position.set(-2.1, 0, 0.4);
+            const lwMid = new THREE.Mesh(shared.boxGeo, matWing);
+            lwMid.scale.set(4.8, 0.55, 3.0);
+            lwMid.position.set(-6.0, 0.15, 0.7);
+            const lwTip = new THREE.Mesh(shared.boxGeo, matWing);
+            lwTip.scale.set(3.4, 0.42, 1.9);
+            lwTip.position.set(-9.6, 0.25, 1.1);
+            leftWingPivot.add(lwInner, lwMid, lwTip);
+            birdGroup.add(leftWingPivot);
+
+            rightWingPivot = new THREE.Group();
+            rightWingPivot.position.set(2.3, 1.1, -0.5);
+            const rwInner = new THREE.Mesh(shared.boxGeo, matWingEdge);
+            rwInner.scale.set(4.2, 0.7, 3.8);
+            rwInner.position.set(2.1, 0, 0.4);
+            const rwMid = new THREE.Mesh(shared.boxGeo, matWing);
+            rwMid.scale.set(4.8, 0.55, 3.0);
+            rwMid.position.set(6.0, 0.15, 0.7);
+            const rwTip = new THREE.Mesh(shared.boxGeo, matWing);
+            rwTip.scale.set(3.4, 0.42, 1.9);
+            rwTip.position.set(9.6, 0.25, 1.1);
+            rightWingPivot.add(rwInner, rwMid, rwTip);
+            birdGroup.add(rightWingPivot);
+
+            // Chunky forked voxel tail
+            tailGroup = new THREE.Group();
+            tailGroup.position.set(0, 0.3, 4.1);
+            const tailBase = new THREE.Mesh(shared.boxGeo, matEmeraldDark);
+            tailBase.scale.set(3.2, 1.2, 2.2);
+            tailBase.position.set(0, 0, 1.0);
+            tailGroup.add(tailBase);
+
+            [-1, 1].forEach(side => {
+                const feather = new THREE.Mesh(shared.boxGeo, matWing);
+                feather.scale.set(1.5, 0.55, 4.6);
+                feather.position.set(side * 1.15, -0.1, 3.6);
+                feather.rotation.y = side * 0.16;
+                tailGroup.add(feather);
+            });
+            birdGroup.add(tailGroup);
+
+            // Enable real-time shadow casting on bird parts
+            birdGroup.traverse(child => {
+                if (child.isMesh) {
+                    child.castShadow = true;
+                }
+            });
+
+            birdGroup.position.copy(birdState.pos);
+            scene.add(birdGroup);
+        }
+
+        /* =========================================================================
+           GIANT TOWERING FLOWERS (DECORATIVE & GLOWING NECTAR TARGETS)
+        ========================================================================= */
+        function buildDecorativeFlower(x, z, height, petalMat) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            // Towering stalk
+            const stem = new THREE.Mesh(shared.cylGeo, shared.matStem);
+            stem.scale.set(2.4, height, 2.4);
+            stem.position.y = height * 0.5;
+            stem.castShadow = true;
+            group.add(stem);
+
+            // Broad voxel leaves along stem
+            for (let i = 0; i < 2; i++) {
+                const leaf = new THREE.Mesh(shared.boxGeo, shared.matHedgeLight);
+                leaf.scale.set(16, 2.2, 8);
+                leaf.position.set(i === 0 ? 8 : -8, height * (0.34 + i * 0.22), 0);
+                leaf.rotation.z = i === 0 ? 0.35 : -0.35;
+                leaf.rotation.y = i * 1.4 + (x % 3);
+                group.add(leaf);
+            }
+
+            // Giant colorful blossom head
+            const head = new THREE.Group();
+            head.position.set(0, height, 0);
+            head.rotation.x = 0.25;
+            head.rotation.y = Math.random() * Math.PI * 2;
+
+            const petalCount = 6;
+            for (let i = 0; i < petalCount; i++) {
+                const angle = (i / petalCount) * Math.PI * 2;
+                const petal = new THREE.Mesh(shared.boxGeo, petalMat);
+                petal.scale.set(9.5, 2.4, 15);
+                petal.position.set(Math.sin(angle) * 9.5, 1.5, Math.cos(angle) * 9.5);
+                petal.rotation.y = angle;
+                petal.rotation.x = -0.38;
+                head.add(petal);
+            }
+
+            const center = new THREE.Mesh(shared.boxGeo, shared.matPollenCenter);
+            center.scale.set(8.5, 4.5, 8.5);
+            center.position.y = 2.2;
+            head.add(center);
+
+            group.add(head);
+            stageGroup.add(group);
+        }
+
+        function buildGlowingTargetFlower(x, z, height) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            // Sturdy giant stalk
+            const stem = new THREE.Mesh(shared.cylGeo, shared.matStem);
+            stem.scale.set(3.8, height, 3.8);
+            stem.position.y = height * 0.5;
+            stem.castShadow = true;
+            group.add(stem);
+
+            // Lush giant leaves
+            for (let i = 0; i < 3; i++) {
+                const leaf = new THREE.Mesh(shared.boxGeo, shared.matHedgeLight);
+                leaf.scale.set(22, 3, 11);
+                const ang = (i / 3) * Math.PI * 2 + 0.5;
+                leaf.position.set(Math.cos(ang) * 11, height * (0.28 + i * 0.2), Math.sin(ang) * 11);
+                leaf.rotation.y = -ang;
+                leaf.rotation.z = 0.32;
+                group.add(leaf);
+            }
+
+            // Unique glowing materials per target flower so glow dims smoothly when drained
+            const petalMat = new THREE.MeshPhongMaterial({
+                color: 0xff4791,
+                emissive: 0xd61f69,
+                emissiveIntensity: 0.55,
+                shininess: 85
+            });
+            const innerPetalMat = new THREE.MeshPhongMaterial({
+                color: 0xffcf3d,
+                emissive: 0xe68a12,
+                emissiveIntensity: 0.6,
+                shininess: 95
+            });
+
+            const head = new THREE.Group();
+            head.position.set(0, height, 0);
+
+            // Outer glowing rose-magenta petals
+            const outerCount = 6;
+            const petalMeshes = [];
+            for (let i = 0; i < outerCount; i++) {
+                const angle = (i / outerCount) * Math.PI * 2;
+                const petal = new THREE.Mesh(shared.boxGeo, petalMat);
+                petal.scale.set(13, 3.2, 22);
+                petal.position.set(Math.sin(angle) * 13.5, 2.5, Math.cos(angle) * 13.5);
+                petal.rotation.y = angle;
+                petal.rotation.x = -0.45;
+                head.add(petal);
+                petalMeshes.push(petal);
+            }
+
+            // Inner glowing golden crown petals
+            for (let i = 0; i < 6; i++) {
+                const angle = (i / 6) * Math.PI * 2 + Math.PI / 6;
+                const petal = new THREE.Mesh(shared.boxGeo, innerPetalMat);
+                petal.scale.set(8.5, 2.8, 14);
+                petal.position.set(Math.sin(angle) * 8.5, 5.2, Math.cos(angle) * 8.5);
+                petal.rotation.y = angle;
+                petal.rotation.x = -0.68;
+                head.add(petal);
+                petalMeshes.push(petal);
+            }
+
+            // Glowing golden nectar well
+            const nectarWell = new THREE.Mesh(shared.boxGeo, innerPetalMat);
+            nectarWell.scale.set(11, 6.5, 11);
+            nectarWell.position.y = 4.2;
+            head.add(nectarWell);
+
+            // Subtle sunlit beacon beam so glowing flowers can be spotted across towering trees
+            const beamMat = new THREE.MeshBasicMaterial({
+                color: 0xffe484,
+                transparent: true,
+                opacity: 0.22,
+                depthWrite: false
+            });
+            const beam = new THREE.Mesh(shared.cylGeo, beamMat);
+            beam.scale.set(7.5, 240, 7.5);
+            beam.position.y = 124;
+            head.add(beam);
+
+            // Floating voxel glow ring around blossom
+            const haloMat = new THREE.MeshBasicMaterial({
+                color: 0xff7db4,
+                transparent: true,
+                opacity: 0.48,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const haloGeo = new THREE.RingGeometry(19, 22.5, 24);
+            haloGeo.rotateX(-Math.PI / 2);
+            const halo = new THREE.Mesh(haloGeo, haloMat);
+            halo.position.y = 6.5;
+            head.add(halo);
+
+            group.add(head);
+            stageGroup.add(group);
+
+            return {
+                group,
+                head,
+                beam,
+                beamMat,
+                halo,
+                haloMat,
+                petalMat,
+                innerPetalMat,
+                petalMeshes,
+                nectarWell,
+                nectarPos: new THREE.Vector3(x, height + 8, z),
+                nectar: 1.0, // 1.0 full -> 0.0 drained
+                drained: false,
+                pulseOffset: Math.random() * Math.PI * 2
+            };
+        }
+
+        /* =========================================================================
+           TOWERING ENGLISH TREES (OAKS, CYPRESSES & FLOWERING CHERRY/MAGNOLIA)
+        ========================================================================= */
+        function buildToweringTree(x, z, type, scale) {
+            const tree = new THREE.Group();
+            tree.position.set(x, 0, z);
+
+            let trunkR = 14 * scale;
+            let trunkH = 120 * scale;
+
+            if (type === 'cypress') {
+                trunkR = 8 * scale;
+                trunkH = 155 * scale;
+                const trunk = new THREE.Mesh(shared.boxGeo, shared.matTrunkDark);
+                trunk.scale.set(trunkR * 1.6, trunkH * 0.6, trunkR * 1.6);
+                trunk.position.y = trunkH * 0.3;
+                trunk.castShadow = true;
+                tree.add(trunk);
+
+                // Tall tiered English cypress foliage column
+                const tiers = [
+                    { y: 60, w: 36, h: 42, mat: shared.matLeafC },
+                    { y: 100, w: 30, h: 44, mat: shared.matLeafA },
+                    { y: 140, w: 22, h: 42, mat: shared.matLeafB },
+                    { y: 174, w: 12, h: 32, mat: shared.matLeafA }
+                ];
+                tiers.forEach(t => {
+                    const block = new THREE.Mesh(shared.boxGeo, t.mat);
+                    block.scale.set(t.w * scale, t.h * scale, t.w * scale);
+                    block.position.y = t.y * scale;
+                    block.castShadow = true;
+                    block.receiveShadow = true;
+                    tree.add(block);
+                });
+            } else {
+                // Towering English Oak or Flowering Blossom Tree
+                const isBlossom = type === 'blossom';
+                const canopyMain = isBlossom ? shared.matBlossomPink : shared.matLeafA;
+                const canopyLight = isBlossom ? shared.matBlossomSoft : shared.matLeafB;
+                const canopyShadow = isBlossom ? shared.matLeafB : shared.matLeafC;
+
+                const trunk = new THREE.Mesh(shared.boxGeo, shared.matTrunk);
+                trunk.scale.set(trunkR * 1.7, trunkH, trunkR * 1.7);
+                trunk.position.y = trunkH * 0.5;
+                trunk.castShadow = true;
+                trunk.receiveShadow = true;
+                tree.add(trunk);
+
+                // Root buttresses
+                const root = new THREE.Mesh(shared.boxGeo, shared.matTrunkDark);
+                root.scale.set(trunkR * 2.5, 16 * scale, trunkR * 2.5);
+                root.position.y = 8 * scale;
+                tree.add(root);
+
+                // Layered voxel canopy clusters
+                const clusters = [
+                    { x: 0, y: trunkH + 18 * scale, z: 0, sx: 86, sy: 44, sz: 86, mat: canopyMain },
+                    { x: -34 * scale, y: trunkH + 4 * scale, z: 18 * scale, sx: 54, sy: 34, sz: 54, mat: canopyShadow },
+                    { x: 34 * scale, y: trunkH + 8 * scale, z: -20 * scale, sx: 56, sy: 36, sz: 56, mat: canopyLight },
+                    { x: 14 * scale, y: trunkH + 46 * scale, z: 10 * scale, sx: 62, sy: 34, sz: 62, mat: canopyLight },
+                    { x: -16 * scale, y: trunkH + 40 * scale, z: -22 * scale, sx: 48, sy: 30, sz: 48, mat: canopyMain }
+                ];
+                clusters.forEach(c => {
+                    const block = new THREE.Mesh(shared.boxGeo, c.mat);
+                    block.scale.set(c.sx * scale, c.sy * scale, c.sz * scale);
+                    block.position.set(c.x, c.y, c.z);
+                    block.castShadow = true;
+                    block.receiveShadow = true;
+                    tree.add(block);
+                });
+            }
+
+            stageGroup.add(tree);
+            gameState.obstacles.push({
+                x,
+                z,
+                r: trunkR * 1.15,
+                maxY: trunkH * 1.1
+            });
+        }
+
+        /* =========================================================================
+           ENGLISH GARDEN ROSE TRELLIS ARCHES
+        ========================================================================= */
+        function buildRoseTrellisArch(x, z, rotY) {
+            const arch = new THREE.Group();
+            arch.position.set(x, 0, z);
+            arch.rotation.y = rotY;
+
+            // Cream timber side pillars
+            [-32, 32].forEach(px => {
+                const post = new THREE.Mesh(shared.boxGeo, shared.matTrellis);
+                post.scale.set(6, 78, 6);
+                post.position.set(px, 39, 0);
+                post.castShadow = true;
+                arch.add(post);
+
+                // Side climbing ivy & blossoms
+                const ivy = new THREE.Mesh(shared.boxGeo, shared.matHedgeLight);
+                ivy.scale.set(9, 54, 10);
+                ivy.position.set(px, 36, 0);
+                arch.add(ivy);
+            });
+
+            // Stepped top arch beam
+            const topBeam = new THREE.Mesh(shared.boxGeo, shared.matTrellis);
+            topBeam.scale.set(74, 6, 10);
+            topBeam.position.set(0, 78, 0);
+            topBeam.castShadow = true;
+            arch.add(topBeam);
+
+            const archCrown = new THREE.Mesh(shared.boxGeo, shared.matHedge);
+            archCrown.scale.set(78, 10, 14);
+            archCrown.position.set(0, 84, 0);
+            archCrown.castShadow = true;
+            arch.add(archCrown);
+
+            // Colorful climbing English roses scattered over the trellis
+            const roseColors = [shared.petalPalette[0], shared.petalPalette[2], shared.petalPalette[6]];
+            for (let i = -3; i <= 3; i++) {
+                const rose = new THREE.Mesh(shared.boxGeo, roseColors[Math.abs(i) % roseColors.length]);
+                rose.scale.set(6.5, 6.5, 6.5);
+                rose.position.set(i * 11, 88 + (i % 2) * 3, (i % 2 === 0 ? 7 : -7));
+                arch.add(rose);
+            }
+
+            stageGroup.add(arch);
+        }
+
+        /* =========================================================================
+           ELABORATED ENGLISH COUNTRYSIDE ESTATE BEYOND THE BRICK WALLS
+           Rolling hills, patchwork wheat/lavender fields, grand stone manor,
+           Victorian glass conservatory, cottage, hilltop folly & stone footbridge.
+        ========================================================================= */
+        function buildCountrysideBeyondWalls(halfSize) {
+            const worldGroup = new THREE.Group();
+
+            // 1. Wide rolling countryside base plain outside the walled garden
+            const outerGround = new THREE.Mesh(
+                new THREE.PlaneGeometry(9200, 9200),
+                shared.matHillMid
+            );
+            outerGround.rotation.x = -Math.PI / 2;
+            outerGround.position.y = -2.2;
+            outerGround.receiveShadow = true;
+            worldGroup.add(outerGround);
+
+            // 2. Patchwork golden wheat & purple lavender fields framing the estate
+            const patches = [
+                { x: -halfSize - 420, z: -380, w: 620, d: 520, mat: shared.matWheatField },
+                { x: -halfSize - 440, z: 360, w: 600, d: 540, mat: shared.matLavenderField },
+                { x: halfSize + 450, z: -420, w: 620, d: 520, mat: shared.matLavenderField },
+                { x: halfSize + 440, z: 380, w: 600, d: 540, mat: shared.matMeadowGold },
+                { x: -460, z: halfSize + 460, w: 720, d: 460, mat: shared.matWheatField },
+                { x: 480, z: halfSize + 460, w: 720, d: 460, mat: shared.matMeadowGold }
+            ];
+            patches.forEach(p => {
+                const patch = new THREE.Mesh(shared.boxGeo, p.mat);
+                patch.scale.set(p.w, 3, p.d);
+                patch.position.set(p.x, -0.4, p.z);
+                patch.receiveShadow = true;
+                worldGroup.add(patch);
+
+                // Low hedgerow border around each field
+                const hedge = new THREE.Mesh(shared.boxGeo, shared.matHedge);
+                hedge.scale.set(p.w + 16, 18, 16);
+                hedge.position.set(p.x, 9, p.z + p.d * 0.5);
+                worldGroup.add(hedge);
+            });
+
+            // 3. Layered rolling hills ringing all four horizons
+            const hillMats = [shared.matHillNear, shared.matHillMid, shared.matHillFar];
+            for (let ring = 0; ring < 3; ring++) {
+                const count = 14 + ring * 4;
+                const radius = halfSize + 680 + ring * 660;
+                for (let i = 0; i < count; i++) {
+                    const ang = (i / count) * Math.PI * 2 + ring * 0.35;
+                    const hx = Math.cos(ang) * radius;
+                    const hz = Math.sin(ang) * radius;
+                    const hw = 480 + (i % 4) * 140 + ring * 180;
+                    const hh = 110 + (i % 3) * 65 + ring * 95;
+                    const hill = new THREE.Mesh(shared.boxGeo, hillMats[ring]);
+                    hill.scale.set(hw, hh, hw * 0.85);
+                    hill.position.set(hx, hh * 0.42 - 12, hz);
+                    hill.rotation.y = ang + 0.4;
+                    worldGroup.add(hill);
+                }
+            }
+
+            // 4. Grand English Stone Manor overlooking the North Garden Wall
+            const manor = new THREE.Group();
+            manor.position.set(0, 0, -halfSize - 290);
+
+            const manorMain = new THREE.Mesh(shared.boxGeo, shared.matManorWall);
+            manorMain.scale.set(420, 170, 140);
+            manorMain.position.y = 85;
+            manor.add(manorMain);
+
+            const manorRoof = new THREE.Mesh(shared.boxGeo, shared.matSlateRoof);
+            manorRoof.scale.set(440, 38, 156);
+            manorRoof.position.y = 188;
+            manor.add(manorRoof);
+
+            // Side wings
+            [-230, 230].forEach(wx => {
+                const wing = new THREE.Mesh(shared.boxGeo, shared.matManorWall);
+                wing.scale.set(130, 130, 180);
+                wing.position.set(wx, 65, 24);
+                manor.add(wing);
+
+                const wRoof = new THREE.Mesh(shared.boxGeo, shared.matSlateRoof);
+                wRoof.scale.set(144, 30, 194);
+                wRoof.position.set(wx, 144, 24);
+                manor.add(wRoof);
+
+                // Tall brick chimneys
+                const chimney = new THREE.Mesh(shared.boxGeo, shared.matBrick);
+                chimney.scale.set(22, 65, 22);
+                chimney.position.set(wx, 182, 10);
+                manor.add(chimney);
+            });
+
+            // Warm golden glowing manor windows facing the garden
+            for (let row = 0; row < 2; row++) {
+                for (let col = -4; col <= 4; col++) {
+                    const win = new THREE.Mesh(shared.boxGeo, shared.matWindowGlow);
+                    win.scale.set(22, 34, 6);
+                    win.position.set(col * 44, 52 + row * 64, 71);
+                    manor.add(win);
+                }
+            }
+            worldGroup.add(manor);
+
+            // 5. Translucent Victorian Glass Conservatory beyond the East Wall
+            const glasshouse = new THREE.Group();
+            glasshouse.position.set(halfSize + 240, 0, -40);
+
+            const ghBase = new THREE.Mesh(shared.boxGeo, shared.matBrickTrim);
+            ghBase.scale.set(150, 28, 280);
+            ghBase.position.y = 14;
+            glasshouse.add(ghBase);
+
+            const ghBody = new THREE.Mesh(shared.boxGeo, shared.matGlassHouse);
+            ghBody.scale.set(142, 92, 270);
+            ghBody.position.y = 74;
+            glasshouse.add(ghBody);
+
+            const ghDome = new THREE.Mesh(shared.boxGeo, shared.matGlassHouse);
+            ghDome.scale.set(96, 46, 150);
+            ghDome.position.y = 142;
+            glasshouse.add(ghDome);
+
+            // White iron ribs on conservatory
+            for (let z = -120; z <= 120; z += 40) {
+                const rib = new THREE.Mesh(shared.boxGeo, shared.matTrellis);
+                rib.scale.set(148, 96, 5);
+                rib.position.set(0, 74, z);
+                glasshouse.add(rib);
+            }
+            worldGroup.add(glasshouse);
+
+            // 6. Terracotta-Roofed Gardener's Cottage beyond the West Wall
+            const cottage = new THREE.Group();
+            cottage.position.set(-halfSize - 240, 0, 20);
+
+            const cotBody = new THREE.Mesh(shared.boxGeo, shared.matBrickTrim);
+            cotBody.scale.set(140, 86, 120);
+            cotBody.position.y = 43;
+            cottage.add(cotBody);
+
+            const cotRoof = new THREE.Mesh(shared.boxGeo, shared.matTerracotta);
+            cotRoof.scale.set(156, 36, 136);
+            cotRoof.position.y = 102;
+            cottage.add(cotRoof);
+
+            const cotWin = new THREE.Mesh(shared.boxGeo, shared.matWindowGlow);
+            cotWin.scale.set(8, 26, 28);
+            cotWin.position.set(71, 48, 0);
+            cottage.add(cotWin);
+            worldGroup.add(cottage);
+
+            // 7. Copper-Domed Hilltop Garden Folly Tower (Northeast Horizon)
+            const folly = new THREE.Group();
+            folly.position.set(halfSize + 640, 96, -halfSize - 460);
+
+            const follyTower = new THREE.Mesh(shared.cylGeo, shared.matStone);
+            follyTower.scale.set(42, 190, 42);
+            follyTower.position.y = 95;
+            folly.add(follyTower);
+
+            const follyDome = new THREE.Mesh(shared.sphereGeo, shared.matCopperDome);
+            follyDome.scale.set(48, 42, 48);
+            follyDome.position.y = 196;
+            folly.add(follyDome);
+            worldGroup.add(folly);
+
+            // 8. Winding South Country Brook & Arched Stone Footbridge
+            const brook = new THREE.Mesh(shared.boxGeo, shared.matWater);
+            brook.scale.set(2800, 3, 120);
+            brook.position.set(0, 0.5, halfSize + 210);
+            worldGroup.add(brook);
+
+            const bridge = new THREE.Group();
+            bridge.position.set(0, 0, halfSize + 210);
+            const bridgeDeck = new THREE.Mesh(shared.boxGeo, shared.matStone);
+            bridgeDeck.scale.set(90, 14, 155);
+            bridgeDeck.position.y = 22;
+            bridge.add(bridgeDeck);
+
+            [-42, 42].forEach(bx => {
+                const rail = new THREE.Mesh(shared.boxGeo, shared.matStoneDark);
+                rail.scale.set(10, 22, 155);
+                rail.position.set(bx, 38, 0);
+                bridge.add(rail);
+            });
+            worldGroup.add(bridge);
+
+            // 9. Outer Countryside Woodlands framing the walls
+            const woodCount = 34;
+            for (let i = 0; i < woodCount; i++) {
+                const ang = (i / woodCount) * Math.PI * 2;
+                const dist = halfSize + 190 + (i % 5) * 145;
+                const wx = Math.cos(ang) * dist;
+                const wz = Math.sin(ang) * dist;
+                // Keep clear of the manor & glasshouse footprints
+                if (Math.abs(wx) < 340 && wz < -halfSize - 120) continue;
+                if (wx > halfSize + 110 && Math.abs(wz) < 220) continue;
+
+                const s = 1.25 + (i % 3) * 0.4;
+                const tTrunk = new THREE.Mesh(shared.boxGeo, shared.matTrunkDark);
+                tTrunk.scale.set(18 * s, 95 * s, 18 * s);
+                tTrunk.position.set(wx, 47 * s, wz);
+                worldGroup.add(tTrunk);
+
+                const tMat = i % 5 === 0 ? shared.matBlossomPink : (i % 2 === 0 ? shared.matLeafA : shared.matLeafC);
+                const tCrown = new THREE.Mesh(shared.boxGeo, tMat);
+                tCrown.scale.set(92 * s, 68 * s, 92 * s);
+                tCrown.position.set(wx, 118 * s, wz);
+                worldGroup.add(tCrown);
+            }
+
+            stageGroup.add(worldGroup);
+        }
+
+        /* =========================================================================
+           BLOCKY PREDATORS — POND FROGS & PROWLING GARDEN RACCOONS
+        ========================================================================= */
+        function createFrog(x, y, z) {
+            const group = new THREE.Group();
+            group.position.set(x, y, z);
+
+            // Chunky blocky frog body & pale belly
+            const body = new THREE.Mesh(shared.boxGeo, shared.matFrogBody);
+            body.scale.set(14, 9.5, 16);
+            body.position.set(0, 6.2, 0);
+            body.castShadow = true;
+            group.add(body);
+
+            const belly = new THREE.Mesh(shared.boxGeo, shared.matFrogBelly);
+            belly.scale.set(12, 3.5, 14);
+            belly.position.set(0, 2.2, 0.2);
+            group.add(belly);
+
+            // Pixel-block dark spots on back
+            [-3.2, 3.2].forEach((sx, idx) => {
+                const spot = new THREE.Mesh(shared.boxGeo, shared.matFrogSpot);
+                spot.scale.set(3.2, 1.2, 3.2);
+                spot.position.set(sx, 11.1, idx === 0 ? -2.2 : 2.8);
+                group.add(spot);
+            });
+
+            // Puffing cube vocal sac
+            const throat = new THREE.Mesh(shared.boxGeo, shared.matFrogBelly);
+            throat.scale.set(8.5, 5.5, 5.5);
+            throat.position.set(0, 4.4, -7.8);
+            group.add(throat);
+
+            // Raised cubic eye turrets
+            [-4.6, 4.6].forEach(ex => {
+                const turret = new THREE.Mesh(shared.boxGeo, shared.matFrogBody);
+                turret.scale.set(4.6, 4.2, 4.6);
+                turret.position.set(ex, 12.2, -4.6);
+                group.add(turret);
+
+                const eye = new THREE.Mesh(shared.boxGeo, shared.matFrogEye);
+                eye.scale.set(3.4, 3.0, 2.4);
+                eye.position.set(ex, 12.4, -6.3);
+                group.add(eye);
+
+                const pupil = new THREE.Mesh(shared.boxGeo, shared.matEyeBlack);
+                pupil.scale.set(1.6, 2.0, 0.9);
+                pupil.position.set(ex, 12.4, -7.4);
+                group.add(pupil);
+            });
+
+            // Blocky bent back legs & splayed voxel feet
+            [-1, 1].forEach(side => {
+                const thigh = new THREE.Mesh(shared.boxGeo, shared.matFrogSpot);
+                thigh.scale.set(4.5, 7, 9);
+                thigh.position.set(side * 8.6, 4.6, 4.2);
+                group.add(thigh);
+
+                const foot = new THREE.Mesh(shared.boxGeo, shared.matFrogBody);
+                foot.scale.set(6.2, 2.2, 8.5);
+                foot.position.set(side * 9.5, 1.1, 2.5);
+                group.add(foot);
+
+                const arm = new THREE.Mesh(shared.boxGeo, shared.matFrogBody);
+                arm.scale.set(3.2, 6.2, 3.2);
+                arm.position.set(side * 6.8, 3.1, -6.2);
+                group.add(arm);
+            });
+
+            // World-space aiming tongue pivot
+            const tonguePivot = new THREE.Group();
+            tonguePivot.position.set(0, 6.8, -8.2);
+            const tongueMesh = new THREE.Mesh(shared.boxGeo, shared.matTongue);
+            tongueMesh.scale.set(2.4, 2.2, 1.0);
+            tongueMesh.position.set(0, 0, 0.5);
+            tonguePivot.add(tongueMesh);
+            tonguePivot.visible = false;
+            group.add(tonguePivot);
+
+            stageGroup.add(group);
+
+            return {
+                type: 'frog',
+                group,
+                throat,
+                tonguePivot,
+                tongueMesh,
+                baseY: y,
+                state: 'idle',        // 'idle' | 'windup' | 'strike' | 'cooldown'
+                stateTimer: 1.5 + Math.random() * 2.0,
+                targetPoint: new THREE.Vector3(),
+                hitApplied: false,
+                hopPhase: Math.random() * Math.PI * 2
+            };
+        }
+
+        function createRaccoon(x, z, patrolRadius) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            // Chunky blocky raccoon torso
+            const torso = new THREE.Mesh(shared.boxGeo, shared.matRaccoonBody);
+            torso.scale.set(16, 12.5, 25);
+            torso.position.set(0, 12.5, 0);
+            torso.castShadow = true;
+            group.add(torso);
+
+            const belly = new THREE.Mesh(shared.boxGeo, shared.matRaccoonLight);
+            belly.scale.set(13, 3.2, 20);
+            belly.position.set(0, 6.8, 0);
+            group.add(belly);
+
+            // Blocky head, bandit mask & snout
+            const head = new THREE.Mesh(shared.boxGeo, shared.matRaccoonLight);
+            head.scale.set(13.5, 11, 12.5);
+            head.position.set(0, 17, -15);
+            head.castShadow = true;
+            group.add(head);
+
+            const mask = new THREE.Mesh(shared.boxGeo, shared.matRaccoonMask);
+            mask.scale.set(14.2, 4.4, 4.2);
+            mask.position.set(0, 17.6, -20.2);
+            group.add(mask);
+
+            [-3.6, 3.6].forEach(ex => {
+                const eye = new THREE.Mesh(shared.boxGeo, shared.matEyeWhite);
+                eye.scale.set(2.0, 2.0, 0.8);
+                eye.position.set(ex, 17.8, -22.2);
+                group.add(eye);
+
+                const pupil = new THREE.Mesh(shared.boxGeo, shared.matEyeBlack);
+                pupil.scale.set(1.1, 1.2, 0.6);
+                pupil.position.set(ex, 17.8, -22.6);
+                group.add(pupil);
+
+                // Stepped voxel ears
+                const ear = new THREE.Mesh(shared.boxGeo, shared.matRaccoonMask);
+                ear.scale.set(3.4, 4.4, 2.6);
+                ear.position.set(ex * 1.45, 24, -14.2);
+                group.add(ear);
+            });
+
+            const snout = new THREE.Mesh(shared.boxGeo, shared.matRaccoonLight);
+            snout.scale.set(6.2, 4.6, 5.2);
+            snout.position.set(0, 14.5, -23.2);
+            group.add(snout);
+
+            const nose = new THREE.Mesh(shared.boxGeo, shared.matRaccoonMask);
+            nose.scale.set(2.8, 2.2, 2.0);
+            nose.position.set(0, 15.6, -26.0);
+            group.add(nose);
+
+            // Chunky ringed voxel tail
+            const tail = new THREE.Group();
+            tail.position.set(0, 13.5, 12.5);
+            for (let i = 0; i < 5; i++) {
+                const seg = new THREE.Mesh(
+                    shared.boxGeo,
+                    i % 2 === 0 ? shared.matRaccoonMask : shared.matRaccoonLight
+                );
+                seg.scale.set(6.4 - i * 0.4, 6.4 - i * 0.4, 4.6);
+                seg.position.set(0, i * 1.2, 2.4 + i * 4.4);
+                tail.add(seg);
+            }
+            group.add(tail);
+
+            // Blocky legs with white voxel paws
+            const legs = [];
+            const legCoords = [
+                [-6.4, -8.5], [6.4, -8.5],
+                [-6.4, 8.5], [6.4, 8.5]
+            ];
+            legCoords.forEach(([lx, lz]) => {
+                const legPivot = new THREE.Group();
+                legPivot.position.set(lx, 7.5, lz);
+                const legMesh = new THREE.Mesh(shared.boxGeo, shared.matRaccoonMask);
+                legMesh.scale.set(4.4, 7.5, 4.4);
+                legMesh.position.y = -3.6;
+                const paw = new THREE.Mesh(shared.boxGeo, shared.matRaccoonLight);
+                paw.scale.set(4.8, 1.8, 5.4);
+                paw.position.set(0, -6.9, -0.6);
+                legPivot.add(legMesh, paw);
+                group.add(legPivot);
+                legs.push(legPivot);
+            });
+
+            stageGroup.add(group);
+
+            return {
+                type: 'raccoon',
+                group,
+                tail,
+                legs,
+                homeX: x,
+                homeZ: z,
+                patrolRadius,
+                patrolAngle: Math.random() * Math.PI * 2,
+                state: 'patrol',        // 'patrol' | 'crouch' | 'pounce' | 'cooldown'
+                stateTimer: 0,
+                pounceVel: new THREE.Vector3(),
+                hitApplied: false,
+                walkPhase: Math.random() * Math.PI * 2
+            };
+        }
+
+        /* =========================================================================
+           PEACEFUL BLOCKY GARDEN WILDLIFE (SNAILS, CATERPILLARS, BUTTERFLIES)
+        ========================================================================= */
+        function createSnail(x, z) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            const body = new THREE.Mesh(shared.boxGeo, shared.matSnailBody);
+            body.scale.set(5.2, 3.2, 13.5);
+            body.position.set(0, 1.6, 0);
+            group.add(body);
+
+            // Stepped spiral voxel shell
+            const shellMat = shared.snailShellMats[Math.floor(Math.random() * shared.snailShellMats.length)];
+            const shellOuter = new THREE.Mesh(shared.boxGeo, shellMat);
+            shellOuter.scale.set(7.4, 8.2, 8.4);
+            shellOuter.position.set(0, 6.2, 1.6);
+            shellOuter.castShadow = true;
+            group.add(shellOuter);
+
+            const shellCenter = new THREE.Mesh(shared.boxGeo, shared.matSnailShellRim);
+            shellCenter.scale.set(8.2, 4.2, 4.4);
+            shellCenter.position.set(0, 6.4, 1.6);
+            group.add(shellCenter);
+
+            // Bobbing voxel eyestalks
+            const stalks = [];
+            [-1.6, 1.6].forEach(sx => {
+                const stalk = new THREE.Mesh(shared.boxGeo, shared.matSnailBody);
+                stalk.scale.set(0.9, 4.5, 0.9);
+                stalk.position.set(sx, 4.8, -5.8);
+                group.add(stalk);
+
+                const eyeTip = new THREE.Mesh(shared.boxGeo, shared.matEyeBlack);
+                eyeTip.scale.set(1.2, 1.2, 1.2);
+                eyeTip.position.set(sx, 7.2, -5.8);
+                group.add(eyeTip);
+                stalks.push(stalk, eyeTip);
+            });
+
+            stageGroup.add(group);
+            return {
+                type: 'snail',
+                group,
+                yaw: Math.random() * Math.PI * 2,
+                turnTimer: 2 + Math.random() * 4,
+                phase: Math.random() * Math.PI * 2
+            };
+        }
+
+        function createCaterpillar(x, z) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            const segments = [];
+            for (let i = 0; i < 6; i++) {
+                const mat = i === 0
+                    ? shared.matCaterpillarHead
+                    : (i % 2 === 0 ? shared.matCaterpillarA : shared.matCaterpillarB);
+                const seg = new THREE.Mesh(shared.boxGeo, mat);
+                const size = i === 0 ? 5.2 : 4.6 - i * 0.15;
+                seg.scale.set(size, size, size);
+                seg.position.set(0, size * 0.5, i * 4.5 - 10);
+                seg.castShadow = true;
+                group.add(seg);
+                segments.push(seg);
+            }
+
+            // Cute pixel eyes on head segment
+            [-1.4, 1.4].forEach(ex => {
+                const eye = new THREE.Mesh(shared.boxGeo, shared.matEyeBlack);
+                eye.scale.set(1.0, 1.0, 0.8);
+                eye.position.set(ex, 3.2, -12.6);
+                group.add(eye);
+            });
+
+            stageGroup.add(group);
+            return {
+                type: 'caterpillar',
+                group,
+                segments,
+                yaw: Math.random() * Math.PI * 2,
+                turnTimer: 1.5 + Math.random() * 3.5,
+                phase: Math.random() * Math.PI * 2
+            };
+        }
+
+        function createButterfly(x, y, z) {
+            const group = new THREE.Group();
+            group.position.set(x, y, z);
+
+            const body = new THREE.Mesh(shared.boxGeo, shared.matButterflyBody);
+            body.scale.set(1.2, 1.2, 6.2);
+            group.add(body);
+
+            const wingMat = shared.butterflyWingMats[Math.floor(Math.random() * shared.butterflyWingMats.length)];
+            const leftWing = new THREE.Group();
+            const lwTop = new THREE.Mesh(shared.boxGeo, wingMat);
+            lwTop.scale.set(6.5, 0.45, 5.2);
+            lwTop.position.set(-3.4, 0, -1.2);
+            const lwBot = new THREE.Mesh(shared.boxGeo, wingMat);
+            lwBot.scale.set(4.5, 0.45, 3.8);
+            lwBot.position.set(-2.5, 0, 2.6);
+            leftWing.add(lwTop, lwBot);
+            group.add(leftWing);
+
+            const rightWing = new THREE.Group();
+            const rwTop = new THREE.Mesh(shared.boxGeo, wingMat);
+            rwTop.scale.set(6.5, 0.45, 5.2);
+            rwTop.position.set(3.4, 0, -1.2);
+            const rwBot = new THREE.Mesh(shared.boxGeo, wingMat);
+            rwBot.scale.set(4.5, 0.45, 3.8);
+            rwBot.position.set(2.5, 0, 2.6);
+            rightWing.add(rwTop, rwBot);
+            group.add(rightWing);
+
+            stageGroup.add(group);
+            return {
+                type: 'butterfly',
+                group,
+                leftWing,
+                rightWing,
+                home: new THREE.Vector3(x, y, z),
+                yaw: Math.random() * Math.PI * 2,
+                phase: Math.random() * Math.PI * 2,
+                dartBoost: 0
+            };
+        }
+
+        /* =========================================================================
+           AMBIENT POLLEN MOTES & DRIFTING VOXEL CLOUDS
+        ========================================================================= */
+        function createAmbientPollen() {
+            const count = 420;
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * 1900;
+                positions[i * 3 + 1] = 15 + Math.random() * 210;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 1900;
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({
+                color: 0xfff5c0,
+                size: 3.4,
+                transparent: true,
+                opacity: 0.72,
+                depthWrite: false
+            });
+            ambientPollen = new THREE.Points(geo, mat);
+            scene.add(ambientPollen);
+        }
+
+        function createDriftingClouds() {
+            cloudGroup = new THREE.Group();
+            for (let i = 0; i < 20; i++) {
+                const cloud = new THREE.Group();
+                const cx = (Math.random() - 0.5) * 3400;
+                const cy = 360 + Math.random() * 190;
+                const cz = (Math.random() - 0.5) * 3400;
+                cloud.position.set(cx, cy, cz);
+
+                const puffCount = 3 + (i % 3);
+                for (let p = 0; p < puffCount; p++) {
+                    const puff = new THREE.Mesh(shared.boxGeo, shared.matCloud);
+                    puff.scale.set(
+                        95 + Math.random() * 80,
+                        28 + Math.random() * 22,
+                        65 + Math.random() * 55
+                    );
+                    puff.position.set((p - 1) * 58, (p % 2) * 14, (Math.random() - 0.5) * 35);
+                    cloud.add(puff);
+                }
+                cloud.userData.speed = 6 + Math.random() * 9;
+                cloudGroup.add(cloud);
+            }
+            scene.add(cloudGroup);
+        }
+
+        /* =========================================================================
+           NECTAR SPARKLE PARTICLES
+        ========================================================================= */
+        function spawnNectarParticle(origin, colorHex) {
+            if (nectarParticles.length >= MAX_PARTICLES) {
+                const oldest = nectarParticles.shift();
+                scene.remove(oldest.mesh);
+                oldest.mesh.material.dispose();
+            }
+            const mat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity: 0.95
+            });
+            const mesh = new THREE.Mesh(shared.particleGeo, mat);
+            mesh.position.copy(origin);
+            mesh.position.x += (Math.random() - 0.5) * 8;
+            mesh.position.y += (Math.random() - 0.5) * 6;
+            mesh.position.z += (Math.random() - 0.5) * 8;
+            scene.add(mesh);
+
+            nectarParticles.push({
+                mesh,
+                vel: new THREE.Vector3(
+                    (Math.random() - 0.5) * 42,
+                    22 + Math.random() * 44,
+                    (Math.random() - 0.5) * 42
+                ),
+                life: 0.65 + Math.random() * 0.45,
+                maxLife: 1.0
+            });
+        }
+
+        function clearAllParticles() {
+            for (const p of nectarParticles) {
+                scene.remove(p.mesh);
+                p.mesh.material.dispose();
+            }
+            nectarParticles = [];
+        }
+
+        /* =========================================================================
+           STAGE GENERATOR — INFINITE EXPANSIVE ENGLISH GARDEN
+           Stage 1 starts with 1 glowing flower; Stage 2 has 2; then expands both
+           garden dimensions and glowing bloom count while tightening the clock.
+        ========================================================================= */
+        function buildGardenStage(stageNum) {
+            if (stageGroup) {
+                scene.remove(stageGroup);
+            }
+            clearAllParticles();
+
+            stageGroup = new THREE.Group();
+            scene.add(stageGroup);
+
+            gameState.flowersTarget = [];
+            gameState.flowersDrainedCount = 0;
+            gameState.predators = [];
+            gameState.critters = [];
+            gameState.obstacles = [];
+
+            // Infinite escalation rules
+            const stageSize = Math.min(3400, 1700 + (stageNum - 1) * 230);
+            const halfSize = stageSize * 0.5;
+            const targetFlowerCount = stageNum === 1 ? 1 : (stageNum === 2 ? 2 : Math.min(10, 2 + (stageNum - 2)));
+            const timeLimit = Math.max(24, 40 - (stageNum - 1) * 1.8);
+
+            gameState.stageSize = stageSize;
+            gameState.timeLimit = timeLimit;
+            gameState.timeLeft = timeLimit;
+
+            // Update manicured lawn plane dimensions to match stage
+            plane.scale.set(stageSize / 1000, stageSize / 1000, 1);
+
+            // 1. Grand Cross Cobblestone Garden Paths
+            const pathWidth = 76;
+            const pathNS = new THREE.Mesh(shared.boxGeo, shared.matCobbleLight);
+            pathNS.scale.set(pathWidth, 1.5, stageSize - 32);
+            pathNS.position.y = 0.75;
+            pathNS.receiveShadow = true;
+            stageGroup.add(pathNS);
+
+            const pathEW = new THREE.Mesh(shared.boxGeo, shared.matCobbleLight);
+            pathEW.scale.set(stageSize - 32, 1.5, pathWidth);
+            pathEW.position.y = 0.78;
+            pathEW.receiveShadow = true;
+            stageGroup.add(pathEW);
+
+            // Stepping stone accents along the paths
+            for (let d = 170; d < halfSize - 90; d += 120) {
+                [[0, d], [0, -d], [d, 0], [-d, 0]].forEach(([px, pz]) => {
+                    const stone = new THREE.Mesh(shared.boxGeo, shared.matCobbleDark);
+                    stone.scale.set(28, 1.9, 28);
+                    stone.position.set(px, 0.95, pz);
+                    stone.receiveShadow = true;
+                    stageGroup.add(stone);
+                });
+            }
+
+            // 2. Cream Climbing-Rose Trellis Arches over the grand avenues
+            const archDist = Math.min(halfSize - 190, 390);
+            buildRoseTrellisArch(0, -archDist, 0);
+            buildRoseTrellisArch(0, archDist, 0);
+            buildRoseTrellisArch(-archDist, 0, Math.PI / 2);
+            buildRoseTrellisArch(archDist, 0, Math.PI / 2);
+
+            // 3. Central Stone Fountain Pond & Lily Pads
+            const pondRadius = 104;
+            const rimSegments = 16;
+            for (let i = 0; i < rimSegments; i++) {
+                const ang = (i / rimSegments) * Math.PI * 2;
+                const block = new THREE.Mesh(shared.boxGeo, shared.matStone);
+                block.scale.set(46, 13, 20);
+                block.position.set(Math.cos(ang) * pondRadius, 6.5, Math.sin(ang) * pondRadius);
+                block.rotation.y = -ang + Math.PI / 2;
+                block.castShadow = true;
+                block.receiveShadow = true;
+                stageGroup.add(block);
+            }
+
+            const waterDisc = new THREE.Mesh(shared.cylGeo, shared.matWater);
+            waterDisc.scale.set(pondRadius - 4, 8, pondRadius - 4);
+            waterDisc.position.y = 4.5;
+            waterDisc.receiveShadow = true;
+            stageGroup.add(waterDisc);
+
+            // Central tiered stone fountain centerpiece
+            const fBase = new THREE.Mesh(shared.boxGeo, shared.matStoneDark);
+            fBase.scale.set(28, 36, 28);
+            fBase.position.y = 18;
+            fBase.castShadow = true;
+            stageGroup.add(fBase);
+
+            const fBowl = new THREE.Mesh(shared.boxGeo, shared.matStone);
+            fBowl.scale.set(44, 10, 44);
+            fBowl.position.y = 38;
+            fBowl.castShadow = true;
+            stageGroup.add(fBowl);
+
+            const fSpout = new THREE.Mesh(shared.boxGeo, shared.matWater);
+            fSpout.scale.set(8, 30, 8);
+            fSpout.position.y = 56;
+            stageGroup.add(fSpout);
+
+            // Lily pads resting on pond surface
+            const lilyCoords = [];
+            for (let i = 0; i < 6; i++) {
+                const ang = (i / 6) * Math.PI * 2 + 0.35;
+                const lx = Math.cos(ang) * 66;
+                const lz = Math.sin(ang) * 66;
+                const pad = new THREE.Mesh(shared.cylGeo, shared.matLilyPad);
+                pad.scale.set(17, 1.8, 17);
+                pad.position.set(lx, 9.2, lz);
+                pad.receiveShadow = true;
+                stageGroup.add(pad);
+                lilyCoords.push({ x: lx, z: lz });
+            }
+
+            // 4. Trimmed Boxwood Parterre Hedges framing the central quadrants
+            const parterreDist = 225;
+            [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+                const h1 = new THREE.Mesh(shared.boxGeo, shared.matHedge);
+                h1.scale.set(110, 22, 18);
+                h1.position.set(sx * parterreDist, 11, sz * (parterreDist - 50));
+                h1.castShadow = true;
+                h1.receiveShadow = true;
+                stageGroup.add(h1);
+
+                const h2 = new THREE.Mesh(shared.boxGeo, shared.matHedgeLight);
+                h2.scale.set(18, 22, 110);
+                h2.position.set(sx * (parterreDist - 50), 11, sz * parterreDist);
+                h2.castShadow = true;
+                h2.receiveShadow = true;
+                stageGroup.add(h2);
+            });
+
+            // 5. English Brick Perimeter Walls with Stone Coping & Corner Piers
+            const wallH = 56;
+            const wallThick = 24;
+            const wallDefs = [
+                { x: 0, z: -halfSize, sx: stageSize + wallThick, sz: wallThick },
+                { x: 0, z: halfSize, sx: stageSize + wallThick, sz: wallThick },
+                { x: -halfSize, z: 0, sx: wallThick, sz: stageSize + wallThick },
+                { x: halfSize, z: 0, sx: wallThick, sz: stageSize + wallThick }
+            ];
+            wallDefs.forEach(w => {
+                const wall = new THREE.Mesh(shared.boxGeo, shared.matBrick);
+                wall.scale.set(w.sx, wallH, w.sz);
+                wall.position.set(w.x, wallH * 0.5, w.z);
+                wall.castShadow = true;
+                wall.receiveShadow = true;
+                stageGroup.add(wall);
+
+                const cap = new THREE.Mesh(shared.boxGeo, shared.matBrickTrim);
+                cap.scale.set(w.sx + 4, 7, w.sz + 4);
+                cap.position.set(w.x, wallH + 3.5, w.z);
+                stageGroup.add(cap);
+            });
+
+            // Corner stone finials
+            [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([cx, cz]) => {
+                const pier = new THREE.Mesh(shared.boxGeo, shared.matBrickTrim);
+                pier.scale.set(36, wallH + 22, 36);
+                pier.position.set(cx * halfSize, (wallH + 22) * 0.5, cz * halfSize);
+                pier.castShadow = true;
+                stageGroup.add(pier);
+            });
+
+            // 6. Elaborated Countryside Estate Beyond the Brick Walls
+            buildCountrysideBeyondWalls(halfSize);
+
+            // Helper to pick clear meadow positions (avoids pond, paths, walls & trunks)
+            function pickGardenSpot(minDistFromCenter, minSep, existingList) {
+                const margin = halfSize - 115;
+                for (let attempt = 0; attempt < 60; attempt++) {
+                    const x = (Math.random() * 2 - 1) * margin;
+                    const z = (Math.random() * 2 - 1) * margin;
+                    if (Math.hypot(x, z) < minDistFromCenter) continue;
+                    if (Math.abs(x) < 58 || Math.abs(z) < 58) continue;
+
+                    let ok = true;
+                    for (const e of existingList) {
+                        if (Math.hypot(x - e.x, z - e.z) < minSep) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if (ok) return { x, z };
+                }
+                return { x: margin * 0.65, z: margin * 0.65 };
+            }
+
+            // 7. Towering Trees (English Oaks, Cypresses & Pink Flowering Trees)
+            const treeCount = Math.min(34, 16 + stageNum * 2);
+            const placedTrees = [];
+            for (let i = 0; i < treeCount; i++) {
+                const spot = pickGardenSpot(255, 165, placedTrees);
+                placedTrees.push(spot);
+                const treeType = i % 4 === 0 ? 'blossom' : (i % 3 === 0 ? 'cypress' : 'oak');
+                const scale = 0.95 + Math.random() * 0.55;
+                buildToweringTree(spot.x, spot.z, treeType, scale);
+            }
+
+            // 8. Giant Colorful Decorative Flowers
+            const decoCount = Math.min(95, 48 + stageNum * 7);
+            for (let i = 0; i < decoCount; i++) {
+                const spot = pickGardenSpot(155, 48, placedTrees);
+                const h = 38 + Math.random() * 58;
+                const mat = shared.petalPalette[i % shared.petalPalette.length];
+                buildDecorativeFlower(spot.x, spot.z, h, mat);
+            }
+
+            // 9. Glowing Target Nectar Flowers (never overlap tree trunks)
+            const placedTargets = [];
+            for (let i = 0; i < targetFlowerCount; i++) {
+                const minDist = stageNum === 1 ? 260 : 210;
+                const combinedAvoid = placedTrees.concat(placedTargets);
+                const spot = pickGardenSpot(minDist, 130, combinedAvoid);
+                placedTargets.push(spot);
+                const h = 58 + Math.random() * 48;
+                const flower = buildGlowingTargetFlower(spot.x, spot.z, h);
+                gameState.flowersTarget.push(flower);
+            }
+
+            // 10. Blocky Predators: Pond Frogs & Prowling Garden Raccoons
+            const frogCount = Math.min(5, 1 + Math.floor((stageNum + 1) / 2));
+            for (let i = 0; i < frogCount; i++) {
+                if (i < 2 && lilyCoords[i * 2]) {
+                    const pad = lilyCoords[i * 2];
+                    gameState.predators.push(createFrog(pad.x, 10.2, pad.z));
+                } else {
+                    const spot = pickGardenSpot(210, 120, placedTrees);
+                    // Meadow frogs sit firmly grounded on grass (y = 0)
+                    gameState.predators.push(createFrog(spot.x, 0, spot.z));
+                }
+            }
+
+            const raccoonCount = Math.min(5, 1 + Math.floor(stageNum / 2));
+            for (let i = 0; i < raccoonCount; i++) {
+                const spot = pickGardenSpot(290, 180, placedTrees);
+                gameState.predators.push(createRaccoon(spot.x, spot.z, 170 + Math.random() * 90));
+            }
+
+            // 11. Peaceful Blocky Garden Wildlife: Snails, Caterpillars & Butterflies
+            const snailCount = Math.min(12, 6 + stageNum);
+            for (let i = 0; i < snailCount; i++) {
+                const spot = pickGardenSpot(145, 70, placedTrees);
+                gameState.critters.push(createSnail(spot.x, spot.z));
+            }
+
+            const caterpillarCount = Math.min(12, 6 + stageNum);
+            for (let i = 0; i < caterpillarCount; i++) {
+                const spot = pickGardenSpot(155, 70, placedTrees);
+                gameState.critters.push(createCaterpillar(spot.x, spot.z));
+            }
+
+            const butterflyCount = Math.min(20, 10 + stageNum * 2);
+            for (let i = 0; i < butterflyCount; i++) {
+                const spot = pickGardenSpot(120, 40, []);
+                gameState.critters.push(createButterfly(spot.x, 38 + Math.random() * 88, spot.z));
+            }
+
+            // Reset hummingbird smoothly at garden promenade facing north
+            birdState.pos.set(0, 62, 165);
+            birdState.vel.set(0, 0, 0);
+            birdState.yaw = 0;
+            birdState.pitch = 0;
+            birdState.roll = 0;
+            birdState.flapBoost = 0;
+            birdState.sippingFlower = null;
+            birdState.scoreStepAccum = 0;
+            birdState.lastMovePos.copy(birdState.pos);
+
+            updateHUD();
+        }
+
+        /* =========================================================================
+           GAME FLOW CONTROLS (START, STAGE ADVANCE, DAMAGE, GAME OVER)
+        ========================================================================= */
+        function clearAllInputs() {
+            input.up = false;
+            input.down = false;
+            input.left = false;
+            input.right = false;
+            input.flap = false;
+            input.flapJustPressed = false;
+            document.querySelectorAll('.touch-btn.active').forEach(btn => btn.classList.remove('active'));
+        }
+
+        function startNewGame() {
+            if (stageTransitionTimer) {
+                clearTimeout(stageTransitionTimer);
+                stageTransitionTimer = null;
+            }
+            audio.init();
+            gameState.stage = 1;
+            gameState.totalBloomsDrained = 0;
+            birdState.lives = 3;
+            birdState.invincibleTimer = 0;
+            clearAllInputs();
+
+            buildGardenStage(1);
+            gameState.mode = 'playing';
+
+            dom.startOverlay.classList.add('hidden');
+            dom.gameoverOverlay.classList.add('hidden');
+            dom.hud.classList.add('visible');
+            dom.touchControls.classList.add('visible');
+            dom.stageBanner.classList.remove('show');
+            updateFeathersUI();
+            updateHUD();
+        }
+
+        function triggerStageClear() {
+            if (gameState.mode !== 'playing') return;
+            gameState.mode = 'transition';
+            audio.playStageClear();
+
+            const nextStage = gameState.stage + 1;
+            if (nextStage > gameState.bestStage) {
+                gameState.bestStage = nextStage;
+                try {
+                    localStorage.setItem('costasGardenBestStage', String(nextStage));
+                } catch (err) { /* ignore storage restrictions */ }
+            }
+
+            dom.bannerTitle.textContent = `Stage ${gameState.stage} Complete`;
+            dom.bannerSub.textContent = `Expanding Garden · Stage ${nextStage}`;
+            dom.stageBanner.classList.add('show');
+            dom.sipIndicator.classList.remove('active');
+
+            stageTransitionTimer = setTimeout(() => {
+                stageTransitionTimer = null;
+                gameState.stage = nextStage;
+                buildGardenStage(nextStage);
+                gameState.mode = 'playing';
+                dom.stageBanner.classList.remove('show');
+                updateHUD();
+            }, 2200);
+        }
+
+        function damageBird(knockDir, reason) {
+            if (birdState.invincibleTimer > 0 || gameState.mode !== 'playing') return;
+
+            birdState.lives = Math.max(0, birdState.lives - 1);
+            birdState.invincibleTimer = 2.0;
+            audio.playHit();
+
+            // Knock hummingbird safely up and away from predator
+            birdState.vel.x = knockDir.x * 165;
+            birdState.vel.y = 120;
+            birdState.vel.z = knockDir.z * 165;
+
+            dom.damageVignette.classList.add('flash');
+            setTimeout(() => dom.damageVignette.classList.remove('flash'), 280);
+            updateFeathersUI();
+
+            if (birdState.lives <= 0) {
+                endGame(reason || 'caught');
+            }
+        }
+
+        function endGame(reason) {
+            if (stageTransitionTimer) {
+                clearTimeout(stageTransitionTimer);
+                stageTransitionTimer = null;
+            }
+            gameState.mode = 'gameover';
+            clearAllInputs();
+            dom.sipIndicator.classList.remove('active');
+            dom.stageBanner.classList.remove('show');
+            dom.touchControls.classList.remove('visible');
+
+            if (reason === 'time') {
+                dom.gameoverBadge.textContent = 'Twilight Arrived';
+                dom.gameoverTitle.textContent = 'Out of Time';
+                dom.gameoverDesc.textContent = 'The glowing blossoms closed their petals at dusk. Rest your wings and soar even farther next flight.';
+            } else {
+                dom.gameoverBadge.textContent = 'Predator Ambush';
+                dom.gameoverTitle.textContent = 'Feathers Ruffled';
+                dom.gameoverDesc.textContent = 'A garden predator caught your tail feathers! Stay nimble above the grass and watch the lily pads.';
+            }
+
+            dom.statStage.textContent = String(gameState.stage);
+            dom.statBlooms.textContent = String(gameState.totalBloomsDrained);
+            dom.statBest.textContent = String(gameState.bestStage);
+            dom.gameoverOverlay.classList.remove('hidden');
+        }
+
+        /* =========================================================================
+           HUD & NEAREST BLOOM COMPASS UPDATES
+        ========================================================================= */
+        function updateFeathersUI() {
+            const icons = dom.hudFeathers.querySelectorAll('.feather-icon');
+            icons.forEach((icon, idx) => {
+                icon.classList.toggle('lost', idx >= birdState.lives);
+            });
+        }
+
+        function updateHUD() {
+            dom.hudStage.textContent = `Stage ${gameState.stage}`;
+            dom.hudFlowers.textContent = `${gameState.flowersDrainedCount} / ${gameState.flowersTarget.length}`;
+
+            const clampedTime = Math.max(0, gameState.timeLeft);
+            dom.hudTimer.textContent = clampedTime.toFixed(1);
+            const ratio = Math.max(0, Math.min(1, clampedTime / gameState.timeLimit));
+            dom.hudTimerFill.style.transform = `scaleX(${ratio})`;
+
+            const isUrgent = clampedTime <= 8.0 && gameState.mode === 'playing';
+            dom.hudTimer.classList.toggle('urgent', isUrgent);
+            dom.hudTimerFill.classList.toggle('urgent', isUrgent);
+
+            // Nearest undrained glowing blossom compass using exact dot-product angle math
+            let nearest = null;
+            let nearestDist = Infinity;
+            for (const f of gameState.flowersTarget) {
+                if (f.drained) continue;
+                const d = birdState.pos.distanceTo(f.nectarPos);
+                if (d < nearestDist) {
+                    nearestDist = d;
+                    nearest = f;
+                }
+            }
+
+            if (nearest) {
+                const dx = nearest.nectarPos.x - birdState.pos.x;
+                const dz = nearest.nectarPos.z - birdState.pos.z;
+                const horizDist = Math.hypot(dx, dz) || 1;
+                const tx = dx / horizDist;
+                const tz = dz / horizDist;
+
+                // Bird forward vector is (-sin(yaw), -cos(yaw)); right is (cos(yaw), -sin(yaw))
+                const fx = -Math.sin(birdState.yaw);
+                const fz = -Math.cos(birdState.yaw);
+                const rx = Math.cos(birdState.yaw);
+                const rz = -Math.sin(birdState.yaw);
+
+                const forwardDot = tx * fx + tz * fz;
+                const rightDot = tx * rx + tz * rz;
+                const relAngleDeg = Math.atan2(rightDot, forwardDot) * (180 / Math.PI);
+
+                dom.compassArrow.style.transform = `rotate(${relAngleDeg.toFixed(1)}deg)`;
+                dom.compassDist.textContent = `${Math.round(nearestDist / 10)}m`;
+            } else {
+                dom.compassDist.textContent = 'Clear';
+            }
+        }
+
+        /* =========================================================================
+           PER-FRAME SIMULATION — HEAVIER FLIGHT, NECTAR SIPPING, PREDATORS & CRITTERS
+        ========================================================================= */
+        function updateBird(dt, elapsed) {
+            if (gameState.mode === 'menu' || gameState.mode === 'gameover') {
+                // Graceful idle figure-eight hover over the English garden fountain
+                birdState.yaw = elapsed * 0.35;
+                birdState.pos.set(
+                    Math.sin(elapsed * 0.35) * 145,
+                    68 + Math.sin(elapsed * 1.4) * 10,
+                    Math.cos(elapsed * 0.35) * 145
+                );
+                birdGroup.position.copy(birdState.pos);
+                birdGroup.rotation.set(0.06, birdState.yaw + Math.PI * 0.5, -0.15, 'YXZ');
+                const wingAngle = Math.sin(elapsed * 42) * 0.85;
+                leftWingPivot.rotation.z = wingAngle;
+                rightWingPivot.rotation.z = -wingAngle;
+                return;
+            }
+
+            // 1. Steering (Arrow Left / Right)
+            const turnSpeed = 2.45;
+            let turnInput = 0;
+            if (input.left) turnInput += 1;
+            if (input.right) turnInput -= 1;
+            birdState.yaw += turnInput * turnSpeed * dt;
+
+            // Forward / Backward thrust (Arrow Up / Down) with grounded momentum
+            const forwardX = -Math.sin(birdState.yaw);
+            const forwardZ = -Math.cos(birdState.yaw);
+            const cruiseAccel = 390;
+            let thrust = 0;
+            if (input.up) thrust += 1;
+            if (input.down) thrust -= 0.72;
+
+            birdState.vel.x += forwardX * thrust * cruiseAccel * dt;
+            birdState.vel.z += forwardZ * thrust * cruiseAccel * dt;
+
+            // Grounded horizontal inertia & max cruise cap
+            const horizDrag = Math.exp(-1.75 * dt);
+            birdState.vel.x *= horizDrag;
+            birdState.vel.z *= horizDrag;
+
+            const horizSpeed = Math.hypot(birdState.vel.x, birdState.vel.z);
+            const maxHorizSpeed = 242;
+            if (horizSpeed > maxHorizSpeed) {
+                const s = maxHorizSpeed / horizSpeed;
+                birdState.vel.x *= s;
+                birdState.vel.z *= s;
+            }
+
+            // 2. Heavier gravity & tactile Spacebar wing flaps
+            const gravity = 185;
+            birdState.vel.y -= gravity * dt;
+
+            if (input.flapJustPressed) {
+                // Punchy upward impulse on each flap tap
+                birdState.vel.y = Math.max(birdState.vel.y + 82, 92);
+                birdState.flapBoost = 1.0;
+                audio.playFlap();
+                input.flapJustPressed = false;
+            } else if (input.flap) {
+                // Holding spacebar gives sustained heavy-wing climbing lift
+                birdState.vel.y += 285 * dt;
+                birdState.flapBoost = Math.max(birdState.flapBoost, 0.72);
+            }
+
+            birdState.vel.y *= Math.exp(-1.45 * dt);
+            birdState.vel.y = THREE.MathUtils.clamp(birdState.vel.y, -195, 165);
+            birdState.flapBoost = Math.max(0, birdState.flapBoost - dt * 2.8);
+
+            // Integrate velocity into position
+            birdState.pos.addScaledVector(birdState.vel, dt);
+
+            // Soft altitude bounds (low meadow floor to towering canopy sky)
+            if (birdState.pos.y < 11) {
+                birdState.pos.y = 11;
+                if (birdState.vel.y < 0) birdState.vel.y = 0;
+            } else if (birdState.pos.y > 265) {
+                birdState.pos.y = 265;
+                if (birdState.vel.y > 0) birdState.vel.y = 0;
+            }
+
+            // Keep hummingbird inside the brick garden walls
+            const wallLimit = gameState.stageSize * 0.5 - 24;
+            if (birdState.pos.x < -wallLimit) {
+                birdState.pos.x = -wallLimit;
+                if (birdState.vel.x < 0) birdState.vel.x *= -0.35;
+            } else if (birdState.pos.x > wallLimit) {
+                birdState.pos.x = wallLimit;
+                if (birdState.vel.x > 0) birdState.vel.x *= -0.35;
+            }
+            if (birdState.pos.z < -wallLimit) {
+                birdState.pos.z = -wallLimit;
+                if (birdState.vel.z < 0) birdState.vel.z *= -0.35;
+            } else if (birdState.pos.z > wallLimit) {
+                birdState.pos.z = wallLimit;
+                if (birdState.vel.z > 0) birdState.vel.z *= -0.35;
+            }
+
+            // Gentle glance-off collision with towering tree trunks
+            for (const obs of gameState.obstacles) {
+                if (birdState.pos.y > obs.maxY) continue;
+                const dx = birdState.pos.x - obs.x;
+                const dz = birdState.pos.z - obs.z;
+                const dist = Math.hypot(dx, dz);
+                const minDist = obs.r + 7;
+                if (dist < minDist && dist > 0.001) {
+                    const nx = dx / dist;
+                    const nz = dz / dist;
+                    birdState.pos.x = obs.x + nx * minDist;
+                    birdState.pos.z = obs.z + nz * minDist;
+                    const dot = birdState.vel.x * nx + birdState.vel.z * nz;
+                    if (dot < 0) {
+                        birdState.vel.x -= nx * dot * 1.3;
+                        birdState.vel.z -= nz * dot * 1.3;
+                    }
+                }
+            }
+
+            // Drive musical movement score proportional to 3D flight distance & speed
+            const movedDist = birdState.pos.distanceTo(birdState.lastMovePos);
+            birdState.lastMovePos.copy(birdState.pos);
+            if (gameState.mode === 'playing' && movedDist > 0.35) {
+                birdState.scoreStepAccum += movedDist;
+                if (birdState.scoreStepAccum >= 28) {
+                    birdState.scoreStepAccum = 0;
+                    const speedRatio = Math.min(1, birdState.vel.length() / 235);
+                    const altRatio = THREE.MathUtils.clamp((birdState.pos.y - 12) / 220, 0, 1);
+                    audio.playMovementNote(speedRatio, altRatio);
+                }
+            }
+
+            // Expressive pitch & banking roll
+            const targetPitch = THREE.MathUtils.clamp(birdState.vel.y * 0.0038 - thrust * 0.14, -0.52, 0.52);
+            const targetRoll = THREE.MathUtils.clamp(turnInput * 0.42, -0.45, 0.45);
+            birdState.pitch = THREE.MathUtils.lerp(birdState.pitch, targetPitch, Math.min(1, dt * 8));
+            birdState.roll = THREE.MathUtils.lerp(birdState.roll, targetRoll, Math.min(1, dt * 8));
+
+            birdGroup.position.copy(birdState.pos);
+            birdGroup.rotation.set(birdState.pitch, birdState.yaw, birdState.roll, 'YXZ');
+
+            // Wing flutter speed responds to flapping & diving weight
+            const wingFreq = 34 + birdState.flapBoost * 24 + (input.flap ? 14 : 0);
+            birdState.wingPhase += dt * wingFreq;
+            const wingAngle = Math.sin(birdState.wingPhase) * (0.78 + birdState.flapBoost * 0.28);
+            leftWingPivot.rotation.z = wingAngle;
+            rightWingPivot.rotation.z = -wingAngle;
+            tailGroup.rotation.x = -birdState.pitch * 0.45 + Math.sin(elapsed * 8) * 0.04;
+
+            // Invincibility flicker after predator hit
+            if (birdState.invincibleTimer > 0) {
+                birdState.invincibleTimer = Math.max(0, birdState.invincibleTimer - dt);
+                birdGroup.visible = Math.floor(birdState.invincibleTimer * 14) % 2 === 0;
+            } else {
+                birdGroup.visible = true;
+            }
+
+            // Update world matrix immediately so beakTipObj world coords are frame-accurate
+            birdGroup.updateMatrixWorld(true);
+        }
+
+        function updateFlowersAndNectar(dt, elapsed) {
+            beakTipObj.getWorldPosition(_beakTip);
+            let activeSipFlower = null;
+
+            for (const f of gameState.flowersTarget) {
+                if (!f.drained) {
+                    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.6 + f.pulseOffset);
+                    f.petalMat.emissiveIntensity = 0.42 + pulse * 0.34;
+                    f.innerPetalMat.emissiveIntensity = 0.48 + pulse * 0.36;
+                    f.halo.rotation.z = elapsed * 0.9 + f.pulseOffset;
+                    f.halo.scale.setScalar(0.92 + pulse * 0.14);
+                    f.beamMat.opacity = 0.16 + pulse * 0.12;
+
+                    // Check beak & body proximity to nectar well
+                    if (gameState.mode === 'playing') {
+                        const beakDist = _beakTip.distanceTo(f.nectarPos);
+                        const bodyDist = birdState.pos.distanceTo(f.nectarPos);
+                        if (beakDist < 34 || bodyDist < 36) {
+                            activeSipFlower = f;
+                        }
+                    }
+                }
+            }
+
+            if (activeSipFlower && gameState.mode === 'playing') {
+                const drainRate = 0.68; // ~1.47 seconds of hovering to drink full blossom
+                activeSipFlower.nectar = Math.max(0, activeSipFlower.nectar - drainRate * dt);
+                const progress = 1.0 - activeSipFlower.nectar;
+
+                // Update diegetic circular sipping ring
+                dom.sipIndicator.classList.add('active');
+                const circumference = 157.08;
+                dom.sipRing.style.strokeDashoffset = (circumference * (1 - progress)).toFixed(2);
+
+                audio.playSipTick(progress);
+
+                if (Math.random() < 0.55) {
+                    spawnNectarParticle(activeSipFlower.nectarPos, Math.random() > 0.4 ? 0xffe066 : 0xff66a3);
+                }
+
+                // Flower fully drained!
+                if (activeSipFlower.nectar <= 0) {
+                    activeSipFlower.drained = true;
+                    activeSipFlower.beam.visible = false;
+                    activeSipFlower.halo.visible = false;
+                    activeSipFlower.petalMeshes.forEach(p => { p.material = shared.matDrainedPetal; });
+                    activeSipFlower.nectarWell.material = shared.matDrainedCore;
+
+                    gameState.flowersDrainedCount++;
+                    gameState.totalBloomsDrained++;
+                    audio.playBloomComplete();
+
+                    for (let i = 0; i < 18; i++) {
+                        spawnNectarParticle(activeSipFlower.nectarPos, i % 2 === 0 ? 0xffe066 : 0xff70b5);
+                    }
+
+                    dom.sipIndicator.classList.remove('active');
+                    updateHUD();
+
+                    if (gameState.flowersDrainedCount >= gameState.flowersTarget.length) {
+                        triggerStageClear();
+                    }
+                }
+            } else {
+                dom.sipIndicator.classList.remove('active');
+            }
+        }
+
+        function updatePredators(dt, elapsed) {
+            const wallLimit = gameState.stageSize * 0.5 - 48;
+
+            for (const p of gameState.predators) {
+                if (p.type === 'frog') {
+                    // Subtle breathing & puffing vocal sac
+                    const breath = 1 + Math.sin(elapsed * 4.5 + p.hopPhase) * 0.14;
+                    p.throat.scale.set(8.5 * breath, 5.5 * breath, 5.5 * breath);
+
+                    const toBird = new THREE.Vector3().subVectors(birdState.pos, p.group.position);
+                    const horizDist = Math.hypot(toBird.x, toBird.z);
+
+                    if (p.state === 'idle') {
+                        // Rotate frog lazily toward bird when nearby
+                        if (horizDist < 185) {
+                            const targetYaw = Math.atan2(-toBird.x, -toBird.z);
+                            p.group.rotation.y = targetYaw;
+                        }
+                        p.stateTimer -= dt;
+                        if (gameState.mode === 'playing' && horizDist < 120 && birdState.pos.y < 92 && p.stateTimer <= 0) {
+                            p.state = 'windup';
+                            p.stateTimer = 0.42;
+                            p.targetPoint.copy(birdState.pos);
+                            p.hitApplied = false;
+                            audio.playCroak();
+                        }
+                    } else if (p.state === 'windup') {
+                        p.throat.scale.set(13, 9, 9);
+                        p.group.position.y = p.baseY + Math.sin(elapsed * 28) * 1.4;
+                        p.stateTimer -= dt;
+                        if (p.stateTimer <= 0) {
+                            p.state = 'strike';
+                            p.stateTimer = 0.34;
+                            p.tonguePivot.visible = true;
+                        }
+                    } else if (p.state === 'strike') {
+                        p.group.position.y = p.baseY;
+                        p.group.updateMatrixWorld(true);
+                        p.tonguePivot.getWorldPosition(_tongueOrigin);
+                        p.tonguePivot.lookAt(p.targetPoint);
+
+                        const progress = 1 - p.stateTimer / 0.34;
+                        const ext = Math.sin(progress * Math.PI); // Out and back
+                        const reach = Math.min(135, _tongueOrigin.distanceTo(p.targetPoint) + 12) * ext;
+                        p.tongueMesh.scale.set(2.4, 2.2, Math.max(1, reach));
+                        p.tongueMesh.position.set(0, 0, reach * 0.5);
+
+                        // Compute exact tongue tip world position for hit check
+                        _tongueTip.copy(p.targetPoint).sub(_tongueOrigin).normalize().multiplyScalar(reach).add(_tongueOrigin);
+                        if (!p.hitApplied && gameState.mode === 'playing' && _tongueTip.distanceTo(birdState.pos) < 16) {
+                            p.hitApplied = true;
+                            const knock = new THREE.Vector3().subVectors(birdState.pos, _tongueOrigin).normalize();
+                            damageBird(knock, 'caught');
+                        }
+
+                        p.stateTimer -= dt;
+                        if (p.stateTimer <= 0) {
+                            p.tonguePivot.visible = false;
+                            p.state = 'cooldown';
+                            p.stateTimer = 2.0;
+                        }
+                    } else if (p.state === 'cooldown') {
+                        p.stateTimer -= dt;
+                        if (p.stateTimer <= 0) {
+                            p.state = 'idle';
+                            p.stateTimer = 0.6;
+                        }
+                    }
+                } else if (p.type === 'raccoon') {
+                    const toBird = new THREE.Vector3().subVectors(birdState.pos, p.group.position);
+                    const horizDist = Math.hypot(toBird.x, toBird.z);
+
+                    if (p.state === 'patrol') {
+                        p.patrolAngle += dt * 0.48;
+                        let destX = p.homeX + Math.cos(p.patrolAngle) * p.patrolRadius;
+                        let destZ = p.homeZ + Math.sin(p.patrolAngle) * p.patrolRadius;
+
+                        // Keep patrol inside walls and steer clear of central stone pond
+                        destX = THREE.MathUtils.clamp(destX, -wallLimit, wallLimit);
+                        destZ = THREE.MathUtils.clamp(destZ, -wallLimit, wallLimit);
+                        const pondDist = Math.hypot(destX, destZ);
+                        if (pondDist < 145 && pondDist > 0.1) {
+                            destX = (destX / pondDist) * 145;
+                            destZ = (destZ / pondDist) * 145;
+                        }
+
+                        const dx = destX - p.group.position.x;
+                        const dz = destZ - p.group.position.z;
+                        const stepDist = Math.hypot(dx, dz);
+                        if (stepDist > 2) {
+                            const speed = 54;
+                            p.group.position.x += (dx / stepDist) * speed * dt;
+                            p.group.position.z += (dz / stepDist) * speed * dt;
+                            p.group.rotation.y = Math.atan2(-dx, -dz);
+                        }
+
+                        p.walkPhase += dt * 9.5;
+                        p.legs[0].rotation.x = Math.sin(p.walkPhase) * 0.55;
+                        p.legs[3].rotation.x = Math.sin(p.walkPhase) * 0.55;
+                        p.legs[1].rotation.x = -Math.sin(p.walkPhase) * 0.55;
+                        p.legs[2].rotation.x = -Math.sin(p.walkPhase) * 0.55;
+                        p.tail.rotation.y = Math.sin(p.walkPhase * 0.6) * 0.25;
+
+                        // Spot low-flying hummingbird and prepare pounce
+                        if (gameState.mode === 'playing' && horizDist < 115 && birdState.pos.y < 76) {
+                            p.state = 'crouch';
+                            p.stateTimer = 0.45;
+                            p.hitApplied = false;
+                            p.group.rotation.y = Math.atan2(-toBird.x, -toBird.z);
+                            audio.playPounce();
+                        }
+                    } else if (p.state === 'crouch') {
+                        p.group.scale.y = 0.76;
+                        p.group.rotation.y = Math.atan2(-toBird.x, -toBird.z);
+                        p.stateTimer -= dt;
+                        if (p.stateTimer <= 0) {
+                            p.group.scale.y = 1.0;
+                            p.state = 'pounce';
+                            const dir = new THREE.Vector3(toBird.x, 0, toBird.z).normalize();
+                            p.pounceVel.set(dir.x * 165, 138, dir.z * 165);
+                        }
+                    } else if (p.state === 'pounce') {
+                        p.pounceVel.y -= 320 * dt;
+                        p.group.position.addScaledVector(p.pounceVel, dt);
+                        p.group.position.x = THREE.MathUtils.clamp(p.group.position.x, -wallLimit, wallLimit);
+                        p.group.position.z = THREE.MathUtils.clamp(p.group.position.z, -wallLimit, wallLimit);
+
+                        // Collision with hummingbird mid-pounce
+                        const raccoonCenter = new THREE.Vector3(
+                            p.group.position.x,
+                            p.group.position.y + 15,
+                            p.group.position.z
+                        );
+                        if (!p.hitApplied && gameState.mode === 'playing' && raccoonCenter.distanceTo(birdState.pos) < 22) {
+                            p.hitApplied = true;
+                            const knock = new THREE.Vector3().subVectors(birdState.pos, raccoonCenter).normalize();
+                            damageBird(knock, 'caught');
+                        }
+
+                        if (p.group.position.y <= 0) {
+                            p.group.position.y = 0;
+                            p.state = 'cooldown';
+                            p.stateTimer = 1.6;
+                        }
+                    } else if (p.state === 'cooldown') {
+                        p.stateTimer -= dt;
+                        if (p.stateTimer <= 0) {
+                            p.state = 'patrol';
+                        }
+                    }
+                }
+            }
+        }
+
+        function updateCritters(dt, elapsed) {
+            const wallLimit = gameState.stageSize * 0.5 - 55;
+
+            for (const c of gameState.critters) {
+                if (c.type === 'snail') {
+                    c.turnTimer -= dt;
+                    if (c.turnTimer <= 0) {
+                        c.yaw += (Math.random() - 0.5) * 1.4;
+                        c.turnTimer = 2.5 + Math.random() * 4.5;
+                    }
+                    const speed = 7.5;
+                    c.group.position.x -= Math.sin(c.yaw) * speed * dt;
+                    c.group.position.z -= Math.cos(c.yaw) * speed * dt;
+
+                    if (Math.abs(c.group.position.x) > wallLimit || Math.abs(c.group.position.z) > wallLimit ||
+                        Math.hypot(c.group.position.x, c.group.position.z) < 125) {
+                        c.yaw += Math.PI * 0.75;
+                    }
+                    c.group.rotation.y = c.yaw;
+                    c.group.scale.z = 1 + Math.sin(elapsed * 2.4 + c.phase) * 0.06;
+                } else if (c.type === 'caterpillar') {
+                    c.turnTimer -= dt;
+                    if (c.turnTimer <= 0) {
+                        c.yaw += (Math.random() - 0.5) * 1.6;
+                        c.turnTimer = 1.8 + Math.random() * 3.5;
+                    }
+                    const speed = 18;
+                    c.group.position.x -= Math.sin(c.yaw) * speed * dt;
+                    c.group.position.z -= Math.cos(c.yaw) * speed * dt;
+
+                    if (Math.abs(c.group.position.x) > wallLimit || Math.abs(c.group.position.z) > wallLimit ||
+                        Math.hypot(c.group.position.x, c.group.position.z) < 125) {
+                        c.yaw += Math.PI * 0.8;
+                    }
+                    c.group.rotation.y = c.yaw;
+
+                    // Accordion inchworm spine animation
+                    c.segments.forEach((seg, idx) => {
+                        const wave = Math.sin(elapsed * 7.5 + c.phase - idx * 0.75);
+                        seg.position.y = 2.4 + Math.max(0, wave) * 2.4;
+                        seg.position.z = idx * 4.2 - 10 + wave * 0.6;
+                    });
+                } else if (c.type === 'butterfly') {
+                    c.yaw += Math.sin(elapsed * 1.4 + c.phase) * 0.9 * dt;
+
+                    // Playfully dart upward if hummingbird flutters close
+                    const distToBird = c.group.position.distanceTo(birdState.pos);
+                    if (distToBird < 56) {
+                        c.dartBoost = 1.0;
+                    }
+                    c.dartBoost = Math.max(0, c.dartBoost - dt * 1.6);
+
+                    const speed = 36 + c.dartBoost * 55;
+                    c.group.position.x -= Math.sin(c.yaw) * speed * dt;
+                    c.group.position.z -= Math.cos(c.yaw) * speed * dt;
+                    c.group.position.y = THREE.MathUtils.lerp(
+                        c.group.position.y,
+                        c.home.y + Math.sin(elapsed * 2.8 + c.phase) * 14 + c.dartBoost * 38,
+                        Math.min(1, dt * 3.5)
+                    );
+
+                    // Gently circle back toward home flowerbed
+                    if (c.group.position.distanceTo(c.home) > 260) {
+                        c.yaw = Math.atan2(c.group.position.x - c.home.x, c.group.position.z - c.home.z);
+                    }
+                    c.group.rotation.y = c.yaw;
+
+                    const flap = Math.sin(elapsed * (16 + c.dartBoost * 16) + c.phase) * 0.95;
+                    c.leftWing.rotation.z = flap;
+                    c.rightWing.rotation.z = -flap;
+                }
+            }
+        }
+
+        function updateParticlesAndAtmosphere(dt, elapsed) {
+            for (let i = nectarParticles.length - 1; i >= 0; i--) {
+                const p = nectarParticles[i];
+                p.life -= dt;
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    p.mesh.material.dispose();
+                    nectarParticles.splice(i, 1);
+                } else {
+                    p.mesh.position.addScaledVector(p.vel, dt);
+                    p.vel.y -= 35 * dt;
+                    p.mesh.material.opacity = Math.max(0, p.life);
+                    p.mesh.rotation.x += dt * 4;
+                    p.mesh.rotation.y += dt * 3;
+                }
+            }
+
+            // Gentle sunlit pollen drift
+            if (ambientPollen) {
+                ambientPollen.rotation.y = elapsed * 0.014;
+                ambientPollen.position.y = Math.sin(elapsed * 0.45) * 6;
+            }
+
+            // Drifting voxel clouds
+            if (cloudGroup) {
+                cloudGroup.children.forEach(cloud => {
+                    cloud.position.x += cloud.userData.speed * dt;
+                    if (cloud.position.x > 1900) cloud.position.x = -1900;
+                });
+            }
+
+            // Keep sky dome & real-time shadow frustum centered on hummingbird
+            if (skyDome) {
+                skyDome.position.copy(birdState.pos);
+            }
+            if (sunLight) {
+                sunLight.position.copy(birdState.pos).add(SUN_OFFSET);
+                sunLight.target.position.copy(birdState.pos);
+                sunLight.target.updateMatrixWorld();
+            }
+        }
+
+        function updateCamera(dt, elapsed) {
+            if (gameState.mode === 'menu') {
+                // Scenic establishing sweep over the golden-hour English garden
+                const ang = elapsed * 0.14;
+                camera.position.set(
+                    Math.sin(ang) * 460,
+                    220 + Math.sin(elapsed * 0.35) * 28,
+                    Math.cos(ang) * 460
+                );
+                camera.lookAt(0, 48, 0);
+                return;
+            }
+
+            const totalYaw = birdState.yaw + camState.orbitYaw;
+            const horizDist = Math.cos(camState.orbitPitch) * camState.distance;
+            const vertDist = Math.sin(camState.orbitPitch) * camState.distance + 20;
+
+            _camTargetPos.set(
+                birdState.pos.x + Math.sin(totalYaw) * horizDist,
+                Math.max(18, birdState.pos.y + vertDist),
+                birdState.pos.z + Math.cos(totalYaw) * horizDist
+            );
+
+            camera.position.lerp(_camTargetPos, Math.min(1, dt * 6.5));
+
+            _camLookAt.set(
+                birdState.pos.x - Math.sin(birdState.yaw) * 26,
+                birdState.pos.y + 8,
+                birdState.pos.z - Math.cos(birdState.yaw) * 26
+            );
+            camera.lookAt(_camLookAt);
+        }
+
+        /* =========================================================================
+           SCENE INITIALIZATION & EVENT LISTENERS (EXTENDED FROM BASE STAGE)
+        ========================================================================= */
+        function init() {
+            clock = new THREE.Clock();
+
+            camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 1, 9500);
+            camera.position.set(420, 240, 460);
+            camera.lookAt(0, 40, 0);
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x9ac7ea);
+            scene.fog = new THREE.FogExp2(0xd8e5df, 0.00024);
+
+            // Procedural golden-hour gradient sky dome
+            skyDome = createGoldenSkyDome();
+            scene.add(skyDome);
+
+            initSharedAssets();
+
+            // Base English lawn plane (extended from provided Three.js voxel stage)
+            const lawnTexture = createEnglishLawnTexture();
+            const geometry = new THREE.PlaneGeometry(1000, 1000);
+            geometry.rotateX(-Math.PI / 2);
+            plane = new THREE.Mesh(
+                geometry,
+                new THREE.MeshStandardMaterial({
+                    map: lawnTexture,
+                    roughness: 0.92,
+                    metalness: 0.02
+                })
+            );
+            plane.receiveShadow = true;
+            scene.add(plane);
+
+            // Sophisticated balanced golden-hour lighting (no washed-out glare)
+            const ambientLight = new THREE.AmbientLight(0xd9e8ff, 0.24);
+            scene.add(ambientLight);
+
+            const hemiLight = new THREE.HemisphereLight(0xaad2ff, 0x5c8549, 0.42);
+            scene.add(hemiLight);
+
+            // Primary warm golden sunlight with traveling PCFSoftShadowMap
+            sunLight = new THREE.DirectionalLight(0xfff0d4, 1.02);
+            sunLight.position.copy(SUN_OFFSET);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 60;
+            sunLight.shadow.camera.far = 1650;
+            const shadowBounds = 460;
+            sunLight.shadow.camera.left = -shadowBounds;
+            sunLight.shadow.camera.right = shadowBounds;
+            sunLight.shadow.camera.top = shadowBounds;
+            sunLight.shadow.camera.bottom = -shadowBounds;
+            sunLight.shadow.bias = -0.0005;
+            scene.add(sunLight);
+            scene.add(sunLight.target);
+
+            // Cool lavender shadow fill & subtle sky rim light for 3D voxel depth
+            const fillLight = new THREE.DirectionalLight(0xc2b8f0, 0.24);
+            fillLight.position.set(-420, 260, -340);
+            scene.add(fillLight);
+
+            const rimLight = new THREE.DirectionalLight(0xffe1b8, 0.18);
+            rimLight.position.set(160, 180, -480);
+            scene.add(rimLight);
+
+            // WebGL Renderer with ACES Filmic tone mapping
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 0.94;
+            document.body.appendChild(renderer.domElement);
+
+            // Build Costa's Hummingbird, atmosphere & Stage 1 background
+            createCostasHummingbird();
+            createAmbientPollen();
+            createDriftingClouds();
+            buildGardenStage(1);
+
+            bindEvents();
+        }
+
+        function bindEvents() {
+            window.addEventListener('resize', onWindowResize);
+            window.addEventListener('blur', clearAllInputs);
+
+            // Keyboard controls (Spacebar to flap, Arrow keys to fly)
+            document.addEventListener('keydown', (e) => {
+                if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+                    e.preventDefault();
+                }
+                if (gameState.mode !== 'playing') return;
+
+                if (e.code === 'ArrowUp') input.up = true;
+                if (e.code === 'ArrowDown') input.down = true;
+                if (e.code === 'ArrowLeft') input.left = true;
+                if (e.code === 'ArrowRight') input.right = true;
+                if (e.code === 'Space') {
+                    if (!input.flap) input.flapJustPressed = true;
+                    input.flap = true;
+                }
+            });
+
+            document.addEventListener('keyup', (e) => {
+                if (e.code === 'ArrowUp') input.up = false;
+                if (e.code === 'ArrowDown') input.down = false;
+                if (e.code === 'ArrowLeft') input.left = false;
+                if (e.code === 'ArrowRight') input.right = false;
+                if (e.code === 'Space') input.flap = false;
+            });
+
+            // Mouse drag to orbit camera angle (double-click to recenter)
+            renderer.domElement.addEventListener('mousedown', (e) => {
+                camState.isDragging = true;
+                camState.lastX = e.clientX;
+                camState.lastY = e.clientY;
+            });
+
+            window.addEventListener('mouseup', () => {
+                camState.isDragging = false;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!camState.isDragging) return;
+                const dx = e.clientX - camState.lastX;
+                const dy = e.clientY - camState.lastY;
+                camState.lastX = e.clientX;
+                camState.lastY = e.clientY;
+                camState.orbitYaw -= dx * 0.0065;
+                camState.orbitPitch = THREE.MathUtils.clamp(camState.orbitPitch + dy * 0.005, -0.1, 0.85);
+            });
+
+            renderer.domElement.addEventListener('dblclick', () => {
+                camState.orbitYaw = 0;
+                camState.orbitPitch = 0.24;
+            });
+
+            // Mobile / Tablet multi-touch buttons
+            document.querySelectorAll('.touch-btn').forEach(btn => {
+                const key = btn.dataset.key;
+                const setKey = (active) => {
+                    btn.classList.toggle('active', active);
+                    if (key === 'ArrowUp') input.up = active;
+                    if (key === 'ArrowDown') input.down = active;
+                    if (key === 'ArrowLeft') input.left = active;
+                    if (key === 'ArrowRight') input.right = active;
+                    if (key === 'Space') {
+                        if (active && !input.flap) input.flapJustPressed = true;
+                        input.flap = active;
+                    }
+                };
+                btn.addEventListener('touchstart', (e) => { e.preventDefault(); setKey(true); }, { passive: false });
+                btn.addEventListener('touchend', (e) => { e.preventDefault(); setKey(false); }, { passive: false });
+                btn.addEventListener('touchcancel', (e) => { e.preventDefault(); setKey(false); }, { passive: false });
+                btn.addEventListener('mousedown', () => setKey(true));
+                btn.addEventListener('mouseup', () => setKey(false));
+                btn.addEventListener('mouseleave', () => setKey(false));
+            });
+
+            // UI Buttons (blur on click so pressing Space never accidentally re-triggers them)
+            dom.startBtn.addEventListener('click', () => {
+                dom.startBtn.blur();
+                startNewGame();
+            });
+            dom.restartBtn.addEventListener('click', () => {
+                dom.restartBtn.blur();
+                startNewGame();
+            });
+            dom.soundBtn.addEventListener('click', () => {
+                dom.soundBtn.blur();
+                audio.init();
+                gameState.soundEnabled = !gameState.soundEnabled;
+                dom.soundOnIcon.style.display = gameState.soundEnabled ? 'block' : 'none';
+                dom.soundOffIcon.style.display = gameState.soundEnabled ? 'none' : 'block';
+            });
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        /* =========================================================================
+           MAIN ANIMATION LOOP
+        ========================================================================= */
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.elapsedTime;
+
+            if (gameState.mode === 'playing') {
+                gameState.timeLeft -= dt;
+                if (gameState.timeLeft <= 0) {
+                    gameState.timeLeft = 0;
+                    updateHUD();
+                    endGame('time');
+                }
+            }
+
+            updateBird(dt, elapsed);
+            updateFlowersAndNectar(dt, elapsed);
+            updatePredators(dt, elapsed);
+            updateCritters(dt, elapsed);
+            updateParticlesAndAtmosphere(dt, elapsed);
+            updateCamera(dt, elapsed);
+
+            if (gameState.mode === 'playing') {
+                updateHUD();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Start initialization & animation loop reliably after window load
+        window.onload = function () {
+            try {
+                init();
+                animate();
+            } catch (err) {
+                console.error('Failed to launch Costa\'s Garden:', err);
+            }
+        };
+    </script>
+</body>
+</html>
