@@ -1,0 +1,3798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Fidget Chair Racers 3D</title>
+
+  <!-- Tailwind CSS for crisp, responsive, minimalistic UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 for 3D WebGL Voxel World & Stunt Track -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Tone.js for procedural chair-scoot, chain-lift, drop-whoosh & jump sound effects -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #141821;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Frosted minimalistic glass panels */
+    .glass-pill {
+      background: rgba(255, 252, 246, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(15, 23, 42, 0.10);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+    }
+    .studio-glass {
+      background: rgba(15, 20, 30, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .studio-card {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      color: #e2e8f0;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+    .studio-card:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    .studio-card.active {
+      background: rgba(255, 255, 255, 0.94);
+      border-color: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    }
+    .studio-card.active .studio-sub {
+      color: #475569;
+    }
+
+    /* Hat color swatch button */
+    .hat-swatch {
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+    }
+    .hat-swatch.active {
+      transform: scale(1.12);
+      border-color: #ffffff;
+      box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.75);
+    }
+
+    /* Custom slim scrollbar for studio options on small screens */
+    .studio-scroll::-webkit-scrollbar { width: 5px; }
+    .studio-scroll::-webkit-scrollbar-track { background: transparent; }
+    .studio-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 999px; }
+
+    /* Tactile slot-car throttle pedal button */
+    .pedal-btn {
+      background: linear-gradient(180deg, #334155 0%, #0f172a 100%);
+      box-shadow: 0 6px 0 #020617, 0 12px 24px rgba(2, 6, 23, 0.35);
+      transition: transform 0.06s ease, box-shadow 0.06s ease, background 0.1s ease;
+    }
+    .pedal-btn.pressed,
+    .pedal-btn:active {
+      transform: translateY(4px);
+      background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%);
+      box-shadow: 0 2px 0 #7c2d12, 0 6px 14px rgba(234, 88, 12, 0.45);
+    }
+
+    /* Radial wind-rush speed lines overlay */
+    #speed-lines {
+      background: repeating-conic-gradient(
+        from 0deg at 50% 50%,
+        rgba(255, 255, 255, 0.18) 0deg 1.1deg,
+        transparent 1.1deg 8.5deg
+      );
+      -webkit-mask-image: radial-gradient(circle at center, transparent 38%, black 86%);
+      mask-image: radial-gradient(circle at center, transparent 38%, black 86%);
+      transition: opacity 0.14s ease;
+    }
+
+    @keyframes pulseDanger {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.65; transform: scale(1.04); }
+    }
+    .danger-pulse {
+      animation: pulseDanger 0.38s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body>
+  <!-- Subtle Wind-Rush Speed Lines Overlay -->
+  <div id="speed-lines" class="fixed inset-0 pointer-events-none z-10 opacity-0"></div>
+
+  <!-- ===================================================================== -->
+  <!-- OPENING MENU OVERLAY: SPINNING CHARACTER ON LEFT + OPTIONS ON RIGHT   -->
+  <!-- ===================================================================== -->
+  <div id="menu-overlay" class="fixed inset-0 z-30 flex flex-col md:flex-row items-stretch justify-between pointer-events-none p-4 sm:p-6 gap-4">
+    <!-- Left Column: Title Badge & Drag Hint over Live Spinning Character -->
+    <div class="flex flex-col justify-between items-start pointer-events-none flex-1 min-h-[150px]">
+      <div class="studio-glass rounded-2xl px-4 py-3 text-white max-w-xs">
+        <div class="text-[10px] font-bold uppercase tracking-[0.22em] text-amber-300">3D Slot-Rail Chair Racing</div>
+        <h1 class="text-xl sm:text-2xl font-black tracking-tight leading-tight mt-0.5">Fidget Chair Racers</h1>
+        <p class="text-[11px] text-slate-300 mt-1 leading-snug">
+          Hold <strong class="text-white">SPACE</strong> to climb lift hills, carve spirals &amp; blast through loops and chasm jumps!
+        </p>
+      </div>
+
+      <div class="hidden md:inline-flex items-center gap-2 px-3.5 py-2 rounded-full studio-glass text-[11px] font-semibold text-slate-200">
+        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+        Drag anywhere on the left to spin your racer
+      </div>
+    </div>
+
+    <!-- Right Column: Frosted Customization & Stage Studio Panel -->
+    <div id="studio-panel" class="pointer-events-auto studio-glass rounded-3xl w-full md:w-[400px] lg:w-[425px] max-h-[68vh] md:max-h-full flex flex-col p-4 sm:p-5 text-white overflow-hidden">
+      <div class="studio-scroll overflow-y-auto pr-1 space-y-4 flex-1">
+        <!-- 1. Chair Selector -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">1 · Choose Chair</span>
+            <span id="label-chair" class="text-[11px] font-semibold text-amber-300">School Chair</span>
+          </div>
+          <div id="chair-grid" class="grid grid-cols-2 gap-1.5">
+            <button data-chair="0" class="studio-card active rounded-xl p-2 text-left">
+              <div class="text-xs font-bold leading-tight">School Chair</div>
+              <div class="studio-sub text-[10px] text-slate-400">Wood &amp; steel classic</div>
+            </button>
+            <button data-chair="1" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-xs font-bold leading-tight">Office Swivel</div>
+              <div class="studio-sub text-[10px] text-slate-400">5-caster roller</div>
+            </button>
+            <button data-chair="2" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-xs font-bold leading-tight">Wooden Stool</div>
+              <div class="studio-sub text-[10px] text-slate-400">Art room balance</div>
+            </button>
+            <button data-chair="3" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-xs font-bold leading-tight">Folding Chair</div>
+              <div class="studio-sub text-[10px] text-slate-400">Gym pipe frame</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. Japanese Elementary School Hat Color (通学帽 / 赤白帽) -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">2 · School Hat (通学帽)</span>
+            <span id="label-hat" class="text-[11px] font-semibold text-amber-300">Yellow Cap</span>
+          </div>
+          <div id="hat-grid" class="flex flex-wrap items-center gap-2">
+            <button data-hat="0" title="Yellow Safety Cap" class="hat-swatch active w-8 h-8 rounded-full" style="background:#eab308;"></button>
+            <button data-hat="1" title="Red Akashiro Cap" class="hat-swatch w-8 h-8 rounded-full" style="background:#c83e3b;"></button>
+            <button data-hat="2" title="White Akashiro Cap" class="hat-swatch w-8 h-8 rounded-full" style="background:#f1f5f9;"></button>
+            <button data-hat="3" title="Navy Commuter Cap" class="hat-swatch w-8 h-8 rounded-full" style="background:#1e3a5f;"></button>
+            <button data-hat="4" title="Blue Grade Cap" class="hat-swatch w-8 h-8 rounded-full" style="background:#2b72b8;"></button>
+            <button data-hat="5" title="Green Grade Cap" class="hat-swatch w-8 h-8 rounded-full" style="background:#2f855a;"></button>
+            <button data-hat="6" title="Orange Grade Cap" class="hat-swatch w-8 h-8 rounded-full" style="background:#dd6b20;"></button>
+            <button data-hat="7" title="No Hat" class="hat-swatch w-8 h-8 rounded-full bg-slate-800 text-[10px] font-bold text-slate-300 flex items-center justify-center">✕</button>
+          </div>
+        </div>
+
+        <!-- 3. Fidgety Sitting Posture (All 6 Postures) -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">3 · Sitting Posture</span>
+            <span id="label-posture" class="text-[11px] font-semibold text-amber-300">Back-Tipper</span>
+          </div>
+          <div id="posture-grid" class="grid grid-cols-2 gap-1.5">
+            <button data-posture="0" class="studio-card active rounded-xl p-2 text-left">
+              <div class="text-xs font-bold leading-tight">Back-Tipper</div>
+              <div class="studio-sub text-[10px] text-slate-400">Balanced on 2 legs</div>
+            </button>
+            <button data-posture="1" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-xs font-bold leading-tight">Straddler</div>
+              <div class="studio-sub text-[10px] text-slate-400">Backwards over rest</div>
+            </button>
+            <button data-posture="2" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-xs font-bold leading-tight">Sloucher</div>
+              <div class="studio-sub text-[10px] text-slate-400">Sideways leg kick</div>
+            </button>
+            <button data-posture="3" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-xs font-bold leading-tight">Percher</div>
+              <div class="studio-sub text-[10px] text-slate-400">Crouched on seat</div>
+            </button>
+            <button data-posture="4" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-xs font-bold leading-tight">Chair Dragger</div>
+              <div class="studio-sub text-[10px] text-slate-400">Sprinting &amp; dragging</div>
+            </button>
+            <button data-posture="5" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-xs font-bold leading-tight">Back-Rocker</div>
+              <div class="studio-sub text-[10px] text-slate-400">Deep seesaw wave</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 4. Stage Picker (All 6 Diverse Expansive Stages) -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">4 · Select Stage</span>
+            <span id="label-stage" class="text-[11px] font-semibold text-slate-300">1 / 6</span>
+          </div>
+          <div id="stage-grid" class="grid grid-cols-2 gap-1.5">
+            <button data-stage="0" class="studio-card active rounded-xl p-2 text-left">
+              <div class="text-[9px] font-bold text-amber-400 uppercase tracking-wider">1 · Medium · 小学校</div>
+              <div class="text-xs font-bold leading-tight mt-0.5">Elementary School</div>
+              <div class="studio-sub text-[9px] text-slate-400 mt-0.5">Mezzanine Drop · Loop · Chicanes</div>
+            </button>
+            <button data-stage="1" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-[9px] font-bold text-rose-400 uppercase tracking-wider">2 · Large · 日本庭園</div>
+              <div class="text-xs font-bold leading-tight mt-0.5">Japanese Garden</div>
+              <div class="studio-sub text-[9px] text-slate-400 mt-0.5">Pagoda Spiral · Koi Chasm</div>
+            </button>
+            <button data-stage="2" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-[9px] font-bold text-indigo-400 uppercase tracking-wider">3 · Fast Arena · 体育館</div>
+              <div class="text-xs font-bold leading-tight mt-0.5">Gymnasium</div>
+              <div class="studio-sub text-[9px] text-slate-400 mt-0.5">Rafter Coaster Drop · 2x Loop</div>
+            </button>
+            <button data-stage="3" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-[9px] font-bold text-emerald-400 uppercase tracking-wider">4 · Epic Tour · Brasil</div>
+              <div class="text-xs font-bold leading-tight mt-0.5">São Paulo Country</div>
+              <div class="studio-sub text-[9px] text-slate-400 mt-0.5">Serra Coaster · Mega Plunge</div>
+            </button>
+            <button data-stage="4" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-[9px] font-bold text-sky-400 uppercase tracking-wider">5 · Large · Storybook</div>
+              <div class="text-xs font-bold leading-tight mt-0.5">Peter &amp; the Wolf</div>
+              <div class="studio-sub text-[9px] text-slate-400 mt-0.5">Pine Tree Spiral · Pond Jump</div>
+            </button>
+            <button data-stage="5" class="studio-card rounded-xl p-2 text-left">
+              <div class="text-[9px] font-bold text-orange-400 uppercase tracking-wider">6 · Colossal · 螺旋の丘</div>
+              <div class="text-xs font-bold leading-tight mt-0.5">Spiral Mountain</div>
+              <div class="studio-sub text-[9px] text-slate-400 mt-0.5">Helix · 700u Plunge · 2x Loop</div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sticky Footer CTA -->
+      <div class="pt-3 mt-3 border-t border-white/10 flex items-center justify-between gap-3">
+        <span class="text-[11px] text-slate-400 leading-tight">
+          Hold <strong class="text-white">SPACE</strong> for climbs, loops &amp; jumps<br />Ease off on sharp bends
+        </span>
+        <button id="btn-start-race" class="shrink-0 px-6 py-2.5 rounded-2xl bg-white hover:bg-slate-100 active:scale-95 text-slate-900 font-extrabold text-sm tracking-wide transition shadow-lg">
+          Start Race →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MINIMALISTIC IN-RACE HUD OVERLAY                                      -->
+  <!-- ===================================================================== -->
+  <div id="hud" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+    <!-- Top Bar: Stage / Lap / Pos / Time + Minimal Icon Controls -->
+    <div class="flex items-start justify-between gap-2">
+      <div class="glass-pill rounded-2xl px-3.5 py-2 flex items-center gap-3 sm:gap-5 text-slate-800">
+        <div class="hidden sm:block">
+          <div class="text-[9px] font-bold uppercase tracking-widest text-slate-500">Stage</div>
+          <div id="hud-stage-name" class="text-xs font-extrabold text-slate-900">Elementary School</div>
+        </div>
+        <div class="hidden sm:block w-px h-6 bg-slate-900/10"></div>
+        <div>
+          <div class="text-[9px] font-bold uppercase tracking-widest text-slate-500">Lap</div>
+          <div id="hud-lap" class="text-sm sm:text-base font-black text-slate-900">1 / 3</div>
+        </div>
+        <div class="w-px h-6 bg-slate-900/10"></div>
+        <div>
+          <div class="text-[9px] font-bold uppercase tracking-widest text-slate-500">Pos</div>
+          <div id="hud-pos" class="text-sm sm:text-base font-black text-amber-600">1st</div>
+        </div>
+        <div class="w-px h-6 bg-slate-900/10"></div>
+        <div>
+          <div class="text-[9px] font-bold uppercase tracking-widest text-slate-500">Time</div>
+          <div id="hud-time" class="text-sm sm:text-base font-bold tabular-nums text-slate-800">0:00.0</div>
+        </div>
+      </div>
+
+      <!-- Right Utility Buttons -->
+      <div class="pointer-events-auto flex items-center gap-1.5">
+        <button id="btn-cam" title="Toggle Camera (C)" class="glass-pill rounded-xl px-3 py-2 text-xs font-bold text-slate-700 hover:bg-white active:scale-95 transition">
+          Chase
+        </button>
+        <button id="btn-sound" title="Toggle Sound" class="glass-pill rounded-xl px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-white active:scale-95 transition">
+          SFX
+        </button>
+        <button id="btn-restart" title="Restart Race (R)" class="glass-pill rounded-xl px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-white active:scale-95 transition">
+          Retry
+        </button>
+        <button id="btn-menu" title="Studio Menu" class="glass-pill rounded-xl px-3 py-2 text-xs font-bold text-slate-700 hover:bg-white active:scale-95 transition">
+          Studio
+        </button>
+      </div>
+    </div>
+
+    <!-- Center Countdown / Event Banner -->
+    <div class="flex flex-col items-center justify-center text-center pointer-events-none my-auto">
+      <div id="center-banner" class="opacity-0 scale-90 transition-all duration-200 text-4xl sm:text-6xl font-black tracking-tight text-white drop-shadow-[0_6px_18px_rgba(0,0,0,0.55)]"></div>
+      <div id="sub-banner" class="opacity-0 transition-opacity duration-200 mt-1 px-3.5 py-1 rounded-full bg-slate-900/70 text-amber-200 text-xs sm:text-sm font-bold tracking-wide"></div>
+    </div>
+
+    <!-- Bottom Center: Minimal Speed / Curve Grip Gauge + Touch/Space Pedal -->
+    <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pb-1">
+      <div class="glass-pill rounded-2xl px-4 py-2.5 flex items-center gap-4 w-full max-w-[330px]">
+        <div class="flex-1">
+          <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+            <span>Speed</span>
+            <span id="hud-speed" class="text-slate-900 tabular-nums">0 km/h</span>
+          </div>
+          <div class="h-2 rounded-full bg-slate-900/10 overflow-hidden">
+            <div id="bar-speed" class="h-full w-0 rounded-full bg-slate-800 transition-all duration-75"></div>
+          </div>
+        </div>
+        <div class="w-px h-7 bg-slate-900/10"></div>
+        <div class="flex-1">
+          <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+            <span>Grip</span>
+            <span id="hud-grip-status" class="text-emerald-600 font-extrabold">Steady</span>
+          </div>
+          <div class="h-2 rounded-full bg-slate-900/10 overflow-hidden">
+            <div id="bar-stress" class="h-full w-0 rounded-full bg-emerald-500 transition-all duration-75"></div>
+          </div>
+        </div>
+      </div>
+
+      <button id="space-pedal" class="pointer-events-auto pedal-btn rounded-2xl px-7 py-3.5 text-white font-black text-xs sm:text-sm tracking-wider uppercase shrink-0">
+        Hold SPACE · Scoot
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- RACE FINISH OVERLAY                                                   -->
+  <!-- ===================================================================== -->
+  <div id="finish-overlay" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm">
+    <div class="glass-pill rounded-3xl w-full max-w-md p-6 text-slate-900 text-center">
+      <div class="text-[11px] font-bold uppercase tracking-[0.22em] text-amber-600">Race Complete · 3 Laps</div>
+      <div id="finish-rank" class="text-5xl font-black tracking-tight mt-1">1st Place!</div>
+      <div id="finish-subtitle" class="text-xs font-semibold text-slate-600 mt-1">Master of the fidget chair!</div>
+
+      <div class="grid grid-cols-2 gap-2.5 my-4">
+        <div class="rounded-2xl bg-slate-900/5 p-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Finish Time</div>
+          <div id="finish-time" class="text-lg font-black tabular-nums mt-0.5">0:00.0</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/5 p-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tip-Overs</div>
+          <div id="finish-derails" class="text-lg font-black tabular-nums mt-0.5">0</div>
+        </div>
+      </div>
+
+      <div id="finish-standings" class="space-y-1.5 text-left mb-5"></div>
+
+      <div class="flex items-center justify-center gap-2">
+        <button id="btn-finish-menu" class="px-4 py-2.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs transition">
+          Studio
+        </button>
+        <button id="btn-retry" class="px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition">
+          Race Again
+        </button>
+        <button id="btn-next-stage" class="px-5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs transition shadow-md">
+          Next Stage →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN 3D ENGINE & GAME LOGIC                                           -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. GLOBAL CONFIGURATION, SPIRAL GENERATOR & 6 DIVERSE EXPANSIVE STAGES
+    // =========================================================================
+    const TOTAL_LAPS = 3;
+    const TRACK_SAMPLES = 1800; // Ultra-high-res sampling for sprawling worlds, spirals & coaster drops
+    const LANE_OFFSETS = [-36, -12, 12, 36]; // 4 parallel slot-car rails
+    const TRACK_WIDTH = 104;
+
+    const CHAIR_DEFS = [
+      { id: 0, name: 'School Chair' },
+      { id: 1, name: 'Office Swivel' },
+      { id: 2, name: 'Wooden Stool' },
+      { id: 3, name: 'Folding Chair' }
+    ];
+
+    // Japanese elementary school hat palette (通学帽 / 赤白帽)
+    const HAT_DEFS = [
+      { id: 0, name: 'Yellow Cap', hex: 0xdca720 },
+      { id: 1, name: 'Red Cap',    hex: 0xb83c38 },
+      { id: 2, name: 'White Cap',  hex: 0xe6e4dc },
+      { id: 3, name: 'Navy Cap',   hex: 0x223859 },
+      { id: 4, name: 'Blue Cap',   hex: 0x2e6ca8 },
+      { id: 5, name: 'Green Cap',  hex: 0x347a56 },
+      { id: 6, name: 'Orange Cap', hex: 0xc96226 },
+      { id: 7, name: 'No Hat',     hex: null }
+    ];
+
+    // 6 Fidgety Kid Postures
+    const CHARACTER_DEFS = [
+      { id: 0, name: 'Back-Tipper',   shirt: 0xb84a3e, shorts: 0x334155, skin: 0xecc4a0, hair: 0x241d1a, color: 0xc24f42 },
+      { id: 1, name: 'Straddler',     shirt: 0x3b638c, shorts: 0x3b3835, skin: 0xe8be98, hair: 0x2b221e, color: 0x3e6c99 },
+      { id: 2, name: 'Sloucher',      shirt: 0x457b59, shorts: 0x44403c, skin: 0xf0c9a6, hair: 0x29211d, color: 0x4b8761 },
+      { id: 3, name: 'Percher',       shirt: 0xc28a36, shorts: 0x363a45, skin: 0xe9be96, hair: 0x1e1917, color: 0xcf9438 },
+      { id: 4, name: 'Chair Dragger', shirt: 0x7d4c85, shorts: 0x2f3542, skin: 0xebc39e, hair: 0x211b18, color: 0x895391 },
+      { id: 5, name: 'Back-Rocker',   shirt: 0x3b7a80, shorts: 0x3a3734, skin: 0xedcaa8, hair: 0x261f1b, color: 0x3f848a }
+    ];
+
+    /**
+     * Generates mathematically smooth, twist-free 3D helical spiral waypoints.
+     * Ensures generous vertical clearance per turn so stacked coils never clip.
+     */
+    function generateSpiralWaypoints(cx, cz, radiusStart, radiusEnd, yStart, yEnd, startAngle, turns, pointsPerTurn = 12) {
+      const totalPts = Math.max(8, Math.round(Math.abs(turns) * pointsPerTurn));
+      const pts = [];
+      for (let i = 0; i <= totalPts; i++) {
+        const u = i / totalPts;
+        const angle = startAngle + u * turns * Math.PI * 2;
+        const r = radiusStart + (radiusEnd - radiusStart) * u;
+        const y = yStart + (yEnd - yStart) * u;
+        pts.push([
+          Math.round(cx + Math.cos(angle) * r),
+          Math.round(y),
+          Math.round(cz + Math.sin(angle) * r)
+        ]);
+      }
+      return pts;
+    }
+
+    const STAGE_DEFS = [
+      // -----------------------------------------------------------------------
+      // STAGE 1: ELEMENTARY SCHOOL — Medium Technical + Mezzanine Coaster Drop
+      // -----------------------------------------------------------------------
+      {
+        id: 0,
+        name: 'Elementary School',
+        jp: '小学校',
+        scaleLabel: 'Medium · Coaster & Chicanes',
+        bgColor: 0xc8c0b4,
+        fogColor: 0xd0c6b6,
+        fogNear: 5000,
+        fogFar: 18500,
+        railDeckColor: 0x9e8162,
+        curbA: 0xa63d3d,
+        curbB: 0xdcd5c7,
+        baseGrip: 1140,
+        maxSpeed: 820,
+        spirals: [],
+        loops: [{ atT: 0.34, radius: 150, count: 1, sideOffset: 124 }],
+        jumps: [{ atT: 0.72, gapLength: 195, minSpeed: 495, label: 'Desk Canyon Jump' }],
+        waypoints: [
+          [ -400,   0, 1480],
+          [  380,   0, 1480],
+          [ 1240,   0, 1460],
+          [ 1980,  40, 1260],
+          // High wind-up lift hill to the upper chalkboard mezzanine (Y=420)
+          [ 2240, 140,  720],
+          [ 2240, 270,   60],
+          [ 2080, 390, -640],
+          [ 1680, 425, -1240], // Scenic crest overlooking classroom
+          [ 1120, 420, -1480],
+          // Steep roller-coaster plunge down into the vertical loop!
+          [  560, 260, -1460],
+          [  -60,  70, -1440],
+          [ -680,   0, -1420],
+          [-1320,   0, -1380],
+          // Tight technical classroom desk chicanes
+          [-1880,   0, -1120],
+          [-1620,  18,  -560],
+          [ -920,  18,  -440],
+          [ -520,   0,    60],
+          [  180,   0,  -120],
+          [  720,  12,   340],
+          [  120,  12,   720],
+          [ -660,   0,   640],
+          [-1480,   0,   520],
+          [-2120,  20,   880],
+          [-1860,   0,  1420],
+          [-1140,   0,  1480]
+        ]
+      },
+
+      // -----------------------------------------------------------------------
+      // STAGE 2: JAPANESE GARDEN — Large World + 1.75-Turn Pagoda Spiral
+      // -----------------------------------------------------------------------
+      {
+        id: 1,
+        name: 'Japanese Garden',
+        jp: '日本庭園',
+        scaleLabel: 'Large · Pagoda Spiral',
+        bgColor: 0xbac7cf,
+        fogColor: 0xc2ccd1,
+        fogNear: 5600,
+        fogFar: 21000,
+        railDeckColor: 0x8e8677,
+        curbA: 0x9e382e,
+        curbB: 0xd8d0be,
+        baseGrip: 1100,
+        maxSpeed: 845,
+        spirals: [
+          { cx: 1460, cz: -720, radius: 510, yMin: 10, yMax: 375, label: 'Pagoda Spiral' }
+        ],
+        loops: [{ atT: 0.10, radius: 158, count: 1, sideOffset: 124 }],
+        jumps: [{ atT: 0.62, gapLength: 215, minSpeed: 515, label: 'Koi Pond Chasm' }],
+        waypoints: [
+          [ -420,   0, 1520],
+          [  440,   0, 1520],
+          [ 1360,   0, 1500],
+          [ 2080,  15, 1140],
+          [ 2180,  15,  320],
+          // 1.75-Turn Ascending Pagoda Spiral around (1460, -720) — 190u vertical pitch per turn
+          ...generateSpiralWaypoints(1460, -720, 520, 480, 20, 360, 0.35, -1.75, 10),
+          // High scenic swoop down from the Pagoda peak toward the Koi Pond Chasm
+          [  920, 320, -1580],
+          [  220, 155, -1520],
+          [ -380,  45, -1120],
+          [ -360,  36,  -540],
+          [ -360,  36,   140],
+          // Sweeping Zen garden S-bends
+          [ -980,  20,   520],
+          [-1780,  28,   220],
+          [-2360,  64,  -480],
+          [-2180,  30, -1320],
+          [-1480,  10, -1620],
+          [-1160,   0,  -920],
+          [-1680,   0,   880],
+          [-1520,   0,  1480],
+          [ -980,   0,  1520]
+        ]
+      },
+
+      // -----------------------------------------------------------------------
+      // STAGE 3: GYMNASIUM — Fast Arena + Mega Rafter Coaster Drop (Y=620)
+      // -----------------------------------------------------------------------
+      {
+        id: 2,
+        name: 'Gymnasium',
+        jp: '体育館',
+        scaleLabel: 'Fast Arena · Rafter Drop',
+        bgColor: 0xc4bcae,
+        fogColor: 0xc7bfb0,
+        fogNear: 5400,
+        fogFar: 20000,
+        railDeckColor: 0x9b7952,
+        curbA: 0x2f517a,
+        curbB: 0xdcd6c8,
+        baseGrip: 1090,
+        maxSpeed: 880,
+        spirals: [],
+        loops: [{ atT: 0.36, radius: 162, count: 2, sideOffset: 124 }],
+        jumps: [{ atT: 0.76, gapLength: 220, minSpeed: 530, label: 'Vaulting Pit Jump' }],
+        waypoints: [
+          [ -460,   0, 1620],
+          [  440,   0, 1620],
+          [ 1420,   0, 1600],
+          [ 2180,  45, 1340],
+          // Massive wind-up lift hill climbing all the way into the steel roof rafters (Y=620!)
+          [ 2380, 195,  660],
+          [ 2380, 385, -140],
+          [ 2240, 560, -960],
+          [ 1820, 625, -1580], // Towering rafter peak
+          [ 1180, 615, -1720],
+          // Breathtaking roller-coaster plunge down to the hardwood court into a Double Vertical Loop!
+          [  520, 390, -1680],
+          [ -180, 145, -1620],
+          [ -920,  12, -1560],
+          [-1680,   0, -1480],
+          // Wide banked court sweepers & bleachers run
+          [-2340,  40,  -980],
+          [-2420,  40,  -120],
+          [-1920,  14,   540],
+          [-1020,  10,   240],
+          [ -120,  18,  -220],
+          [  780,  26,   240],
+          [  940,  14,   920],
+          [  120,   0,  1080],
+          [ -860,   0,  1040],
+          [-1820,   0,  1120],
+          [-1720,   0,  1580],
+          [-1120,   0,  1620]
+        ]
+      },
+
+      // -----------------------------------------------------------------------
+      // STAGE 4: SÃO PAULO COUNTRYSIDE — EPIC GRAND TOUR (Massive Footprint)
+      // -----------------------------------------------------------------------
+      {
+        id: 3,
+        name: 'São Paulo Countryside',
+        jp: 'サンパウロの田舎',
+        scaleLabel: 'Epic Grand Tour · Mega Plunge',
+        bgColor: 0xcab89d,
+        fogColor: 0xd1bfa4,
+        fogNear: 6800,
+        fogFar: 26500,
+        railDeckColor: 0x945b40,
+        curbA: 0xa64b2a,
+        curbB: 0xdfd3be,
+        baseGrip: 1120,
+        maxSpeed: 915,
+        spirals: [],
+        loops: [{ atT: 0.40, radius: 175, count: 1, sideOffset: 126 }],
+        jumps: [{ atT: 0.74, gapLength: 235, minSpeed: 545, label: 'Coffee Gorge Jump' }],
+        waypoints: [
+          [ -640,   0, 2240],
+          [  620,   0, 2240],
+          [ 1960,   0, 2180],
+          [ 3040,  65, 1740],
+          // Huge Serra Mountain roller-coaster wind-up climb (Y=660!)
+          [ 3460, 220,  860],
+          [ 3480, 420, -240],
+          [ 3160, 610, -1380],
+          [ 2460, 665, -2280], // Scenic Serra Peak
+          [ 1540, 650, -2640],
+          // Giant roller-coaster plunge into the sunlit Paulista valley!
+          [  580, 390, -2620],
+          [ -420, 120, -2520],
+          [-1480,  10, -2360],
+          [-2640,  15, -2080],
+          // Vast sweeping high-speed valley curves & coffee hills
+          [-3480,  75, -1320],
+          [-3560, 110,  -120],
+          [-2860,  55,   840],
+          [-1680,  22,   620],
+          [ -480,  18,  -180],
+          [  920,  36,  -560],
+          [ 1860,  42,   260],
+          [ 1320,  18,  1120],
+          [  120,   8,  1280],
+          [-1240,   0,  1340],
+          [-2580,   0,  1680],
+          [-2240,   0,  2200],
+          [-1460,   0,  2240]
+        ]
+      },
+
+      // -----------------------------------------------------------------------
+      // STAGE 5: PETER & THE WOLF SET — Large World + 2-Turn Pine Tree Spiral
+      // -----------------------------------------------------------------------
+      {
+        id: 4,
+        name: 'Peter & the Wolf Set',
+        jp: 'ピーターと狼',
+        scaleLabel: 'Large · Pine Tree Spiral',
+        bgColor: 0x98acc0,
+        fogColor: 0xa6b7c7,
+        fogNear: 5800,
+        fogFar: 22000,
+        railDeckColor: 0x7c8a96,
+        curbA: 0x8f343a,
+        curbB: 0xe3e7ec,
+        baseGrip: 1100,
+        maxSpeed: 880,
+        spirals: [
+          { cx: 1280, cz: -1240, radius: 490, yMin: 15, yMax: 425, label: 'Giant Pine Spiral' }
+        ],
+        loops: [{ atT: 0.11, radius: 162, count: 1, sideOffset: 124 }],
+        jumps: [{ atT: 0.64, gapLength: 215, minSpeed: 525, label: 'Frozen Pond Jump' }],
+        waypoints: [
+          [ -460,   0, 1620],
+          [  480,   0, 1620],
+          [ 1480,   0, 1540],
+          [ 2140,  20,  960],
+          [ 2120,  20,  -80],
+          // 2-Turn Giant Pine Tree Spiral around (1280, -1240) — 195u vertical pitch per turn
+          ...generateSpiralWaypoints(1280, -1240, 500, 460, 25, 415, 0.25, -2.0, 10),
+          // Plunge off the treetop spiral toward the Frozen Duck Pond Jump
+          [  540, 320, -1840],
+          [ -240, 145, -1620],
+          [ -780,  36, -1120],
+          [ -780,  34,  -380],
+          [ -780,  34,   340],
+          // Winding snowy forest meadow curves
+          [-1560,  28,   740],
+          [-2340,  58,   180],
+          [-2420,  72,  -780],
+          [-1880,  32, -1520],
+          [-1420,  18,  -920],
+          [-1860,  12,  1120],
+          [-1520,   0,  1580],
+          [ -980,   0,  1620]
+        ]
+      },
+
+      // -----------------------------------------------------------------------
+      // STAGE 6: SPIRAL MOUNTAIN SET — COLOSSAL FINALE (Helix + 700u Plunge!)
+      // -----------------------------------------------------------------------
+      {
+        id: 5,
+        name: 'Spiral Mountain Set',
+        jp: '螺旋の丘',
+        scaleLabel: 'Colossal Finale · Helix & 700u Drop',
+        bgColor: 0x191f2e,
+        fogColor: 0x20273b,
+        fogNear: 6400,
+        fogFar: 26000,
+        railDeckColor: 0x3b3e4c,
+        curbA: 0xc97324,
+        curbB: 0xbdb7aa,
+        baseGrip: 1090,
+        maxSpeed: 940,
+        spirals: [
+          { cx: 140, cz: -1780, radius: 640, yMin: 20, yMax: 510, label: 'Spiral Mountain Helix' }
+        ],
+        loops: [{ atT: 0.66, radius: 176, count: 2, sideOffset: 126 }],
+        jumps: [{ atT: 0.84, gapLength: 235, minSpeed: 555, label: 'Haunted Ravine Jump' }],
+        waypoints: [
+          [ -620,   0, 2120],
+          [  580,   0, 2120],
+          [ 1860,   0, 2060],
+          [ 2780,  35, 1480],
+          [ 2820,  35,  320],
+          [ 2120,  25, -720],
+          // 2.25-Turn Grand Spiral Mountain Helix around (140, -1780) up to Y=500!
+          ...generateSpiralWaypoints(140, -1780, 650, 560, 30, 500, 0.15, -2.25, 10),
+          // Sky-High Roller-Coaster Wind-Up Lift Hill soaring to Y=780!
+          [ -980, 580, -2380],
+          [-1880, 690, -2280],
+          [-2640, 780, -1740], // Colossal Moonlit Crest!
+          [-3040, 770,  -920],
+          // 700-Unit Moonlit Roller-Coaster Plunge straight into a Double Vertical Loop!
+          [-3060, 460,    40],
+          [-2740, 150,   920],
+          [-2020,  18,  1480],
+          [-1120,  10,  1120],
+          [  -80,  24,   640],
+          [ 1080,  32,   920],
+          [ 1540,  18,  1560],
+          [  480,   6,  1660],
+          [ -760,   6,  1680],
+          [-1820,   0,  1980],
+          [-1320,   0,  2120]
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. CORE ENGINE STATE
+    // =========================================================================
+    let scene, camera, renderer;
+    let ambientLight, hemiLight, directionalLight;
+    let stageGroup = null;
+    let trackGroup = null;
+    let racersGroup = null;
+    let particlesGroup = null;
+
+    // Two-pass menu renderer: Slight-Mosaic Live Stage + Crisp Spinning Character
+    let showcaseScene = null;
+    let showcaseCamera = null;
+    let showcaseGroup = null;
+    let showcaseModelObj = null;
+    let showcaseSpinAngle = 0;
+    let showcaseStars = null;
+
+    let mosaicRenderTarget = null;
+    let mosaicScene = null;
+    let mosaicCamera = null;
+    let mosaicMaterial = null;
+    let menuBgCamera = null;
+
+    let ambientAnimatedObjects = [];
+    let particles = [];
+    let textures = {};
+    let trackData = null;
+    let racers = [];
+
+    let gameState = 'menu'; // 'menu' | 'countdown' | 'racing' | 'finished'
+    let currentStageIdx = 0;
+    let selectedChairIdx = 0;
+    let selectedHatIdx = 0;
+    let selectedCharIdx = 0;
+
+    let isSpaceDown = false;
+    let soundEnabled = true;
+    let cameraMode = 'chase'; // 'chase' | 'overview'
+
+    let countdownTimer = 0;
+    let lastCountdownInt = 4;
+    let raceElapsedTime = 0;
+    let lastFrameTime = 0;
+    let bannerTimeout = null;
+
+    // Camera smoothing & pointer orbit drag
+    let camYawOffset = 0, targetCamYawOffset = 0;
+    let camPitchOffset = 0, targetCamPitchOffset = 0;
+    let isPointerDragging = false;
+    let dragStartX = 0, dragStartY = 0;
+    const camPosDesired = new THREE.Vector3();
+    const camLookCurrent = new THREE.Vector3();
+
+    // =========================================================================
+    // 3. PROCEDURAL SOUND ENGINE (TONE.JS — NO EXTERNAL AUDIO URLS)
+    // =========================================================================
+    const SoundFX = {
+      initialized: false,
+      scootSynth: null,
+      rattleSynth: null,
+      uiSynth: null,
+      liftSynth: null,
+      whooshSynth: null,
+      lastScootTime: 0,
+      lastRattleTime: 0,
+      lastLiftClickTime: 0,
+      lastDropWhooshTime: 0,
+
+      init() {
+        if (this.initialized) return;
+        try {
+          if (typeof Tone === 'undefined') return;
+          Tone.start();
+          this.scootSynth = new Tone.MembraneSynth({
+            pitchDecay: 0.03,
+            octaves: 2,
+            envelope: { attack: 0.005, decay: 0.07, sustain: 0, release: 0.04 }
+          }).toDestination();
+          this.scootSynth.volume.value = -16;
+
+          this.rattleSynth = new Tone.NoiseSynth({
+            noise: { type: 'brown' },
+            envelope: { attack: 0.005, decay: 0.06, sustain: 0 }
+          }).toDestination();
+          this.rattleSynth.volume.value = -18;
+
+          this.uiSynth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.01, decay: 0.16, sustain: 0.05, release: 0.25 }
+          }).toDestination();
+          this.uiSynth.volume.value = -12;
+
+          // Roller-coaster chain-lift rhythmic metallic click-clack synth
+          this.liftSynth = new Tone.MetalSynth({
+            frequency: 260,
+            envelope: { attack: 0.002, decay: 0.045, release: 0.02 },
+            harmonicity: 3.2,
+            modulationIndex: 18,
+            resonance: 1200,
+            octaves: 1.2
+          }).toDestination();
+          this.liftSynth.volume.value = -20;
+
+          // Roller-coaster mega-drop wind rush synth
+          this.whooshSynth = new Tone.NoiseSynth({
+            noise: { type: 'pink' },
+            envelope: { attack: 0.08, decay: 0.35, sustain: 0.08, release: 0.25 }
+          }).toDestination();
+          this.whooshSynth.volume.value = -15;
+
+          this.initialized = true;
+        } catch (e) {
+          this.initialized = false;
+        }
+      },
+
+      playScoot(speedNorm) {
+        if (!soundEnabled || !this.initialized) return;
+        const nowMs = performance.now();
+        const interval = 230 - Math.min(1, speedNorm) * 145;
+        if (nowMs - this.lastScootTime < interval) return;
+        this.lastScootTime = nowMs;
+        try {
+          const pitch = 75 + speedNorm * 65 + Math.random() * 14;
+          this.scootSynth.triggerAttackRelease(pitch, '32n');
+        } catch (e) {}
+      },
+
+      playChainLift() {
+        if (!soundEnabled || !this.initialized || !this.liftSynth) return;
+        const nowMs = performance.now();
+        if (nowMs - this.lastLiftClickTime < 155) return;
+        this.lastLiftClickTime = nowMs;
+        try {
+          this.liftSynth.triggerAttackRelease('32n');
+        } catch (e) {}
+      },
+
+      playDropWhoosh() {
+        if (!soundEnabled || !this.initialized || !this.whooshSynth) return;
+        const nowMs = performance.now();
+        if (nowMs - this.lastDropWhooshTime < 650) return;
+        this.lastDropWhooshTime = nowMs;
+        try {
+          this.whooshSynth.triggerAttackRelease('8n');
+          this.uiSynth.triggerAttackRelease(['A4', 'E5'], '8n');
+        } catch (e) {}
+      },
+
+      playCurveRattle(stress) {
+        if (!soundEnabled || !this.initialized) return;
+        const nowMs = performance.now();
+        if (nowMs - this.lastRattleTime < 120) return;
+        this.lastRattleTime = nowMs;
+        try {
+          this.rattleSynth.volume.value = -22 + Math.min(10, stress * 8);
+          this.rattleSynth.triggerAttackRelease('32n');
+        } catch (e) {}
+      },
+
+      playCountdown(num) {
+        if (!soundEnabled || !this.initialized) return;
+        try {
+          this.uiSynth.triggerAttackRelease(num === 0 ? 'C6' : 'G4', num === 0 ? '4n' : '16n');
+        } catch (e) {}
+      },
+
+      playDerail() {
+        if (!soundEnabled || !this.initialized) return;
+        try {
+          const now = Tone.now();
+          this.uiSynth.triggerAttackRelease('D3', '16n', now);
+          this.uiSynth.triggerAttackRelease('A2', '8n', now + 0.07);
+        } catch (e) {}
+      },
+
+      playLap(isFinal) {
+        if (!soundEnabled || !this.initialized) return;
+        try {
+          const now = Tone.now();
+          this.uiSynth.triggerAttackRelease(isFinal ? 'E5' : 'C5', '16n', now);
+          this.uiSynth.triggerAttackRelease(isFinal ? 'G5' : 'E5', '16n', now + 0.09);
+          this.uiSynth.triggerAttackRelease(isFinal ? 'C6' : 'G5', '8n', now + 0.18);
+        } catch (e) {}
+      },
+
+      playFinish(won) {
+        if (!soundEnabled || !this.initialized) return;
+        try {
+          const now = Tone.now();
+          if (won) {
+            this.uiSynth.triggerAttackRelease('C5', '8n', now);
+            this.uiSynth.triggerAttackRelease('E5', '8n', now + 0.12);
+            this.uiSynth.triggerAttackRelease('G5', '8n', now + 0.24);
+            this.uiSynth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '2n', now + 0.36);
+          } else {
+            this.uiSynth.triggerAttackRelease(['C5', 'G4'], '4n', now);
+            this.uiSynth.triggerAttackRelease(['E5', 'C5'], '2n', now + 0.22);
+          }
+        } catch (e) {}
+      },
+
+      playJump(cleared) {
+        if (!soundEnabled || !this.initialized) return;
+        try {
+          const now = Tone.now();
+          if (cleared) {
+            this.uiSynth.triggerAttackRelease('E5', '16n', now);
+            this.uiSynth.triggerAttackRelease('B5', '8n', now + 0.06);
+          } else {
+            this.uiSynth.triggerAttackRelease('E4', '16n', now);
+            this.uiSynth.triggerAttackRelease('A3', '8n', now + 0.09);
+          }
+        } catch (e) {}
+      },
+
+      playLand() {
+        if (!soundEnabled || !this.initialized) return;
+        try {
+          this.scootSynth.triggerAttackRelease('C2', '16n');
+        } catch (e) {}
+      },
+
+      playLoopWhoosh() {
+        if (!soundEnabled || !this.initialized) return;
+        try {
+          const now = Tone.now();
+          this.uiSynth.triggerAttackRelease('G5', '16n', now);
+          this.uiSynth.triggerAttackRelease('D6', '16n', now + 0.07);
+        } catch (e) {}
+      }
+    };
+
+    // =========================================================================
+    // 4. PROCEDURAL CANVAS TEXTURES (NO EXTERNAL IMAGE URLS)
+    // =========================================================================
+    function createProceduralTextures() {
+      const makeCanvasTex = (w, h, drawFn, repeatX = 1, repeatY = 1) => {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        drawFn(ctx, w, h);
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeatX, repeatY);
+        return tex;
+      };
+
+      textures.voxelOutline = makeCanvasTex(128, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(30,25,20,0.16)';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, w - 6, h - 6);
+      });
+
+      textures.schoolFloor = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#b4946c';
+        ctx.fillRect(0, 0, w, h);
+        for (let y = 0; y < h; y += 32) {
+          ctx.fillStyle = (y / 32) % 2 === 0 ? 'rgba(130,90,48,0.12)' : 'rgba(255,240,210,0.08)';
+          ctx.fillRect(0, y, w, 30);
+          ctx.fillStyle = 'rgba(70,48,26,0.28)';
+          ctx.fillRect(0, y + 30, w, 2);
+          const seam = ((y / 32) * 89) % w;
+          ctx.fillRect(seam, y, 2, 32);
+        }
+      }, 42, 36);
+
+      textures.zenGravel = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#cbc4b4';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(115,108,96,0.32)';
+        ctx.lineWidth = 4;
+        for (let y = 8; y < h; y += 16) {
+          ctx.beginPath();
+          for (let x = 0; x <= w; x += 16) {
+            const wy = y + Math.sin((x / w) * Math.PI * 2) * 3.5;
+            if (x === 0) ctx.moveTo(x, wy);
+            else ctx.lineTo(x, wy);
+          }
+          ctx.stroke();
+        }
+      }, 36, 36);
+
+      textures.gymFloor = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#be9660';
+        ctx.fillRect(0, 0, w, h);
+        for (let x = 0; x < w; x += 24) {
+          ctx.fillStyle = (x / 24) % 2 === 0 ? 'rgba(255,242,215,0.07)' : 'rgba(110,72,32,0.09)';
+          ctx.fillRect(x, 0, 22, h);
+          ctx.fillStyle = 'rgba(85,55,25,0.22)';
+          ctx.fillRect(x + 22, 0, 2, h);
+        }
+      }, 36, 32);
+
+      textures.brazilGround = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#6f854d';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 65; i++) {
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(148,88,58,0.22)' : 'rgba(84,108,52,0.25)';
+          ctx.fillRect((i * 47) % w, (i * 83) % h, 28, 22);
+        }
+      }, 52, 52);
+
+      textures.snowGround = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#d8e1ea';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 80; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.35)' : 'rgba(148,168,190,0.16)';
+          ctx.fillRect((i * 53) % w, (i * 37) % h, 24, 18);
+        }
+      }, 48, 48);
+
+      textures.nightGround = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#252a38';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 70; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(72,82,112,0.20)' : 'rgba(18,22,32,0.32)';
+          ctx.fillRect((i * 41) % w, (i * 67) % h, 26, 26);
+        }
+      }, 48, 48);
+
+      textures.chalkboard = makeCanvasTex(512, 192, (ctx, w, h) => {
+        ctx.fillStyle = '#284a3c';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(240,245,240,0.08)';
+        ctx.fillRect(24, 20, w - 48, h - 40);
+        ctx.fillStyle = 'rgba(244,242,232,0.82)';
+        ctx.font = 'bold 28px sans-serif';
+        ctx.fillText('3年2組  いすレース大会!', 42, 68);
+        ctx.font = '20px sans-serif';
+        ctx.fillStyle = 'rgba(235,230,210,0.72)';
+        ctx.fillText('日直: たろう · はなこ', 44, 114);
+        ctx.fillText('廊下は走らない（いすならOK?）', 44, 152);
+      });
+
+      textures.checker = makeCanvasTex(256, 64, (ctx, w, h) => {
+        const sq = 16;
+        for (let y = 0; y < h; y += sq) {
+          for (let x = 0; x < w; x += sq) {
+            ctx.fillStyle = ((x / sq + y / sq) % 2 === 0) ? '#1e293b' : '#f1ede4';
+            ctx.fillRect(x, y, sq, sq);
+          }
+        }
+      }, 2, 1);
+    }
+
+    // =========================================================================
+    // 5. VOXEL BUILDER HELPERS
+    // =========================================================================
+    const sharedBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+
+    function createVoxelBox(w, h, d, color, opts = {}) {
+      const matOpts = { color };
+      if (opts.outlined && textures.voxelOutline) matOpts.map = textures.voxelOutline;
+      if (opts.transparent) {
+        matOpts.transparent = true;
+        matOpts.opacity = opts.opacity !== undefined ? opts.opacity : 0.7;
+      }
+      if (opts.emissive) matOpts.emissive = opts.emissive;
+
+      const mat = opts.basic
+        ? new THREE.MeshBasicMaterial(matOpts)
+        : new THREE.MeshLambertMaterial(matOpts);
+
+      const mesh = new THREE.Mesh(sharedBoxGeo, mat);
+      mesh.scale.set(w, h, d);
+      mesh.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
+      if (opts.rotX) mesh.rotation.x = opts.rotX;
+      if (opts.rotY) mesh.rotation.y = opts.rotY;
+      if (opts.rotZ) mesh.rotation.z = opts.rotZ;
+      mesh.castShadow = opts.castShadow !== false;
+      mesh.receiveShadow = opts.receiveShadow !== false;
+      return mesh;
+    }
+
+    function buildVoxelTree(x, z, foliageColor, trunkColor = 0x5c3e26, scale = 1.0) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      g.add(createVoxelBox(28 * scale, 120 * scale, 28 * scale, trunkColor, { x: 0, y: 60 * scale, z: 0 }));
+      g.add(createVoxelBox(120 * scale, 72 * scale, 120 * scale, foliageColor, { x: 0, y: 145 * scale, z: 0, outlined: true }));
+      g.add(createVoxelBox(86 * scale, 54 * scale, 86 * scale, foliageColor, { x: 10 * scale, y: 196 * scale, z: -8 * scale }));
+      stageGroup.add(g);
+      return g;
+    }
+
+    // =========================================================================
+    // 6. COMPLEX 3D TRACK GENERATOR (SPIRALS, LIFT HILLS, MEGA DROPS, LOOPS)
+    // =========================================================================
+    function buildTrack(stageDef) {
+      if (trackGroup) scene.remove(trackGroup);
+      trackGroup = new THREE.Group();
+      scene.add(trackGroup);
+
+      // Step 1: Ultra-smooth closed CatmullRom spline from diverse waypoints
+      const controlPts = stageDef.waypoints.map(p => new THREE.Vector3(p[0], p[1], p[2]));
+      const baseCurve = new THREE.CatmullRomCurve3(controlPts, true, 'centripetal', 0.5);
+      const BASE_N = 1480;
+      const basePts = baseCurve.getSpacedPoints(BASE_N).slice(0, BASE_N).map(p => p.clone());
+
+      // Step 2: Inject smooth parametric Hot Wheels Single & Double Vertical Loops
+      const sortedLoops = [...(stageDef.loops || [])].sort((a, b) => a.atT - b.atT);
+      const loopByIdx = new Map();
+      sortedLoops.forEach((L, lIdx) => {
+        const idx = Math.floor(L.atT * BASE_N) % BASE_N;
+        loopByIdx.set(idx, { ...L, loopId: lIdx });
+      });
+
+      const worldUp = new THREE.Vector3(0, 1, 0);
+      const assembled = [];
+
+      for (let i = 0; i < BASE_N; i++) {
+        assembled.push({
+          pos: basePts[i].clone(),
+          up: worldUp.clone(),
+          isLoop: false
+        });
+
+        if (loopByIdx.has(i)) {
+          const L = loopByIdx.get(i);
+          const p0 = basePts[i].clone();
+          const pNext = basePts[(i + 4) % BASE_N];
+          const T0 = new THREE.Vector3().subVectors(pNext, p0);
+          T0.y = 0;
+          if (T0.lengthSq() < 0.0001) T0.set(1, 0, 0);
+          T0.normalize();
+          const U0 = new THREE.Vector3(0, 1, 0);
+          const R0 = new THREE.Vector3().crossVectors(T0, U0).normalize();
+
+          const stepsPerLoop = 60;
+          const totalSteps = stepsPerLoop * L.count;
+          const totalShift = L.sideOffset * L.count;
+
+          for (let s = 1; s <= totalSteps; s++) {
+            const theta = (s / stepsPerLoop) * Math.PI * 2;
+            const uLoop = s / stepsPerLoop;
+            const rev = Math.floor(uLoop);
+            const frac = uLoop - rev;
+            const lat = L.sideOffset * (rev + frac - Math.sin(2 * Math.PI * frac) / (2 * Math.PI));
+
+            const pos = p0.clone()
+              .addScaledVector(T0, L.radius * Math.sin(theta))
+              .addScaledVector(U0, L.radius * (1 - Math.cos(theta)))
+              .addScaledVector(R0, lat);
+
+            const up = U0.clone().multiplyScalar(Math.cos(theta))
+              .addScaledVector(T0, -Math.sin(theta))
+              .normalize();
+
+            assembled.push({ pos, up, isLoop: true });
+          }
+
+          // Smoothly blend subsequent base points back from shifted loop exit
+          const blendLen = 96;
+          for (let k = 1; k <= blendLen; k++) {
+            const bIdx = (i + k) % BASE_N;
+            const w = 0.5 * (1 + Math.cos((Math.PI * k) / blendLen));
+            basePts[bIdx].addScaledVector(R0, totalShift * w);
+          }
+        }
+      }
+
+      // Step 3: Uniformly resample by true 3D arc length (1800 samples)
+      const M = assembled.length;
+      const cumDist = new Array(M + 1).fill(0);
+      for (let i = 0; i < M; i++) {
+        cumDist[i + 1] = cumDist[i] + assembled[i].pos.distanceTo(assembled[(i + 1) % M].pos);
+      }
+      const totalLength = cumDist[M];
+      const ds = totalLength / TRACK_SAMPLES;
+
+      const points = [];
+      const ups = [];
+      const isLoopArr = [];
+      let segPtr = 0;
+
+      for (let i = 0; i < TRACK_SAMPLES; i++) {
+        const targetD = (i / TRACK_SAMPLES) * totalLength;
+        while (segPtr < M - 1 && cumDist[segPtr + 1] < targetD) segPtr++;
+        const segLen = Math.max(0.0001, cumDist[segPtr + 1] - cumDist[segPtr]);
+        const alpha = (targetD - cumDist[segPtr]) / segLen;
+
+        const a = assembled[segPtr];
+        const b = assembled[(segPtr + 1) % M];
+        points.push(new THREE.Vector3().lerpVectors(a.pos, b.pos, alpha));
+        ups.push(new THREE.Vector3().lerpVectors(a.up, b.up, alpha).normalize());
+        isLoopArr.push(a.isLoop || b.isLoop);
+      }
+
+      // Compute stage track bounding center & radius for dynamic overview/menu cameras
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxY = 0;
+      for (let i = 0; i < TRACK_SAMPLES; i++) {
+        const p = points[i];
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.z < minZ) minZ = p.z;
+        if (p.z > maxZ) maxZ = p.z;
+        if (p.y > maxY) maxY = p.y;
+      }
+      const boundsCenter = new THREE.Vector3((minX + maxX) * 0.5, maxY * 0.25, (minZ + maxZ) * 0.5);
+      const boundingRadius = Math.max(1500, Math.hypot(maxX - minX, maxZ - minZ) * 0.55);
+
+      // Step 4: Twist-free orthonormal frames (tangent, right, up)
+      const tangents = [];
+      const rights = [];
+      for (let i = 0; i < TRACK_SAMPLES; i++) {
+        const prev = points[(i - 1 + TRACK_SAMPLES) % TRACK_SAMPLES];
+        const next = points[(i + 1) % TRACK_SAMPLES];
+        const tan = new THREE.Vector3().subVectors(next, prev).normalize();
+        const rawUp = ups[i].clone();
+        rawUp.addScaledVector(tan, -rawUp.dot(tan));
+        if (rawUp.lengthSq() < 0.0001) rawUp.set(0, 1, 0);
+        rawUp.normalize();
+        ups[i].copy(rawUp);
+        const right = new THREE.Vector3().crossVectors(tan, rawUp).normalize();
+        tangents.push(tan);
+        rights.push(right);
+      }
+
+      // Step 5: Smoothed lateral curvature + Spiral / LiftHill / MegaDrop tagging
+      const rawCurv = new Array(TRACK_SAMPLES).fill(0);
+      for (let i = 0; i < TRACK_SAMPLES; i++) {
+        if (isLoopArr[i]) continue;
+        const tPrev = tangents[(i - 4 + TRACK_SAMPLES) % TRACK_SAMPLES];
+        const tNext = tangents[(i + 4) % TRACK_SAMPLES];
+        const dTan = new THREE.Vector3().subVectors(tNext, tPrev);
+        rawCurv[i] = dTan.dot(rights[i]) / (8 * ds);
+      }
+
+      const signedCurvatures = [];
+      const isSpiralArr = new Array(TRACK_SAMPLES).fill(false);
+      const isLiftHillArr = new Array(TRACK_SAMPLES).fill(false);
+      const isMegaDropArr = new Array(TRACK_SAMPLES).fill(false);
+
+      for (let i = 0; i < TRACK_SAMPLES; i++) {
+        let sum = 0;
+        for (let k = -8; k <= 8; k++) {
+          sum += rawCurv[(i + k + TRACK_SAMPLES) % TRACK_SAMPLES];
+        }
+        signedCurvatures.push(isLoopArr[i] ? 0 : sum / 17);
+
+        const p = points[i];
+        const t = tangents[i];
+
+        // Tag spiral coil samples
+        if (!isLoopArr[i] && stageDef.spirals && stageDef.spirals.length > 0) {
+          for (let si = 0; si < stageDef.spirals.length; si++) {
+            const sp = stageDef.spirals[si];
+            const distXZ = Math.hypot(p.x - sp.cx, p.z - sp.cz);
+            if (Math.abs(distXZ - sp.radius) < 185 && p.y >= sp.yMin && p.y <= sp.yMax) {
+              isSpiralArr[i] = true;
+              break;
+            }
+          }
+        }
+
+        // Tag steep roller-coaster wind-up climbs & mega plunge drops
+        if (!isLoopArr[i] && !isSpiralArr[i]) {
+          if (t.y > 0.17 && p.y > 60) isLiftHillArr[i] = true;
+          if (t.y < -0.20) isMegaDropArr[i] = true;
+        }
+      }
+
+      // Step 6: Gentle Hot Wheels inward curve banking (extra smooth on spirals)
+      for (let i = 0; i < TRACK_SAMPLES; i++) {
+        if (isLoopArr[i]) continue;
+        const nearLoop = isLoopArr[(i - 16 + TRACK_SAMPLES) % TRACK_SAMPLES] || isLoopArr[(i + 16) % TRACK_SAMPLES];
+        if (nearLoop) continue;
+        const bankScale = isSpiralArr[i] ? 185 : 150;
+        const bankMax = isSpiralArr[i] ? 0.28 : 0.22;
+        const bank = Math.max(-bankMax, Math.min(bankMax, signedCurvatures[i] * bankScale));
+        const bankedUp = ups[i].clone().multiplyScalar(Math.cos(bank))
+          .addScaledVector(rights[i], Math.sin(bank))
+          .normalize();
+        ups[i].copy(bankedUp);
+        rights[i].crossVectors(tangents[i], ups[i]).normalize();
+      }
+
+      // Step 7: Inject Speed-Based Chasm Jumps (Launch Ramp + Open Gap + Landing Ramp)
+      const isGapArr = new Array(TRACK_SAMPLES).fill(false);
+      const gaps = [];
+      (stageDef.jumps || []).forEach((J, jIdx) => {
+        let startIdx = Math.floor(J.atT * TRACK_SAMPLES) % TRACK_SAMPLES;
+        let safety = 0;
+        while (
+          (isLoopArr[startIdx] || isLoopArr[(startIdx + 32) % TRACK_SAMPLES] || isSpiralArr[startIdx] || isLiftHillArr[startIdx])
+          && safety++ < 320
+        ) {
+          startIdx = (startIdx + 6) % TRACK_SAMPLES;
+        }
+        const gapCount = Math.max(10, Math.round(J.gapLength / ds));
+        const endIdx = (startIdx + gapCount) % TRACK_SAMPLES;
+
+        // Smooth upward launch ramp lip
+        const rampLen = 28;
+        for (let k = 0; k <= rampLen; k++) {
+          const rIdx = (startIdx - rampLen + k + TRACK_SAMPLES) % TRACK_SAMPLES;
+          const u = k / rampLen;
+          points[rIdx].y += 36 * Math.pow(u, 1.85);
+        }
+
+        // Smooth landing catch lip
+        const landLen = 22;
+        for (let k = 0; k <= landLen; k++) {
+          const lIdx = (endIdx + k) % TRACK_SAMPLES;
+          const u = k / landLen;
+          points[lIdx].y += -12 * (1 - u) * (1 - u);
+        }
+
+        for (let k = 1; k < gapCount; k++) {
+          isGapArr[(startIdx + k) % TRACK_SAMPLES] = true;
+        }
+
+        gaps.push({
+          id: jIdx,
+          startIdx,
+          endIdx,
+          startDist: startIdx * ds,
+          endDist: (startIdx + gapCount) * ds,
+          gapLength: gapCount * ds,
+          minSpeed: J.minSpeed,
+          label: J.label || 'Chasm Jump'
+        });
+      });
+
+      // Recompute non-loop ramp frames cleanly
+      for (let i = 0; i < TRACK_SAMPLES; i++) {
+        if (isLoopArr[i] || isGapArr[i]) continue;
+        const prev = points[(i - 1 + TRACK_SAMPLES) % TRACK_SAMPLES];
+        const next = points[(i + 1) % TRACK_SAMPLES];
+        const tan = new THREE.Vector3().subVectors(next, prev).normalize();
+        tangents[i].copy(tan);
+        const uProj = ups[i].clone().addScaledVector(tan, -ups[i].dot(tan)).normalize();
+        ups[i].copy(uProj);
+        rights[i].crossVectors(tan, uProj).normalize();
+      }
+
+      gaps.forEach(g => {
+        g.launchPos = points[g.startIdx].clone();
+        g.launchTan = tangents[g.startIdx].clone();
+        g.launchRight = rights[g.startIdx].clone();
+        g.launchUp = ups[g.startIdx].clone();
+        g.landPos = points[g.endIdx].clone();
+        g.landTan = tangents[g.endIdx].clone();
+        g.landRight = rights[g.endIdx].clone();
+        g.landUp = ups[g.endIdx].clone();
+      });
+
+      trackData = {
+        points,
+        tangents,
+        rights,
+        ups,
+        signedCurvatures,
+        isLoop: isLoopArr,
+        isSpiral: isSpiralArr,
+        isLiftHill: isLiftHillArr,
+        isMegaDrop: isMegaDropArr,
+        isGap: isGapArr,
+        gaps,
+        totalLength,
+        ds,
+        sampleCount: TRACK_SAMPLES,
+        boundsCenter,
+        boundingRadius,
+        maxY,
+        stageDef
+      };
+
+      buildTrackRibbonMesh(trackData, stageDef);
+      buildStuntSetPieces(trackData, stageDef);
+      buildStartFinishArch(trackData);
+      buildCornerMarkers(trackData, stageDef);
+
+      return trackData;
+    }
+
+    function buildTrackRibbonMesh(td, stageDef) {
+      const N = td.sampleCount;
+      const halfW = TRACK_WIDTH / 2;
+      const deckHeight = 4.5;
+
+      const createRibbon = (leftOff, rightOff, yOff, color, castSh = false, receiveSh = true, filterFn = null) => {
+        const positions = [];
+        const normals = [];
+        const indices = [];
+
+        for (let i = 0; i <= N; i++) {
+          const idx = i % N;
+          const p = td.points[idx];
+          const r = td.rights[idx];
+          const u = td.ups[idx];
+
+          const pL = new THREE.Vector3().copy(p).addScaledVector(r, leftOff).addScaledVector(u, yOff);
+          const pR = new THREE.Vector3().copy(p).addScaledVector(r, rightOff).addScaledVector(u, yOff);
+
+          positions.push(pL.x, pL.y, pL.z, pR.x, pR.y, pR.z);
+          normals.push(u.x, u.y, u.z, u.x, u.y, u.z);
+
+          if (i < N) {
+            const nextIdx = (i + 1) % N;
+            const inGap = td.isGap[idx] || td.isGap[nextIdx];
+            const passFilter = !filterFn || filterFn(idx, nextIdx);
+            if (!inGap && passFilter) {
+              const base = i * 2;
+              indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+            }
+          }
+        }
+
+        if (indices.length === 0) return;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        geo.setIndex(indices);
+
+        const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+        mesh.castShadow = castSh;
+        mesh.receiveShadow = receiveSh;
+        trackGroup.add(mesh);
+      };
+
+      // Regular stage deck + Burnt-orange Hot Wheels deck on vertical loops
+      createRibbon(-halfW, halfW, deckHeight, stageDef.railDeckColor, false, true, i => !td.isLoop[i]);
+      createRibbon(-halfW, halfW, deckHeight, 0xc96426, false, true, i => td.isLoop[i]);
+      // Underside backing on Loops, Spirals & Elevated Bridges
+      createRibbon(-halfW - 4, halfW + 4, -2.5, 0x363a42, true, false, i => td.isLoop[i] || td.isSpiral[i] || td.points[i].y > 16);
+
+      // Side foundation skirts (only grounded when low, slim beam when elevated/spiral/loop)
+      const createSideWall = (edgeOff, sideSign) => {
+        const positions = [];
+        const indices = [];
+        for (let i = 0; i <= N; i++) {
+          const idx = i % N;
+          const p = td.points[idx];
+          const r = td.rights[idx];
+          const u = td.ups[idx];
+          const isElevatedBeam = td.isLoop[idx] || td.isSpiral[idx] || p.y > 45;
+          const topP = new THREE.Vector3().copy(p).addScaledVector(r, edgeOff).addScaledVector(u, deckHeight + 3);
+          const botP = isElevatedBeam
+            ? new THREE.Vector3().copy(p).addScaledVector(r, edgeOff).addScaledVector(u, -7.5)
+            : new THREE.Vector3(topP.x, Math.min(0, p.y), topP.z);
+          positions.push(topP.x, topP.y, topP.z, botP.x, botP.y, botP.z);
+          if (i < N) {
+            const nextIdx = (i + 1) % N;
+            const nextElevated = td.isLoop[nextIdx] || td.isSpiral[nextIdx] || td.points[nextIdx].y > 45;
+            if (!td.isGap[idx] && !td.isGap[nextIdx] && isElevatedBeam === nextElevated) {
+              const b = i * 2;
+              if (sideSign > 0) indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+              else indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+            }
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const wallColor = stageDef.id === 1 ? 0x8f2d24 : (stageDef.id === 5 ? 0x222533 : (stageDef.id === 3 ? 0x6e3f2a : 0x57534e));
+        const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: wallColor, side: THREE.DoubleSide }));
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        trackGroup.add(mesh);
+      };
+      createSideWall(-halfW - 3, -1);
+      createSideWall(halfW + 3, 1);
+
+      // Guardrails
+      createRibbon(-halfW - 6, -halfW, deckHeight + 2.4, 0x3b3a38, false, true, i => !td.isLoop[i]);
+      createRibbon(halfW, halfW + 6, deckHeight + 2.4, 0x3b3a38, false, true, i => !td.isLoop[i]);
+      createRibbon(-halfW - 7, -halfW, deckHeight + 4.0, 0xde822c, false, true, i => td.isLoop[i]);
+      createRibbon(halfW, halfW + 7, deckHeight + 4.0, 0xde822c, false, true, i => td.isLoop[i]);
+
+      // 4 Parallel Recessed Slot-Car Rails + Colored Lane Guides
+      const laneColors = [0xb94a3e, 0x3b638c, 0xc2933a, 0x457b59];
+      LANE_OFFSETS.forEach((off, idx) => {
+        createRibbon(off - 1.4, off + 1.4, deckHeight + 0.65, 0x22252a);
+        createRibbon(off - 3.0, off - 1.8, deckHeight + 0.5, 0x7b8087);
+        createRibbon(off + 1.8, off + 3.0, deckHeight + 0.5, 0x7b8087);
+        createRibbon(off + 5.2, off + 6.8, deckHeight + 0.4, laneColors[idx]);
+      });
+
+      // Elevated track support pillars & tall coaster trestle towers
+      const pillarColor = stageDef.id === 1 ? 0x9e3028 : (stageDef.id === 5 ? 0x2a2d3d : (stageDef.id === 3 ? 0x7a462c : 0x6b5642));
+      for (let i = 0; i < N; i += 24) {
+        if (td.isLoop[i] || td.isGap[i]) continue;
+        const p = td.points[i];
+        if (p.y > 22) {
+          const r = td.rights[i];
+          const isTallCoaster = p.y > 180;
+          [-halfW + 8, halfW - 8].forEach(off => {
+            const px = p.x + r.x * off;
+            const pz = p.z + r.z * off;
+            trackGroup.add(createVoxelBox(isTallCoaster ? 18 : 14, p.y + 2, isTallCoaster ? 18 : 14, pillarColor, {
+              x: px, y: (p.y + 2) / 2, z: pz, outlined: true
+            }));
+          });
+          // Cross-bracing horizontal trestle beams on tall coaster towers
+          if (isTallCoaster) {
+            const rotY = Math.atan2(td.tangents[i].x, td.tangents[i].z);
+            for (let by = 110; by < p.y - 40; by += 120) {
+              trackGroup.add(createVoxelBox(TRACK_WIDTH - 12, 10, 10, 0x475569, {
+                x: p.x, y: by, z: p.z, rotY, castShadow: false
+              }));
+            }
+          }
+        }
+      }
+    }
+
+    function buildStuntSetPieces(td, stageDef) {
+      const halfW = TRACK_WIDTH / 2;
+
+      // 1. Structural loop ribs around vertical loops
+      for (let i = 0; i < td.sampleCount; i += 16) {
+        if (!td.isLoop[i]) continue;
+        const p = td.points[i];
+        const r = td.rights[i];
+        const u = td.ups[i];
+        const t = td.tangents[i];
+        const ribMat = new THREE.Matrix4().makeBasis(r.clone().negate(), u, t);
+        const ribGroup = new THREE.Group();
+        ribGroup.position.copy(p);
+        ribGroup.quaternion.setFromRotationMatrix(ribMat);
+        ribGroup.add(createVoxelBox(TRACK_WIDTH + 22, 6, 8, 0x2e3440, { x: 0, y: -5.5, z: 0 }));
+        ribGroup.add(createVoxelBox(6, 22, 8, 0xd97324, { x: -halfW - 8, y: 6, z: 0 }));
+        ribGroup.add(createVoxelBox(6, 22, 8, 0xd97324, { x:  halfW + 8, y: 6, z: 0 }));
+        trackGroup.add(ribGroup);
+      }
+
+      // 2. Roller-Coaster Lift Hill Chain-Rail Ties & Mega Drop Speed Chevrons
+      for (let i = 0; i < td.sampleCount; i += 6) {
+        if (td.isGap[i] || td.isLoop[i]) continue;
+        const p = td.points[i];
+        const r = td.rights[i];
+        const u = td.ups[i];
+        const t = td.tangents[i];
+
+        if (td.isLiftHill[i]) {
+          // Chain-lift center ties & glowing climb chevrons
+          const m = new THREE.Matrix4().makeBasis(r.clone().negate(), u, t);
+          const tie = new THREE.Group();
+          tie.position.copy(p).addScaledVector(u, 5.5);
+          tie.quaternion.setFromRotationMatrix(m);
+          tie.add(createVoxelBox(18, 1.5, 5, 0xf59e0b, { x: 0, y: 0, z: 0, castShadow: false }));
+          trackGroup.add(tie);
+        } else if (td.isMegaDrop[i] && i % 12 === 0) {
+          // Plunge drop cyan/amber speed-boost chevrons
+          const m = new THREE.Matrix4().makeBasis(r.clone().negate(), u, t);
+          const chev = new THREE.Group();
+          chev.position.copy(p).addScaledVector(u, 5.8);
+          chev.quaternion.setFromRotationMatrix(m);
+          chev.add(createVoxelBox(34, 1.4, 7, 0x38bdf8, { x: -13, y: 0, z: 0, rotY: 0.42, castShadow: false }));
+          chev.add(createVoxelBox(34, 1.4, 7, 0x38bdf8, { x:  13, y: 0, z: 0, rotY: -0.42, castShadow: false }));
+          trackGroup.add(chev);
+        }
+      }
+
+      // 3. Radial support struts connecting spiral coils to their central landmark core
+      if (stageDef.spirals && stageDef.spirals.length > 0) {
+        for (let i = 0; i < td.sampleCount; i += 28) {
+          if (!td.isSpiral[i]) continue;
+          const p = td.points[i];
+          const sp = stageDef.spirals[0];
+          const dx = sp.cx - p.x;
+          const dz = sp.cz - p.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 140) {
+            const strutLen = dist - 90;
+            const midX = p.x + (dx / dist) * (strutLen * 0.5);
+            const midZ = p.z + (dz / dist) * (strutLen * 0.5);
+            const ang = Math.atan2(dx, dz);
+            trackGroup.add(createVoxelBox(10, 12, strutLen, 0x475569, {
+              x: midX, y: p.y - 6, z: midZ, rotY: ang, castShadow: false
+            }));
+          }
+        }
+      }
+
+      // 4. Chasm Jump Boost Chevrons, Pylons & Pit Rim
+      td.gaps.forEach(gap => {
+        for (let b = 1; b <= 4; b++) {
+          const idx = (gap.startIdx - b * 7 + td.sampleCount) % td.sampleCount;
+          const p = td.points[idx];
+          const r = td.rights[idx];
+          const u = td.ups[idx];
+          const t = td.tangents[idx];
+          const m = new THREE.Matrix4().makeBasis(r.clone().negate(), u, t);
+          const chev = new THREE.Group();
+          chev.position.copy(p).addScaledVector(u, 5.8);
+          chev.quaternion.setFromRotationMatrix(m);
+          const glowCol = b % 2 === 0 ? 0xf59e0b : 0x38bdf8;
+          chev.add(createVoxelBox(36, 1.4, 8, glowCol, { x: -14, y: 0, z: 0, rotY: 0.42, castShadow: false }));
+          chev.add(createVoxelBox(36, 1.4, 8, glowCol, { x:  14, y: 0, z: 0, rotY: -0.42, castShadow: false }));
+          trackGroup.add(chev);
+        }
+
+        const addJumpPylons = (pos, right, tan, col) => {
+          const rotY = Math.atan2(tan.x, tan.z);
+          [-halfW - 14, halfW + 14].forEach(off => {
+            const px = pos.x + right.x * off;
+            const pz = pos.z + right.z * off;
+            trackGroup.add(createVoxelBox(14, 72, 14, 0x2a2f3a, { x: px, y: pos.y + 36, z: pz, rotY, outlined: true }));
+            trackGroup.add(createVoxelBox(18, 16, 18, col, { x: px, y: pos.y + 76, z: pz, rotY }));
+          });
+        };
+        addJumpPylons(gap.launchPos, gap.launchRight, gap.launchTan, 0xe87b23);
+        addJumpPylons(gap.landPos, gap.landRight, gap.landTan, 0x389c6b);
+
+        const midX = (gap.launchPos.x + gap.landPos.x) * 0.5;
+        const midZ = (gap.launchPos.z + gap.landPos.z) * 0.5;
+        const pitRot = Math.atan2(gap.launchTan.x, gap.launchTan.z);
+        const pitCol = stageDef.id === 1 ? 0x1c4a52 : (stageDef.id === 4 ? 0x456e85 : 0x181b24);
+        trackGroup.add(createVoxelBox(TRACK_WIDTH + 60, 4, gap.gapLength * 0.88, pitCol, {
+          x: midX, y: 2.2, z: midZ, rotY: pitRot, castShadow: false
+        }));
+      });
+    }
+
+    function buildStartFinishArch(td) {
+      const p0 = td.points[0];
+      const r0 = td.rights[0];
+      const t0 = td.tangents[0];
+      const rotY = Math.atan2(t0.x, t0.z);
+      const halfW = TRACK_WIDTH / 2 + 16;
+
+      [-halfW, halfW].forEach(off => {
+        trackGroup.add(createVoxelBox(16, 125, 16, 0x374151, {
+          x: p0.x + r0.x * off, y: p0.y + 62.5, z: p0.z + r0.z * off, rotY, outlined: true
+        }));
+      });
+
+      const bannerGeo = new THREE.BoxGeometry(TRACK_WIDTH + 44, 24, 14);
+      const bannerMat = new THREE.MeshLambertMaterial({ map: textures.checker });
+      const banner = new THREE.Mesh(bannerGeo, bannerMat);
+      banner.position.set(p0.x, p0.y + 118, p0.z);
+      banner.rotation.y = rotY;
+      banner.castShadow = true;
+      trackGroup.add(banner);
+
+      const lineGeo = new THREE.PlaneGeometry(TRACK_WIDTH, 16);
+      const lineMat = new THREE.MeshLambertMaterial({ map: textures.checker });
+      const line = new THREE.Mesh(lineGeo, lineMat);
+      line.position.set(p0.x, p0.y + 5.3, p0.z);
+      line.rotation.x = -Math.PI / 2;
+      line.rotation.z = -rotY;
+      trackGroup.add(line);
+    }
+
+    function buildCornerMarkers(td, stageDef) {
+      const N = td.sampleCount;
+      let curbToggle = 0;
+      for (let i = 0; i < N; i += 6) {
+        if (td.isLoop[i] || td.isGap[i] || td.isSpiral[i]) continue;
+        const k = td.signedCurvatures[i];
+        const absK = Math.abs(k);
+        if (absK > 0.0019) {
+          const outsideSign = k > 0 ? -1 : 1;
+          const p = td.points[i];
+          const r = td.rights[i];
+          const t = td.tangents[i];
+          const edgeDist = (TRACK_WIDTH / 2) + 9;
+          const curbColor = (curbToggle++ % 2 === 0) ? stageDef.curbA : stageDef.curbB;
+          trackGroup.add(createVoxelBox(7, 6, 18, curbColor, {
+            x: p.x + r.x * edgeDist * outsideSign,
+            y: p.y + 6,
+            z: p.z + r.z * edgeDist * outsideSign,
+            rotY: Math.atan2(t.x, t.z)
+          }));
+
+          if (absK > 0.0030 && i % 24 === 0) {
+            const postDist = (TRACK_WIDTH / 2) + 21;
+            trackGroup.add(createVoxelBox(6, 36, 18, 0xc79636, {
+              x: p.x + r.x * postDist * outsideSign,
+              y: p.y + 18,
+              z: p.z + r.z * postDist * outsideSign,
+              rotY: Math.atan2(t.x, t.z),
+              outlined: true
+            }));
+          }
+        }
+      }
+    }
+
+    function sampleTrackAt(s) {
+      const len = trackData.totalLength;
+      const wrapped = ((s % len) + len) % len;
+      const exactIdx = (wrapped / len) * trackData.sampleCount;
+      const i0 = Math.floor(exactIdx) % trackData.sampleCount;
+      const i1 = (i0 + 1) % trackData.sampleCount;
+      const alpha = exactIdx - Math.floor(exactIdx);
+
+      const pos = new THREE.Vector3().lerpVectors(trackData.points[i0], trackData.points[i1], alpha);
+      const tangent = new THREE.Vector3().lerpVectors(trackData.tangents[i0], trackData.tangents[i1], alpha).normalize();
+      const up = new THREE.Vector3().lerpVectors(trackData.ups[i0], trackData.ups[i1], alpha).normalize();
+      const right = new THREE.Vector3().crossVectors(tangent, up).normalize();
+      const curvature = trackData.signedCurvatures[i0] * (1 - alpha) + trackData.signedCurvatures[i1] * alpha;
+      const isLoop = trackData.isLoop[i0] || trackData.isLoop[i1];
+      const isSpiral = trackData.isSpiral[i0] || trackData.isSpiral[i1];
+      const isLiftHill = trackData.isLiftHill[i0] || trackData.isLiftHill[i1];
+      const isMegaDrop = trackData.isMegaDrop[i0] || trackData.isMegaDrop[i1];
+      const isGap = trackData.isGap[i0] && trackData.isGap[i1];
+
+      return { pos, tangent, right, up, curvature, isLoop, isSpiral, isLiftHill, isMegaDrop, isGap, wrappedDist: wrapped };
+    }
+
+    function isClearOfTrack(x, z, minMargin = 130, maxY = 180) {
+      const mSq = minMargin * minMargin;
+      for (let i = 0; i < trackData.sampleCount; i += 3) {
+        const p = trackData.points[i];
+        if (p.y > maxY) continue;
+        const dx = p.x - x;
+        const dz = p.z - z;
+        if (dx * dx + dz * dz < mSq) return false;
+      }
+      return true;
+    }
+
+    // =========================================================================
+    // 7. SIX EXPANSIVE, BREATHABLE VOXEL WORLDS
+    // =========================================================================
+    function applyStageLighting(stageIdx) {
+      if (!ambientLight || !hemiLight || !directionalLight) return;
+      const def = STAGE_DEFS[stageIdx];
+      scene.background = new THREE.Color(def.bgColor);
+      scene.fog = new THREE.Fog(def.fogColor, def.fogNear, def.fogFar);
+
+      if (stageIdx === 5) {
+        ambientLight.color.setHex(0x526182);
+        ambientLight.intensity = 0.95;
+        hemiLight.color.setHex(0x98b0db);
+        hemiLight.groundColor.setHex(0x2c2233);
+        hemiLight.intensity = 0.65;
+        directionalLight.color.setHex(0xe6d89e);
+        directionalLight.intensity = 1.15;
+        directionalLight.position.set(0, 2100, -2400);
+        renderer.toneMappingExposure = 1.02;
+      } else if (stageIdx === 4) {
+        ambientLight.color.setHex(0x96a8ba);
+        ambientLight.intensity = 0.90;
+        hemiLight.color.setHex(0xdde8f2);
+        hemiLight.groundColor.setHex(0x6b7785);
+        hemiLight.intensity = 0.60;
+        directionalLight.color.setHex(0xfcecd4);
+        directionalLight.intensity = 1.05;
+        directionalLight.position.set(-1600, 1900, 1400);
+        renderer.toneMappingExposure = 0.97;
+      } else if (stageIdx === 3) {
+        ambientLight.color.setHex(0xa89278);
+        ambientLight.intensity = 0.88;
+        hemiLight.color.setHex(0xf7e7cc);
+        hemiLight.groundColor.setHex(0x7c573c);
+        hemiLight.intensity = 0.58;
+        directionalLight.color.setHex(0xffdfb0);
+        directionalLight.intensity = 1.12;
+        directionalLight.position.set(-1900, 1850, 1300);
+        renderer.toneMappingExposure = 0.96;
+      } else {
+        ambientLight.color.setHex(0x9a9186);
+        ambientLight.intensity = 0.85;
+        hemiLight.color.setHex(0xf3ebd9);
+        hemiLight.groundColor.setHex(0x80796d);
+        hemiLight.intensity = 0.55;
+        directionalLight.color.setHex(0xffe6c4);
+        directionalLight.intensity = 1.05;
+        directionalLight.position.set(-1700, 1950, 1350);
+        renderer.toneMappingExposure = 0.96;
+      }
+    }
+
+    function buildStageEnvironment(stageIdx) {
+      if (stageGroup) scene.remove(stageGroup);
+      stageGroup = new THREE.Group();
+      ambientAnimatedObjects = [];
+      scene.add(stageGroup);
+
+      applyStageLighting(stageIdx);
+
+      // Expansive subtle Voxel Grid Helper
+      const gridColorA = stageIdx === 5 ? 0x3b4259 : 0x78716c;
+      const gridColorB = stageIdx === 5 ? 0x262b3d : 0xa8a29e;
+      const gridHelper = new THREE.GridHelper(12000, 180, gridColorA, gridColorB);
+      gridHelper.position.y = 0.6;
+      gridHelper.material.transparent = true;
+      gridHelper.material.opacity = stageIdx === 5 ? 0.16 : 0.12;
+      stageGroup.add(gridHelper);
+
+      if (stageIdx === 0) buildElementarySchoolStage();
+      else if (stageIdx === 1) buildJapaneseGardenStage();
+      else if (stageIdx === 2) buildGymnasiumStage();
+      else if (stageIdx === 3) buildSaoPauloCountrysideStage();
+      else if (stageIdx === 4) buildPeterAndTheWolfStage();
+      else buildSpiralMountainStage();
+    }
+
+    // --- STAGE 1: JAPANESE ELEMENTARY SCHOOL (小学校) ---
+    function buildElementarySchoolStage() {
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(7800, 6800),
+        new THREE.MeshLambertMaterial({ map: textures.schoolFloor })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      stageGroup.add(floor);
+
+      const yard = new THREE.Mesh(
+        new THREE.PlaneGeometry(28000, 28000),
+        new THREE.MeshLambertMaterial({ color: 0x899874 })
+      );
+      yard.rotation.x = -Math.PI / 2;
+      yard.position.y = -3;
+      stageGroup.add(yard);
+      // Sprawling schoolyard athletic track outside west windows
+      stageGroup.add(createVoxelBox(4200, 4, 7200, 0xb8a484, { x: -5100, y: -1, z: 0, castShadow: false }));
+
+      const roomW = 5800, roomD = 4800, wallH = 1150;
+      // Front Chalkboard Wall (North) + Upper Mezzanine Balcony
+      stageGroup.add(createVoxelBox(roomW, wallH, 48, 0xd8d0c0, { x: 0, y: wallH / 2, z: -roomD / 2 }));
+      stageGroup.add(createVoxelBox(roomW, 220, 56, 0x9c7b56, { x: 0, y: 110, z: -roomD / 2 + 6 }));
+      const chalkBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(1680, 380, 22),
+        new THREE.MeshLambertMaterial({ map: textures.chalkboard })
+      );
+      chalkBoard.position.set(0, 420, -roomD / 2 + 32);
+      stageGroup.add(chalkBoard);
+      stageGroup.add(createVoxelBox(1720, 22, 42, 0x7b5636, { x: 0, y: 220, z: -roomD / 2 + 40 }));
+      stageGroup.add(createVoxelBox(92, 92, 18, 0x4b4640, { x: 0, y: 740, z: -roomD / 2 + 28 }));
+      stageGroup.add(createVoxelBox(74, 74, 20, 0xf2eee4, { x: 0, y: 740, z: -roomD / 2 + 30 }));
+
+      // Back Wall (South) with Cubbies & Randoseru Backpacks
+      stageGroup.add(createVoxelBox(roomW, wallH, 48, 0xd6cebe, { x: 0, y: wallH / 2, z: roomD / 2 }));
+      const packColors = [0xa83838, 0x262a33, 0x3a5d82, 0xc27b38, 0x467355];
+      for (let x = -2100; x <= 2100; x += 300) {
+        stageGroup.add(createVoxelBox(250, 155, 86, 0xa8825a, { x, y: 77, z: roomD / 2 - 64, outlined: true }));
+        stageGroup.add(createVoxelBox(48, 56, 36, packColors[Math.abs(x) % packColors.length], { x: x - 52, y: 180, z: roomD / 2 - 64 }));
+        stageGroup.add(createVoxelBox(48, 56, 36, packColors[(Math.abs(x) + 2) % packColors.length], { x: x + 52, y: 180, z: roomD / 2 - 64 }));
+      }
+
+      // East Corridor Wall with Sliding Doors & Upper Mezzanine Walkway
+      stageGroup.add(createVoxelBox(48, wallH, roomD, 0xd8d0c0, { x: roomW / 2, y: wallH / 2, z: 0 }));
+      stageGroup.add(createVoxelBox(260, 28, roomD - 200, 0x8f6c47, { x: roomW / 2 - 140, y: 420, z: 0 }));
+      [-1200, 0, 1200].forEach(z => {
+        stageGroup.add(createVoxelBox(24, 340, 230, 0x8f6640, { x: roomW / 2 - 28, y: 170, z, outlined: true }));
+      });
+
+      // West Sunlit Window Wall + Warm Floor Sunbeams
+      stageGroup.add(createVoxelBox(48, 200, roomD, 0x9c7b56, { x: -roomW / 2, y: 100, z: 0 }));
+      stageGroup.add(createVoxelBox(48, 280, roomD, 0xd8d0c0, { x: -roomW / 2, y: wallH - 140, z: 0 }));
+      for (let z = -2100; z <= 2100; z += 520) {
+        stageGroup.add(createVoxelBox(52, wallH, 76, 0xd4ccbc, { x: -roomW / 2, y: wallH / 2, z }));
+        stageGroup.add(createVoxelBox(12, 660, 440, 0xe8f1f5, { x: -roomW / 2, y: 530, z: z + 260, transparent: true, opacity: 0.30, castShadow: false }));
+        stageGroup.add(createVoxelBox(460, 1.4, 340, 0xfff3d4, {
+          x: -roomW / 2 + 340, y: 1.5, z: z + 260, transparent: true, opacity: 0.14, castShadow: false, basic: true
+        }));
+      }
+
+      // Overhead wooden ceiling beams
+      for (let z = -1920; z <= 1920; z += 640) {
+        stageGroup.add(createVoxelBox(roomW, 34, 38, 0xb8ad9c, { x: 0, y: wallH - 17, z, castShadow: false }));
+      }
+
+      // Lived-in Student Desks & Chairs populating safe classroom areas
+      const deskBuilder = (x, z, rotY = 0) => {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.rotation.y = rotY;
+        g.add(createVoxelBox(78, 10, 56, 0xb0865a, { x: 0, y: 62, z: 0, outlined: true }));
+        g.add(createVoxelBox(66, 14, 46, 0x6c747e, { x: 0, y: 50, z: 0 }));
+        [[-32, -22], [32, -22], [-32, 22], [32, 22]].forEach(([lx, lz]) => {
+          g.add(createVoxelBox(6, 60, 6, 0x525a63, { x: lx, y: 30, z: lz }));
+        });
+        g.add(createVoxelBox(40, 6, 40, 0x9e7147, { x: 0, y: 36, z: 42 }));
+        g.add(createVoxelBox(40, 26, 6, 0x9e7147, { x: 0, y: 62, z: 60 }));
+        stageGroup.add(g);
+      };
+
+      for (let gx = -2400; gx <= 2400; gx += 260) {
+        for (let gz = -1950; gz <= 1950; gz += 260) {
+          if (isClearOfTrack(gx, gz, 165, 160)) {
+            deskBuilder(gx, gz, (Math.random() - 0.5) * 0.16);
+          }
+        }
+      }
+
+      // Outside Cherry Blossom Avenue, Distant School Wing & Horizon Mountains
+      for (let z = -2600; z <= 2600; z += 560) {
+        buildVoxelTree(-3550 - Math.random() * 480, z, 0xd9a1ab, 0x5c3e26, 1.75);
+      }
+      stageGroup.add(createVoxelBox(760, 920, 4800, 0xc4bcb0, { x: -6400, y: 460, z: -200, castShadow: false }));
+      stageGroup.add(createVoxelBox(3600, 1100, 2200, 0x8e9da8, { x: -8200, y: 520, z: -4800, castShadow: false }));
+      stageGroup.add(createVoxelBox(4400, 1400, 2400, 0x8292a0, { x: -7800, y: 660, z: 4200, castShadow: false }));
+    }
+
+    // --- STAGE 2: JAPANESE GARDEN (日本庭園) WITH TOWERING PAGODA SPIRAL ---
+    function buildJapaneseGardenStage() {
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(28000, 28000),
+        new THREE.MeshLambertMaterial({ color: 0x677c57 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -2;
+      ground.receiveShadow = true;
+      stageGroup.add(ground);
+
+      const gravel = new THREE.Mesh(
+        new THREE.PlaneGeometry(6200, 5200),
+        new THREE.MeshLambertMaterial({ map: textures.zenGravel })
+      );
+      gravel.rotation.x = -Math.PI / 2;
+      gravel.position.y = 0.2;
+      gravel.receiveShadow = true;
+      stageGroup.add(gravel);
+
+      // TOWERING 5-STORY JAPANESE PAGODA inside the Pagoda Spiral at (1460, -720)
+      const pagoda = new THREE.Group();
+      pagoda.position.set(1460, 0, -720);
+      pagoda.add(createVoxelBox(340, 44, 340, 0x73706a, { x: 0, y: 22, z: 0, outlined: true }));
+      for (let tier = 0; tier < 5; tier++) {
+        const yBase = 44 + tier * 96;
+        const bodyW = 240 - tier * 24;
+        const roofW = 350 - tier * 30;
+        pagoda.add(createVoxelBox(bodyW, 74, bodyW, 0xa8362a, { x: 0, y: yBase + 37, z: 0, outlined: true }));
+        pagoda.add(createVoxelBox(bodyW + 10, 18, bodyW + 10, 0xeae4d6, { x: 0, y: yBase + 66, z: 0 }));
+        pagoda.add(createVoxelBox(roofW, 24, roofW, 0x303840, { x: 0, y: yBase + 86, z: 0, outlined: true }));
+      }
+      // Golden Spire Finial (Sorin)
+      pagoda.add(createVoxelBox(20, 140, 20, 0xd4a438, { x: 0, y: 590, z: 0 }));
+      stageGroup.add(pagoda);
+
+      // Expansive Jade Koi Lake beneath the Koi Pond Chasm
+      stageGroup.add(createVoxelBox(1820, 6, 1380, 0x2c6668, { x: -360, y: 1.5, z: -260, castShadow: false }));
+      for (let i = 0; i < 12; i++) {
+        const lx = -960 + (i * 115) % 1200;
+        const lz = -780 + (i * 137) % 960;
+        stageGroup.add(createVoxelBox(42, 3, 42, 0x4b7d53, { x: lx, y: 5, z: lz, rotY: i * 0.6, castShadow: false }));
+      }
+      const koiColors = [0xd4612c, 0xebe6dc, 0xd99e30, 0xc23e2b];
+      for (let k = 0; k < 10; k++) {
+        const koi = createVoxelBox(14, 8, 38, koiColors[k % koiColors.length], { x: -360, y: 6, z: -260 });
+        stageGroup.add(koi);
+        ambientAnimatedObjects.push({
+          type: 'koi', mesh: koi,
+          cx: -360 + (k % 2 === 0 ? -240 : 240), cz: -260 + (k % 3 - 1) * 180,
+          rx: 190 + k * 24, rz: 125 + k * 16, speed: 0.42 + k * 0.07, phase: k * 1.1
+        });
+      }
+
+      // Tea Pavilion on North Shore
+      const pavilion = new THREE.Group();
+      pavilion.position.set(-420, 0, -2380);
+      pavilion.add(createVoxelBox(640, 36, 380, 0x7c5a3c, { x: 0, y: 18, z: 0, outlined: true }));
+      [[-270, -150], [270, -150], [-270, 150], [270, 150]].forEach(([px, pz]) => {
+        pavilion.add(createVoxelBox(28, 240, 28, 0x5c3e26, { x: px, y: 138, z: pz }));
+      });
+      pavilion.add(createVoxelBox(740, 38, 460, 0x3b444c, { x: 0, y: 268, z: 0, outlined: true }));
+      stageGroup.add(pavilion);
+
+      // Vermilion Torii Avenue along the Eastern Perimeter
+      for (let tz = -400; tz <= 1200; tz += 400) {
+        const torii = new THREE.Group();
+        torii.position.set(2760, 0, tz);
+        torii.rotation.y = Math.PI / 2;
+        torii.add(createVoxelBox(36, 420, 36, 0xa8362a, { x: -165, y: 210, z: 0 }));
+        torii.add(createVoxelBox(36, 420, 36, 0xa8362a, { x:  165, y: 210, z: 0 }));
+        torii.add(createVoxelBox(490, 36, 48, 0xa8362a, { x: 0, y: 410, z: 0 }));
+        torii.add(createVoxelBox(520, 22, 56, 0x262930, { x: 0, y: 438, z: 0 }));
+        stageGroup.add(torii);
+      }
+
+      // Sakura, Japanese Maple & Pine Groves
+      const treeSpots = [
+        [-3100, -1800, 0xdca5b0], [-3000, 600, 0x4f754a], [-2800, 2100, 0xb84a36],
+        [3100, -1800, 0xdca5b0], [3250, 1420, 0x567a4e], [2100, 2350, 0xb84a36],
+        [-1850, -2550, 0x4f754a], [1950, -2550, 0xdca5b0], [0, 2500, 0xdca5b0]
+      ];
+      treeSpots.forEach(([tx, tz, col]) => buildVoxelTree(tx, tz, col, 0x5c3e26, 2.0));
+
+      // Wide Layered Misty Mountain Horizon Ring
+      const mtnRing = [
+        [-4800, -5600, 3600, 1550, 0x778896], [400, -6400, 4600, 1950, 0x697a8a],
+        [5200, -5400, 3800, 1480, 0x7b8c98], [-6200, 1200, 3200, 1250, 0x7c8d99],
+        [6400, 1600, 3400, 1320, 0x758694]
+      ];
+      mtnRing.forEach(([mx, mz, mw, mh, col]) => {
+        stageGroup.add(createVoxelBox(mw, mh, mw * 0.65, col, { x: mx, y: mh / 2 - 60, z: mz, castShadow: false }));
+      });
+
+      // Drifting Sakura Petals
+      for (let i = 0; i < 54; i++) {
+        const petal = createVoxelBox(12, 2, 12, 0xe8b5c2, {
+          x: (Math.random() - 0.5) * 5200, y: 80 + Math.random() * 680, z: (Math.random() - 0.5) * 4400,
+          castShadow: false, basic: true
+        });
+        stageGroup.add(petal);
+        ambientAnimatedObjects.push({
+          type: 'fall', mesh: petal,
+          vy: 28 + Math.random() * 24, drift: 18 + Math.random() * 22, phase: Math.random() * 6.28
+        });
+      }
+    }
+
+    // --- STAGE 3: JAPANESE GYMNASIUM (体育館) — COLOSSAL SPORTS HALL ---
+    function buildGymnasiumStage() {
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(6200, 5200),
+        new THREE.MeshLambertMaterial({ map: textures.gymFloor })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      stageGroup.add(floor);
+
+      // Court markings
+      stageGroup.add(createVoxelBox(4400, 1.5, 20, 0xebe6dc, { x: 0, y: 1, z: -1200, castShadow: false }));
+      stageGroup.add(createVoxelBox(4400, 1.5, 20, 0xebe6dc, { x: 0, y: 1, z:  1200, castShadow: false }));
+      stageGroup.add(createVoxelBox(20, 1.5, 2400, 0xebe6dc, { x: -2200, y: 1, z: 0, castShadow: false }));
+      stageGroup.add(createVoxelBox(20, 1.5, 2400, 0xebe6dc, { x:  2200, y: 1, z: 0, castShadow: false }));
+      stageGroup.add(createVoxelBox(20, 1.5, 2400, 0x2f517a, { x: 0, y: 1.2, z: 0, castShadow: false }));
+
+      // Elevated Gymnasium Stage with Burgundy Curtains
+      stageGroup.add(createVoxelBox(3400, 80, 720, 0x805535, { x: 0, y: 40, z: -2020, outlined: true }));
+      stageGroup.add(createVoxelBox(3400, 150, 40, 0x6e1f2d, { x: 0, y: 880, z: -1680, outlined: true }));
+      stageGroup.add(createVoxelBox(320, 800, 44, 0x7d2334, { x: -1540, y: 480, z: -1680, outlined: true }));
+      stageGroup.add(createVoxelBox(320, 800, 44, 0x7d2334, { x:  1540, y: 480, z: -1680, outlined: true }));
+
+      // Colossal Walls (5800 x 4800 x 1400) + Running Gallery + Ceiling Steel Trusses
+      const gymW = 5800, gymD = 4800, gymH = 1400;
+      stageGroup.add(createVoxelBox(gymW, gymH, 56, 0xcbc2b4, { x: 0, y: gymH / 2, z: -gymD / 2 }));
+      stageGroup.add(createVoxelBox(gymW, gymH, 56, 0xcbc2b4, { x: 0, y: gymH / 2, z: gymD / 2 }));
+
+      [-1, 1].forEach(side => {
+        const wx = side * (gymW / 2);
+        stageGroup.add(createVoxelBox(56, gymH, gymD, 0xcfc7ba, { x: wx, y: gymH / 2, z: 0 }));
+        stageGroup.add(createVoxelBox(64, 280, gymD, 0x946f4a, { x: wx - side * 6, y: 140, z: 0 }));
+        // Upper running gallery balcony
+        stageGroup.add(createVoxelBox(240, 32, gymD - 140, 0x575d66, { x: wx - side * 120, y: 680, z: 0 }));
+        stageGroup.add(createVoxelBox(18, 90, gymD - 140, 0x383e45, { x: wx - side * 230, y: 735, z: 0 }));
+        // High clerestory windows
+        for (let z = -1950; z <= 1950; z += 480) {
+          stageGroup.add(createVoxelBox(22, 220, 340, 0xdbe5e8, {
+            x: wx - side * 22, y: 1060, z, transparent: true, opacity: 0.55, castShadow: false
+          }));
+        }
+      });
+
+      // Massive overhead steel roof trusses
+      for (let z = -1900; z <= 1900; z += 620) {
+        stageGroup.add(createVoxelBox(gymW, 34, 34, 0x6b727a, { x: 0, y: gymH - 36, z, castShadow: false }));
+      }
+
+      // Basketball Hoops & Vaulting Boxes (Tobibako)
+      const buildHoop = (x, z, dir) => {
+        const h = new THREE.Group();
+        h.position.set(x, 0, z);
+        h.add(createVoxelBox(32, 380, 32, 0x3b424c, { x: 0, y: 190, z: 0 }));
+        h.add(createVoxelBox(140, 24, 24, 0x3b424c, { x: dir * 70, y: 350, z: 0 }));
+        h.add(createVoxelBox(16, 145, 210, 0xe8e4dc, { x: dir * 140, y: 370, z: 0, outlined: true }));
+        h.add(createVoxelBox(54, 10, 54, 0xc95224, { x: dir * 172, y: 325, z: 0 }));
+        stageGroup.add(h);
+      };
+      buildHoop(-2680, 140, 1);
+      buildHoop( 2680, 140, -1);
+
+      const tobiSpots = [[-420, -640], [1120, -520], [-1180, 740], [1320, 620], [180, 520]];
+      tobiSpots.forEach(([tx, tz]) => {
+        if (!isClearOfTrack(tx, tz, 145, 160)) return;
+        for (let tier = 0; tier < 5; tier++) {
+          const w = 108 - tier * 10;
+          stageGroup.add(createVoxelBox(w, 22, 130 - tier * 6, tier === 4 ? 0xd9cfc0 : 0xb38a5e, {
+            x: tx, y: 11 + tier * 22, z: tz, outlined: true
+          }));
+        }
+      });
+    }
+
+    // --- STAGE 4: SÃO PAULO COUNTRYSIDE (サンパウロの田舎) — EPIC GRAND TOUR ---
+    function buildSaoPauloCountrysideStage() {
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(28000, 28000),
+        new THREE.MeshLambertMaterial({ map: textures.brazilGround })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -2;
+      ground.receiveShadow = true;
+      stageGroup.add(ground);
+
+      // Rolling Serra Mountain Ranges ringing the vast horizon
+      const hills = [
+        [-5800, -5200, 4400, 1180, 0x6a7d48], [5600, -4800, 4200, 1280, 0x73854f],
+        [0, -6600, 6400, 1520, 0x5d7042], [-6400, 3200, 4000, 920, 0x87563c],
+        [6400, 3400, 4200, 980, 0x75874f], [0, 6800, 5800, 1050, 0x6c7e4c]
+      ];
+      hills.forEach(([hx, hz, hw, hh, col]) => {
+        stageGroup.add(createVoxelBox(hw, hh, hw * 0.70, col, { x: hx, y: hh / 2 - 60, z: hz, castShadow: false }));
+      });
+
+      // Colonial Paulista Fazenda Estate
+      const fazenda = new THREE.Group();
+      fazenda.position.set(120, 0, -3420);
+      fazenda.add(createVoxelBox(1040, 310, 480, 0xe8dfd0, { x: 0, y: 155, z: 0, outlined: true }));
+      fazenda.add(createVoxelBox(1160, 88, 580, 0xa84b2c, { x: 0, y: 350, z: 0, outlined: true }));
+      fazenda.add(createVoxelBox(880, 65, 380, 0x944024, { x: 0, y: 420, z: 0 }));
+      for (let x = -420; x <= 420; x += 210) {
+        fazenda.add(createVoxelBox(26, 270, 26, 0x5c3a21, { x, y: 135, z: 275 }));
+        fazenda.add(createVoxelBox(78, 112, 16, 0x2e5c82, { x, y: 185, z: 242 }));
+      }
+      stageGroup.add(fazenda);
+
+      // Multiple Spinning Farm Windmills
+      [[-3920, -2100], [4120, 1280], [-2400, 3200]].forEach(([mx, mz], idx) => {
+        const millBase = new THREE.Group();
+        millBase.position.set(mx, 0, mz);
+        millBase.rotation.y = idx * 0.8;
+        millBase.add(createVoxelBox(42, 480, 42, 0x6b4a30, { x: 0, y: 240, z: 0 }));
+        const blades = new THREE.Group();
+        blades.position.set(0, 450, 32);
+        for (let b = 0; b < 4; b++) {
+          blades.add(createVoxelBox(26, 175, 8, 0xd9cfc0, { x: 0, y: 0, z: 0, rotZ: (b * Math.PI) / 2 }));
+        }
+        millBase.add(blades);
+        stageGroup.add(millBase);
+        ambientAnimatedObjects.push({ type: 'spinZ', mesh: blades, speed: 1.2 + idx * 0.3 });
+      });
+
+      // Vast Coffee Plantation Fields (Cafezal)
+      for (let r = -2600; r <= 2600; r += 280) {
+        for (let c = -2000; c <= 1800; c += 300) {
+          if (isClearOfTrack(r, c, 175, 160)) {
+            stageGroup.add(createVoxelBox(64, 52, 64, 0x3b6336, { x: r, y: 26, z: c, outlined: true }));
+          }
+        }
+      }
+
+      // Iconic Tall Araucária Pines
+      const buildAraucaria = (x, z, scale = 1.4) => {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.add(createVoxelBox(26 * scale, 280 * scale, 26 * scale, 0x5c3e26, { x: 0, y: 140 * scale, z: 0 }));
+        g.add(createVoxelBox(210 * scale, 36 * scale, 210 * scale, 0x335732, { x: 0, y: 285 * scale, z: 0, outlined: true }));
+        g.add(createVoxelBox(130 * scale, 26 * scale, 130 * scale, 0x3f693d, { x: 0, y: 310 * scale, z: 0 }));
+        stageGroup.add(g);
+      };
+      [
+        [-4250, -600], [-4100, 1450], [4300, -1100], [4280, 920],
+        [-2200, -3200], [2350, -3120], [0, 3300], [-3600, 2800]
+      ].forEach(([x, z]) => buildAraucaria(x, z, 1.55));
+    }
+
+    // --- STAGE 5: PETER & THE WOLF SET — GIANT PINE TREE SPIRAL ---
+    function buildPeterAndTheWolfStage() {
+      const snow = new THREE.Mesh(
+        new THREE.PlaneGeometry(28000, 28000),
+        new THREE.MeshLambertMaterial({ map: textures.snowGround })
+      );
+      snow.rotation.x = -Math.PI / 2;
+      snow.position.y = -2;
+      snow.receiveShadow = true;
+      stageGroup.add(snow);
+
+      // COLOSSAL BIG PINE TREE anchoring the 2-Turn Pine Tree Spiral at (1280, -1240)
+      const bigPine = new THREE.Group();
+      bigPine.position.set(1280, 0, -1240);
+      bigPine.add(createVoxelBox(150, 560, 150, 0x523925, { x: 0, y: 280, z: 0, outlined: true }));
+      bigPine.add(createVoxelBox(440, 140, 440, 0x345947, { x: 0, y: 540, z: 0, outlined: true }));
+      bigPine.add(createVoxelBox(340, 120, 340, 0x3e6954, { x: 0, y: 650, z: 0 }));
+      bigPine.add(createVoxelBox(220, 90, 220, 0xeef3f8, { x: 0, y: 745, z: 0 }));
+      stageGroup.add(bigPine);
+
+      // Bobbing Blue Bird (Sasha) perched near the Big Tree crown
+      const bird = createVoxelBox(28, 20, 32, 0x3898d4, { x: 1280, y: 520, z: -960 });
+      stageGroup.add(bird);
+      ambientAnimatedObjects.push({ type: 'bob', mesh: bird, baseY: 520, amp: 18, speed: 3.4 });
+
+      // Grandfather's Cozy Russian Cottage & Stone Courtyard Wall
+      const cottage = new THREE.Group();
+      cottage.position.set(0, 0, 2480);
+      cottage.add(createVoxelBox(640, 280, 380, 0x7c5132, { x: 0, y: 140, z: 0, outlined: true }));
+      cottage.add(createVoxelBox(740, 86, 480, 0x8f343a, { x: 0, y: 315, z: 0, outlined: true }));
+      cottage.add(createVoxelBox(750, 26, 490, 0xeef3f8, { x: 0, y: 365, z: 0 }));
+      cottage.add(createVoxelBox(105, 105, 18, 0xf7d47c, { x: -160, y: 165, z: -195, basic: true }));
+      cottage.add(createVoxelBox(105, 105, 18, 0xf7d47c, { x:  160, y: 165, z: -195, basic: true }));
+      stageGroup.add(cottage);
+
+      // Huge Frozen Duck Pond with Paddling White Duck
+      stageGroup.add(createVoxelBox(1180, 6, 980, 0x7caac4, { x: -780, y: 1.5, z: -40, castShadow: false }));
+      const duck = new THREE.Group();
+      duck.position.set(-780, 12, -40);
+      duck.add(createVoxelBox(30, 22, 44, 0xf8fafc, { x: 0, y: 11, z: 0 }));
+      duck.add(createVoxelBox(20, 22, 20, 0xf8fafc, { x: 0, y: 28, z: 18 }));
+      duck.add(createVoxelBox(14, 9, 16, 0xe88b2a, { x: 0, y: 26, z: 32 }));
+      stageGroup.add(duck);
+      ambientAnimatedObjects.push({
+        type: 'koi', mesh: duck, cx: -780, cz: -40, rx: 190, rz: 130, speed: 0.55, phase: 0.4
+      });
+
+      // Snowy Russian Spruce Forest & Distant Frosted Hills
+      const pineSpots = [
+        [-3200, -1800], [-3300, -400], [-3150, 1120], [3200, -1800],
+        [3280, -240], [3180, 1280], [-1850, -2680], [2180, -2680]
+      ];
+      pineSpots.forEach(([px, pz]) => {
+        const p = new THREE.Group();
+        p.position.set(px, 0, pz);
+        p.add(createVoxelBox(36, 160, 36, 0x4c3524, { x: 0, y: 80, z: 0 }));
+        p.add(createVoxelBox(220, 120, 220, 0x325245, { x: 0, y: 190, z: 0, outlined: true }));
+        p.add(createVoxelBox(160, 105, 160, 0x3d6354, { x: 0, y: 295, z: 0 }));
+        p.add(createVoxelBox(110, 48, 110, 0xeef3f8, { x: 0, y: 365, z: 0 }));
+        stageGroup.add(p);
+      });
+
+      // High Soundstage Overhead Lighting Rigging Trusses
+      for (let z = -1800; z <= 1800; z += 1800) {
+        stageGroup.add(createVoxelBox(6400, 28, 28, 0x2c333f, { x: 0, y: 1580, z, castShadow: false }));
+        stageGroup.add(createVoxelBox(56, 44, 56, 0xfff0c4, { x: -1400, y: 1550, z, basic: true, castShadow: false }));
+        stageGroup.add(createVoxelBox(56, 44, 56, 0xfff0c4, { x:  1400, y: 1550, z, basic: true, castShadow: false }));
+      }
+
+      // Drifting Snowflakes
+      for (let i = 0; i < 60; i++) {
+        const flake = createVoxelBox(11, 11, 11, 0xf8fafc, {
+          x: (Math.random() - 0.5) * 5600, y: 60 + Math.random() * 780, z: (Math.random() - 0.5) * 4800,
+          castShadow: false, basic: true
+        });
+        stageGroup.add(flake);
+        ambientAnimatedObjects.push({
+          type: 'fall', mesh: flake,
+          vy: 34 + Math.random() * 28, drift: 16 + Math.random() * 20, phase: Math.random() * 6.28
+        });
+      }
+    }
+
+    // --- STAGE 6: SPIRAL MOUNTAIN SET — COLOSSAL MOONLIT FINALE ---
+    function buildSpiralMountainStage() {
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(28000, 28000),
+        new THREE.MeshLambertMaterial({ map: textures.nightGround })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -2;
+      ground.receiveShadow = true;
+      stageGroup.add(ground);
+
+      // Massive Glowing Harvest Moon behind Spiral Mountain
+      const moonGeo = new THREE.SphereGeometry(1250, 24, 18);
+      const moonMat = new THREE.MeshBasicMaterial({ color: 0xf4df92, fog: false });
+      const moon = new THREE.Mesh(moonGeo, moonMat);
+      moon.position.set(140, 1480, -6400);
+      stageGroup.add(moon);
+
+      // ICONIC SPIRAL MOUNTAIN centered directly inside the 2.25-Turn Helix at (140, -1780)!
+      const spiralHill = new THREE.Group();
+      spiralHill.position.set(140, 0, -1780);
+      const layers = [
+        [760, 160, 760, 0], [640, 160, 640, 155], [520, 160, 520, 310],
+        [400, 160, 400, 465], [260, 160, 260, 620]
+      ];
+      layers.forEach(([w, h, d, y], i) => {
+        spiralHill.add(createVoxelBox(w, h, d, i % 2 === 0 ? 0x1d212e : 0x252a3a, {
+          x: i * 12, y: y + h / 2, z: 0, rotZ: -0.05 * i, outlined: true
+        }));
+      });
+      // Curling spiral peak silhouetted against the moon
+      for (let s = 0; s < 16; s++) {
+        const ang = s * 0.45;
+        const rad = Math.max(22, 160 - s * 9);
+        const cx = 130 + Math.cos(ang) * rad;
+        const cy = 830 + Math.sin(ang) * rad;
+        const sz = Math.max(28, 66 - s * 2.4);
+        spiralHill.add(createVoxelBox(sz, sz, sz, 0x181c26, { x: cx, y: cy, z: 0 }));
+      }
+      stageGroup.add(spiralHill);
+
+      // Crooked Halloween Town Village Silhouettes on surrounding hills
+      const houseSpots = [
+        [-3880, -1620, 0.35], [-3760, 1220, -0.25], [3880, -1560, -0.4],
+        [3820, 1360, 0.3], [-1600, 3400, 0.15], [1800, 3300, -0.2]
+      ];
+      houseSpots.forEach(([hx, hz, ry]) => {
+        const h = new THREE.Group();
+        h.position.set(hx, 0, hz);
+        h.rotation.y = ry;
+        h.add(createVoxelBox(320, 420, 280, 0x2a2638, { x: 0, y: 210, z: 0, rotZ: 0.08, outlined: true }));
+        h.add(createVoxelBox(380, 150, 330, 0x1d1a29, { x: 22, y: 455, z: 0, rotZ: -0.09 }));
+        h.add(createVoxelBox(64, 86, 18, 0xf2a638, { x: -55, y: 240, z: 144, basic: true }));
+        h.add(createVoxelBox(64, 86, 18, 0xf2a638, { x:  65, y: 195, z: 144, basic: true }));
+        stageGroup.add(h);
+      });
+
+      // Crooked Gravestones & Glowing Jack-o'-Lanterns
+      for (let i = 0; i < 32; i++) {
+        const ang = (i / 32) * Math.PI * 2;
+        const dist = 2480 + (i % 3) * 460;
+        const gx = Math.cos(ang) * dist;
+        const gz = Math.sin(ang) * dist * 0.85;
+        if (!isClearOfTrack(gx, gz, 155, 160)) continue;
+        if (i % 2 === 0) {
+          stageGroup.add(createVoxelBox(58, 108, 20, 0x4c5263, {
+            x: gx, y: 54, z: gz, rotY: ang, rotZ: (i % 4 === 0 ? 0.14 : -0.14), outlined: true
+          }));
+        } else {
+          stageGroup.add(createVoxelBox(48, 44, 48, 0xd96b1f, { x: gx, y: 22, z: gz }));
+          stageGroup.add(createVoxelBox(28, 16, 50, 0xfce068, { x: gx, y: 24, z: gz, basic: true }));
+        }
+      }
+
+      // Floating Moonlit Ghost Wisps
+      for (let i = 0; i < 24; i++) {
+        const wisp = createVoxelBox(26, 34, 26, 0xc7e6f5, {
+          x: (Math.random() - 0.5) * 5400, y: 160 + Math.random() * 580, z: (Math.random() - 0.5) * 4600,
+          transparent: true, opacity: 0.62, basic: true, castShadow: false
+        });
+        stageGroup.add(wisp);
+        ambientAnimatedObjects.push({
+          type: 'bob', mesh: wisp, baseY: wisp.position.y, amp: 32, speed: 1.4 + Math.random() * 1.2
+        });
+      }
+    }
+
+    // =========================================================================
+    // 8. ARTICULATED FIDGETY KID + CHAIR + SCHOOL HAT 3D MODEL BUILDER
+    // =========================================================================
+    function buildChairMesh(chairIdx) {
+      const chair = new THREE.Group();
+      const seatY = 14;
+
+      if (chairIdx === 0) {
+        chair.add(createVoxelBox(14, 2.2, 14, 0x9e7147, { x: 0, y: seatY, z: 0 }));
+        chair.add(createVoxelBox(14, 9.5, 2.0, 0x9e7147, { x: 0, y: seatY + 11, z: -6.2 }));
+        [[-5.8, -5.8], [5.8, -5.8], [-5.8, 5.8], [5.8, 5.8]].forEach(([lx, lz]) => {
+          chair.add(createVoxelBox(1.6, seatY, 1.6, 0x525a63, { x: lx, y: seatY / 2, z: lz }));
+        });
+        [-5.8, 5.8].forEach(lx => {
+          chair.add(createVoxelBox(1.5, 14, 1.5, 0x525a63, { x: lx, y: seatY + 7, z: -6.2 }));
+        });
+      } else if (chairIdx === 1) {
+        chair.add(createVoxelBox(16, 3.2, 15, 0x2d3748, { x: 0, y: seatY, z: 0 }));
+        chair.add(createVoxelBox(15, 13, 2.8, 0x334155, { x: 0, y: seatY + 10.5, z: -6.8 }));
+        [-8.2, 8.2].forEach(ax => {
+          chair.add(createVoxelBox(1.8, 6.5, 11, 0x1e293b, { x: ax, y: seatY + 4.5, z: -0.5 }));
+        });
+        chair.add(createVoxelBox(2.6, seatY - 3, 2.6, 0x475569, { x: 0, y: (seatY + 2) / 2, z: 0 }));
+        for (let i = 0; i < 5; i++) {
+          const ang = (i / 5) * Math.PI * 2;
+          chair.add(createVoxelBox(2.2, 1.8, 9.5, 0x334155, {
+            x: Math.sin(ang) * 4.5, y: 2.8, z: Math.cos(ang) * 4.5, rotY: ang
+          }));
+          chair.add(createVoxelBox(2.4, 2.4, 2.4, 0x0f172a, {
+            x: Math.sin(ang) * 8.6, y: 1.2, z: Math.cos(ang) * 8.6
+          }));
+        }
+      } else if (chairIdx === 2) {
+        chair.add(createVoxelBox(15, 2.8, 15, 0xb08254, { x: 0, y: seatY, z: 0 }));
+        [[-5.5, -5.5], [5.5, -5.5], [-5.5, 5.5], [5.5, 5.5]].forEach(([lx, lz]) => {
+          chair.add(createVoxelBox(2.1, seatY, 2.1, 0x8c6038, {
+            x: lx, y: seatY / 2, z: lz, rotZ: lx > 0 ? -0.07 : 0.07, rotX: lz > 0 ? 0.07 : -0.07
+          }));
+        });
+        chair.add(createVoxelBox(11, 1.5, 1.5, 0x7d5330, { x: 0, y: 5.5, z: -5.5 }));
+        chair.add(createVoxelBox(11, 1.5, 1.5, 0x7d5330, { x: 0, y: 5.5, z:  5.5 }));
+      } else {
+        chair.add(createVoxelBox(15, 2.2, 14, 0x3b638c, { x: 0, y: seatY, z: 0 }));
+        chair.add(createVoxelBox(15, 8.5, 2.2, 0x3b638c, { x: 0, y: seatY + 11, z: -6.4 }));
+        [-6.6, 6.6].forEach(lx => {
+          chair.add(createVoxelBox(1.4, 17, 1.4, 0x94a3b8, { x: lx, y: 7.5, z: 0, rotX: 0.42 }));
+          chair.add(createVoxelBox(1.4, 17, 1.4, 0x94a3b8, { x: lx, y: 7.5, z: 0, rotX: -0.42 }));
+          chair.add(createVoxelBox(1.4, 15, 1.4, 0x94a3b8, { x: lx, y: seatY + 7.5, z: -6.4 }));
+        });
+      }
+      return chair;
+    }
+
+    function createFidgetyChairModel(charDef, chairIdx, hatIdx) {
+      const root = new THREE.Group();
+      const tiltGroup = new THREE.Group();
+      root.add(tiltGroup);
+
+      const chairRockPivot = new THREE.Group();
+      chairRockPivot.position.set(0, 0, -6);
+      tiltGroup.add(chairRockPivot);
+
+      const chairWrap = new THREE.Group();
+      chairWrap.position.set(0, 0, 6);
+      chairWrap.add(buildChairMesh(chairIdx));
+      chairRockPivot.add(chairWrap);
+
+      const kidGroup = new THREE.Group();
+      const postureId = charDef.id;
+      if (postureId === 4) {
+        tiltGroup.add(kidGroup);
+        kidGroup.position.set(0, 14, 15);
+      } else {
+        chairWrap.add(kidGroup);
+        kidGroup.position.set(0, 15.5, 0);
+      }
+
+      const torso = new THREE.Group();
+      kidGroup.add(torso);
+      torso.add(createVoxelBox(9.5, 11.5, 6.2, charDef.shirt, { x: 0, y: 5.8, z: 0 }));
+      torso.add(createVoxelBox(9.2, 4.2, 6.4, charDef.shorts, { x: 0, y: 1.5, z: 0 }));
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 12.2, 0);
+      torso.add(headGroup);
+      headGroup.add(createVoxelBox(8.2, 8.2, 8.2, charDef.skin, { x: 0, y: 4.1, z: 0 }));
+      headGroup.add(createVoxelBox(8.6, 2.8, 8.6, charDef.hair, { x: 0, y: 7.4, z: -0.3 }));
+      headGroup.add(createVoxelBox(1.3, 1.5, 1.0, 0x1e1b18, { x: -2.0, y: 4.5, z: 4.0 }));
+      headGroup.add(createVoxelBox(1.3, 1.5, 1.0, 0x1e1b18, { x:  2.0, y: 4.5, z: 4.0 }));
+
+      const hatDef = HAT_DEFS[hatIdx] || HAT_DEFS[0];
+      if (hatDef.hex !== null) {
+        headGroup.add(createVoxelBox(9.2, 3.8, 9.2, hatDef.hex, { x: 0, y: 8.8, z: 0 }));
+        headGroup.add(createVoxelBox(8.8, 1.1, 4.4, hatDef.hex, { x: 0, y: 7.2, z: 5.6 }));
+      }
+
+      const makeLimb = (w, h, d, col, yOff) => {
+        const pivot = new THREE.Group();
+        pivot.add(createVoxelBox(w, h, d, col, { x: 0, y: yOff, z: 0 }));
+        return pivot;
+      };
+      const leftArm = makeLimb(2.8, 9.2, 2.8, charDef.shirt, -4.0);
+      leftArm.position.set(-6.0, 10.6, 0);
+      const rightArm = makeLimb(2.8, 9.2, 2.8, charDef.shirt, -4.0);
+      rightArm.position.set(6.0, 10.6, 0);
+      torso.add(leftArm, rightArm);
+
+      const leftLeg = makeLimb(3.2, 10.5, 3.2, charDef.skin, -5.0);
+      leftLeg.position.set(-2.6, 1.0, 0.6);
+      leftLeg.add(createVoxelBox(3.4, 2.8, 4.6, 0xf1f5f9, { x: 0, y: -9.6, z: 0.8 }));
+      const rightLeg = makeLimb(3.2, 10.5, 3.2, charDef.skin, -5.0);
+      rightLeg.position.set(2.6, 1.0, 0.6);
+      rightLeg.add(createVoxelBox(3.4, 2.8, 4.6, 0xf1f5f9, { x: 0, y: -9.6, z: 0.8 }));
+      kidGroup.add(leftLeg, rightLeg);
+
+      const marker = createVoxelBox(5, 5, 5, 0xf59e0b, { x: 0, y: 56, z: 0, rotZ: Math.PI / 4, basic: true, castShadow: false });
+      marker.visible = false;
+      root.add(marker);
+
+      return {
+        root, tiltGroup, chairRockPivot, chairWrap, kidGroup,
+        torso, headGroup, leftArm, rightArm, leftLeg, rightLeg, marker
+      };
+    }
+
+    function applyPostureAnimation(m, postureId, phase, speedNorm, effort, visualTilt, dangerShake) {
+      const s = Math.sin(phase);
+      const c = Math.cos(phase);
+      const amp = 0.45 + Math.min(1.2, speedNorm) * 0.55;
+
+      m.tiltGroup.rotation.set(0, 0, visualTilt + dangerShake);
+      m.chairRockPivot.rotation.set(0, 0, 0);
+      m.chairRockPivot.position.set(0, 0, -6);
+      m.kidGroup.rotation.set(0, 0, 0);
+      m.torso.rotation.set(0, 0, 0);
+      m.headGroup.rotation.set(0, 0, 0);
+
+      if (postureId === 0) {
+        m.chairRockPivot.rotation.x = -0.34 - Math.abs(s) * 0.20 * effort - Math.min(1, speedNorm) * 0.14;
+        m.torso.rotation.x = 0.24 + s * 0.14 * amp;
+        m.headGroup.rotation.x = -0.18;
+        m.leftArm.rotation.set(-0.9 + s * 0.45 * amp, 0, -0.45);
+        m.rightArm.rotation.set(-0.9 - s * 0.45 * amp, 0, 0.45);
+        m.leftLeg.rotation.set(-1.15 + s * 0.35 * amp, 0, 0);
+        m.rightLeg.rotation.set(-1.15 - s * 0.35 * amp, 0, 0);
+      } else if (postureId === 1) {
+        m.kidGroup.rotation.y = Math.PI;
+        m.chairRockPivot.rotation.x = -0.06 + s * 0.16 * effort;
+        m.chairRockPivot.position.y = Math.max(0, s) * 2.8 * amp;
+        m.torso.rotation.x = 0.28 + c * 0.12 * amp;
+        m.headGroup.rotation.y = Math.PI * 0.15 * s;
+        m.leftArm.rotation.set(-1.05 + c * 0.2, 0, -0.22);
+        m.rightArm.rotation.set(-1.05 + c * 0.2, 0, 0.22);
+        m.leftLeg.rotation.set(-0.35 + s * 0.42 * amp, 0, -0.35);
+        m.rightLeg.rotation.set(-0.35 - s * 0.42 * amp, 0, 0.35);
+      } else if (postureId === 2) {
+        m.kidGroup.rotation.y = 0.58;
+        m.chairRockPivot.rotation.z = s * 0.12 * effort;
+        m.chairRockPivot.rotation.x = -0.10 + c * 0.08 * effort;
+        m.torso.rotation.set(-0.26, 0, -0.22 + s * 0.12 * amp);
+        m.leftArm.rotation.set(-0.3, 0, -0.65 + s * 0.25);
+        m.rightArm.rotation.set(-0.7 + c * 0.3, 0, 0.45);
+        m.leftLeg.rotation.set(-1.25 + s * 0.55 * amp, 0, -0.15);
+        m.rightLeg.rotation.set(-1.05 - s * 0.55 * amp, 0, 0.25);
+      } else if (postureId === 3) {
+        const hop = Math.max(0, s);
+        m.chairRockPivot.position.y = hop * 4.5 * amp;
+        m.chairRockPivot.rotation.x = -0.12 + c * 0.14 * effort;
+        m.kidGroup.position.y = 20 + hop * 2.5;
+        m.torso.rotation.x = 0.34 - hop * 0.22;
+        m.leftArm.rotation.set(-0.85 - hop * 0.4, 0, -0.35);
+        m.rightArm.rotation.set(-0.85 - hop * 0.4, 0, 0.35);
+        m.leftLeg.rotation.set(-1.45 + hop * 0.35, 0, -0.2);
+        m.rightLeg.rotation.set(-1.45 + hop * 0.35, 0, 0.2);
+      } else if (postureId === 4) {
+        m.kidGroup.position.set(0, 12 + Math.abs(s) * 2.2 * amp, 14.5);
+        m.torso.rotation.x = 0.28 + Math.min(1, speedNorm) * 0.16;
+        m.chairRockPivot.position.set(0, Math.max(0, c) * 2.4 * amp, -7.5);
+        m.chairRockPivot.rotation.x = 0.22 + Math.abs(s) * 0.14 * amp;
+        m.chairRockPivot.rotation.y = s * 0.12 * amp;
+        m.leftArm.rotation.set(0.95 + s * 0.15, 0, -0.18);
+        m.rightArm.rotation.set(0.95 - s * 0.15, 0, 0.18);
+        m.leftLeg.rotation.set(s * 0.92 * amp, 0, 0);
+        m.rightLeg.rotation.set(-s * 0.92 * amp, 0, 0);
+      } else {
+        const wave = Math.sin(phase * 0.85);
+        m.chairRockPivot.rotation.x = -0.42 + wave * 0.32 * effort;
+        m.torso.rotation.x = -0.35 - wave * 0.24 * amp;
+        m.headGroup.rotation.x = 0.35;
+        m.leftArm.rotation.set(-1.35 + wave * 0.55, 0, -0.38);
+        m.rightArm.rotation.set(-1.35 + wave * 0.55, 0, 0.38);
+        m.leftLeg.rotation.set(-1.45 - wave * 0.38, 0, -0.12);
+        m.rightLeg.rotation.set(-1.45 + wave * 0.38, 0, 0.12);
+      }
+    }
+
+    // =========================================================================
+    // 9. FOREGROUND SPINNING SHOWCASE + LIVE SLIGHT-MOSAIC STAGE MENU PASS
+    // =========================================================================
+    function initShowcaseSpace() {
+      showcaseScene = new THREE.Scene();
+      showcaseCamera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 2, 2000);
+
+      const sAmbient = new THREE.AmbientLight(0xd4dce8, 0.95);
+      const sHemi = new THREE.HemisphereLight(0xf8fafc, 0x475569, 0.65);
+      const sKey = new THREE.DirectionalLight(0xfff4e0, 1.35);
+      sKey.position.set(140, 220, 220);
+      const sRim = new THREE.DirectionalLight(0x93c5fd, 0.65);
+      sRim.position.set(-180, 120, -160);
+      showcaseScene.add(sAmbient, sHemi, sKey, sRim);
+
+      showcaseGroup = new THREE.Group();
+      showcaseScene.add(showcaseGroup);
+
+      const starCount = 140;
+      const starPositions = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const r = 65 + Math.random() * 210;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        starPositions[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
+        starPositions[i * 3 + 1] = r * Math.cos(phi) * 0.65;
+        starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+      showcaseStars = new THREE.Points(
+        starGeo,
+        new THREE.PointsMaterial({ color: 0xf8fafc, size: 2.2, transparent: true, opacity: 0.65 })
+      );
+      showcaseGroup.add(showcaseStars);
+
+      const ring1 = new THREE.Mesh(
+        new THREE.RingGeometry(27, 29, 48),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.34 })
+      );
+      ring1.rotation.x = -Math.PI / 2;
+      ring1.position.y = -4;
+      showcaseGroup.add(ring1);
+
+      const ring2 = new THREE.Mesh(
+        new THREE.RingGeometry(40, 41.2, 48),
+        new THREE.MeshBasicMaterial({ color: 0xfde68a, side: THREE.DoubleSide, transparent: true, opacity: 0.22 })
+      );
+      ring2.rotation.x = -Math.PI / 2 + 0.14;
+      ring2.position.y = -8;
+      showcaseGroup.add(ring2);
+
+      const rtW = Math.max(1, Math.floor(window.innerWidth));
+      const rtH = Math.max(1, Math.floor(window.innerHeight));
+      mosaicRenderTarget = new THREE.WebGLRenderTarget(rtW, rtH, {
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.NearestFilter
+      });
+
+      mosaicScene = new THREE.Scene();
+      mosaicCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      menuBgCamera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 10, 36000);
+
+      mosaicMaterial = new THREE.ShaderMaterial({
+        uniforms: {
+          tDiffuse: { value: mosaicRenderTarget.texture },
+          uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+          uTileSize: { value: 9.0 }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 0.0, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D tDiffuse;
+          uniform vec2 uResolution;
+          uniform float uTileSize;
+          varying vec2 vUv;
+
+          vec3 acesTone(vec3 x) {
+            return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+          }
+
+          void main() {
+            vec2 tiles = max(vec2(1.0), uResolution / uTileSize);
+            vec2 tileUv = (floor(vUv * tiles) + 0.5) / tiles;
+            vec2 cell = fract(vUv * tiles);
+
+            vec3 col = texture2D(tDiffuse, tileUv).rgb;
+            col = acesTone(col * 0.96);
+
+            float bevel = smoothstep(0.0, 0.10, cell.x) * smoothstep(0.0, 0.10, cell.y)
+                        * smoothstep(0.0, 0.10, 1.0 - cell.x) * smoothstep(0.0, 0.10, 1.0 - cell.y);
+            col *= mix(0.92, 1.02, bevel);
+
+            float vig = distance(vUv, vec2(0.36, 0.5));
+            col *= clamp(0.84 - vig * 0.30, 0.42, 0.88);
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+        depthTest: false,
+        depthWrite: false
+      });
+
+      mosaicScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mosaicMaterial));
+      rebuildShowcaseCharacter();
+    }
+
+    function rebuildShowcaseCharacter() {
+      if (!showcaseGroup) return;
+      if (showcaseModelObj) showcaseGroup.remove(showcaseModelObj.root);
+      const charDef = CHARACTER_DEFS[selectedCharIdx];
+      showcaseModelObj = createFidgetyChairModel(charDef, selectedChairIdx, selectedHatIdx);
+      showcaseModelObj.root.scale.setScalar(1.38);
+      showcaseModelObj.root.position.set(0, -18, 0);
+      showcaseModelObj.root.rotation.y = showcaseSpinAngle;
+      showcaseGroup.add(showcaseModelObj.root);
+      updateStudioLabels();
+    }
+
+    function setStudioModeVisible(isMenu) {
+      if (stageGroup) stageGroup.visible = true;
+      if (trackGroup) trackGroup.visible = true;
+      if (racersGroup) racersGroup.visible = !isMenu;
+      if (particlesGroup) particlesGroup.visible = !isMenu;
+      applyStageLighting(currentStageIdx);
+    }
+
+    // =========================================================================
+    // 10. RACERS, PARTICLES & COASTER / SPIRAL / LOOP SLOT-CAR PHYSICS
+    // =========================================================================
+    function spawnBurstParticles(origin, colorHex, count = 8) {
+      if (!particlesGroup) return;
+      for (let i = 0; i < count; i++) {
+        const mesh = createVoxelBox(4.2, 4.2, 4.2, colorHex, {
+          x: origin.x + (Math.random() - 0.5) * 14,
+          y: origin.y + 4 + Math.random() * 10,
+          z: origin.z + (Math.random() - 0.5) * 14,
+          castShadow: false, basic: true
+        });
+        particlesGroup.add(mesh);
+        particles.push({
+          mesh,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * 130,
+            60 + Math.random() * 110,
+            (Math.random() - 0.5) * 130
+          ),
+          life: 0.45 + Math.random() * 0.35
+        });
+      }
+    }
+
+    function updateParticles(dt) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          particlesGroup.remove(p.mesh);
+          particles.splice(i, 1);
+          continue;
+        }
+        p.vel.y -= 320 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.scale.setScalar(Math.max(0.1, p.life * 6.5));
+      }
+    }
+
+    function updateAmbientStage(dt, elapsedSec) {
+      for (let i = 0; i < ambientAnimatedObjects.length; i++) {
+        const obj = ambientAnimatedObjects[i];
+        if (obj.type === 'koi') {
+          const t = elapsedSec * obj.speed + obj.phase;
+          const nx = obj.cx + Math.cos(t) * obj.rx;
+          const nz = obj.cz + Math.sin(t) * obj.rz;
+          const dx = -Math.sin(t) * obj.rx;
+          const dz = Math.cos(t) * obj.rz;
+          obj.mesh.position.set(nx, obj.mesh.position.y, nz);
+          obj.mesh.rotation.y = Math.atan2(dx, dz);
+        } else if (obj.type === 'fall') {
+          obj.mesh.position.y -= obj.vy * dt;
+          obj.mesh.position.x += Math.sin(elapsedSec * 1.4 + obj.phase) * obj.drift * dt;
+          obj.mesh.rotation.y += dt * 1.8;
+          if (obj.mesh.position.y < 10) obj.mesh.position.y = 720 + Math.random() * 160;
+        } else if (obj.type === 'bob') {
+          obj.mesh.position.y = obj.baseY + Math.sin(elapsedSec * obj.speed) * obj.amp;
+        } else if (obj.type === 'spinZ') {
+          obj.mesh.rotation.z -= dt * obj.speed;
+        }
+      }
+    }
+
+    function spawnRacers() {
+      if (racersGroup) scene.remove(racersGroup);
+      racersGroup = new THREE.Group();
+      scene.add(racersGroup);
+
+      if (particlesGroup) scene.remove(particlesGroup);
+      particlesGroup = new THREE.Group();
+      scene.add(particlesGroup);
+      particles = [];
+      racers = [];
+
+      const otherCharIds = CHARACTER_DEFS.map(c => c.id).filter(id => id !== selectedCharIdx);
+      const lineup = [
+        { charDef: CHARACTER_DEFS[selectedCharIdx], chairIdx: selectedChairIdx, hatIdx: selectedHatIdx, isPlayer: true, laneIdx: 1 },
+        { charDef: CHARACTER_DEFS[otherCharIds[0]], chairIdx: (selectedChairIdx + 1) % 4, hatIdx: 1, isPlayer: false, laneIdx: 0 },
+        { charDef: CHARACTER_DEFS[otherCharIds[1]], chairIdx: (selectedChairIdx + 2) % 4, hatIdx: 4, isPlayer: false, laneIdx: 2 },
+        { charDef: CHARACTER_DEFS[otherCharIds[2]], chairIdx: (selectedChairIdx + 3) % 4, hatIdx: 5, isPlayer: false, laneIdx: 3 }
+      ];
+
+      const aiProfiles = [
+        { skill: 0.96, caution: 0.94 },
+        { skill: 0.92, caution: 0.90 },
+        { skill: 0.99, caution: 0.98 }
+      ];
+      let aiPtr = 0;
+
+      lineup.forEach((entry, idx) => {
+        const model = createFidgetyChairModel(entry.charDef, entry.chairIdx, entry.hatIdx);
+        model.marker.visible = entry.isPlayer;
+        racersGroup.add(model.root);
+
+        const racer = {
+          id: idx,
+          charDef: entry.charDef,
+          chairIdx: entry.chairIdx,
+          hatIdx: entry.hatIdx,
+          isPlayer: entry.isPlayer,
+          model,
+          laneOffset: LANE_OFFSETS[entry.laneIdx],
+          distance: -18,
+          lap: 1,
+          speed: 0,
+          stress: 0,
+          overLimitTime: 0,
+          derailed: false,
+          derailTimer: 0,
+          derailCount: 0,
+          derailVel: new THREE.Vector3(),
+          derailPos: new THREE.Vector3(),
+          derailRot: new THREE.Vector3(),
+          derailSpin: new THREE.Vector3(),
+          airborne: false,
+          activeGap: null,
+          jumpWillClear: true,
+          jumpLaunchSpeed: 0,
+          jumpElapsed: 0,
+          jumpVisualPos: new THREE.Vector3(),
+          nearJumpWarning: false,
+          loopApexSoundPlayed: false,
+          wasInLiftHill: false,
+          wasInMegaDrop: false,
+          wasInSpiral: false,
+          finished: false,
+          finishTime: 0,
+          scootPhase: Math.random() * Math.PI * 2,
+          visualTilt: 0,
+          throttleHeld: false,
+          ai: entry.isPlayer ? null : aiProfiles[aiPtr++]
+        };
+
+        racers.push(racer);
+        positionRacerOnTrack(racer, 0.016);
+      });
+
+      if (gameState === 'menu' && racersGroup) racersGroup.visible = false;
+    }
+
+    const _racerBasisMat = new THREE.Matrix4();
+    const _racerXAxis = new THREE.Vector3();
+
+    function positionRacerOnTrack(racer, dt) {
+      const frame = sampleTrackAt(racer.distance);
+      const deckY = 4.6;
+
+      if (racer.derailed) {
+        racer.derailVel.y -= 520 * dt;
+        racer.derailPos.addScaledVector(racer.derailVel, dt);
+        if (racer.derailPos.y < frame.pos.y + deckY) {
+          racer.derailPos.y = frame.pos.y + deckY;
+          racer.derailVel.y *= -0.35;
+          racer.derailVel.x *= 0.84;
+          racer.derailVel.z *= 0.84;
+        }
+        racer.derailRot.addScaledVector(racer.derailSpin, dt);
+        racer.model.root.position.copy(racer.derailPos);
+        racer.model.tiltGroup.rotation.set(racer.derailRot.x, racer.derailRot.y, racer.derailRot.z);
+        return frame;
+      }
+
+      if (racer.airborne && racer.activeGap) {
+        const g = racer.activeGap;
+        const wrapped = ((racer.distance % trackData.totalLength) + trackData.totalLength) % trackData.totalLength;
+        let prog = (wrapped - g.startDist) / g.gapLength;
+        if (prog < -0.5) prog += trackData.totalLength / g.gapLength;
+        const u = Math.max(0, Math.min(1.2, prog));
+
+        const pStart = g.launchPos.clone().addScaledVector(g.launchRight, racer.laneOffset).addScaledVector(g.launchUp, deckY);
+        const pEnd = g.landPos.clone().addScaledVector(g.landRight, racer.laneOffset).addScaledVector(g.landUp, deckY);
+        const flightPos = new THREE.Vector3().lerpVectors(pStart, pEnd, Math.min(1, u));
+
+        if (racer.jumpWillClear) {
+          const excessSpd = Math.max(0, racer.jumpLaunchSpeed - g.minSpeed);
+          const peakH = 66 + Math.min(76, excessSpd * 0.24);
+          flightPos.y += Math.sin(Math.min(1, u) * Math.PI) * peakH;
+        } else {
+          const weakArc = Math.sin(Math.min(0.6, u) * Math.PI) * 24;
+          const fallDrop = u > 0.28 ? Math.pow((u - 0.28) * 2.2, 2) * 195 : 0;
+          flightPos.y += weakArc - fallDrop;
+        }
+
+        racer.jumpVisualPos.copy(flightPos);
+        racer.model.root.position.copy(flightPos);
+
+        const dir = new THREE.Vector3().lerpVectors(g.launchTan, g.landTan, Math.min(1, u)).normalize();
+        const pitchOffset = racer.jumpWillClear ? (0.34 - u * 0.56) : (0.18 - u * 1.45);
+        const pitchedTan = dir.clone();
+        pitchedTan.y += pitchOffset;
+        pitchedTan.normalize();
+        const upVec = new THREE.Vector3(0, 1, 0);
+        const rightVec = new THREE.Vector3().crossVectors(pitchedTan, upVec).normalize();
+        upVec.crossVectors(rightVec, pitchedTan).normalize();
+        _racerXAxis.copy(rightVec).negate();
+        _racerBasisMat.makeBasis(_racerXAxis, upVec, pitchedTan);
+        racer.model.root.quaternion.setFromRotationMatrix(_racerBasisMat);
+
+        racer.scootPhase += dt * 16;
+        applyPostureAnimation(racer.model, racer.charDef.id, racer.scootPhase, 0.95, 1.0, 0, 0);
+        return frame;
+      }
+
+      const worldPos = new THREE.Vector3()
+        .copy(frame.pos)
+        .addScaledVector(frame.right, racer.laneOffset)
+        .addScaledVector(frame.up, deckY);
+
+      racer.model.root.position.copy(worldPos);
+      _racerXAxis.copy(frame.right).negate();
+      _racerBasisMat.makeBasis(_racerXAxis, frame.up, frame.tangent);
+      racer.model.root.quaternion.setFromRotationMatrix(_racerBasisMat);
+
+      const speedNorm = Math.min(1.4, racer.speed / trackData.stageDef.maxSpeed);
+      const effort = racer.throttleHeld ? 1.0 : 0.35;
+      racer.scootPhase += dt * (4.2 + speedNorm * 19 + (racer.throttleHeld ? 4.5 : 0));
+
+      const turnSign = frame.curvature >= 0 ? 1 : -1;
+      const targetTilt = frame.isLoop ? 0 : turnSign * Math.min(0.52, Math.pow(racer.stress, 1.45) * 0.44);
+      racer.visualTilt += (targetTilt - racer.visualTilt) * Math.min(1, dt * 11);
+
+      const dangerShake = (!frame.isLoop && racer.stress > 0.78)
+        ? Math.sin(performance.now() * 0.05) * (racer.stress - 0.78) * 0.22
+        : 0;
+
+      applyPostureAnimation(racer.model, racer.charDef.id, racer.scootPhase, speedNorm, effort, racer.visualTilt, dangerShake);
+
+      if (racer.isPlayer) {
+        racer.model.marker.position.y = 56 + Math.sin(performance.now() * 0.006) * 3.5;
+        racer.model.marker.rotation.y += dt * 2.5;
+      }
+
+      return frame;
+    }
+
+    function updateRacerPhysics(racer, dt, playerProgress) {
+      const stageDef = trackData.stageDef;
+
+      if (racer.derailed) {
+        racer.derailTimer -= dt;
+        positionRacerOnTrack(racer, dt);
+        if (racer.derailTimer <= 0) {
+          racer.derailed = false;
+          racer.speed = 310;
+          racer.stress = 0;
+          racer.overLimitTime = 0;
+          racer.visualTilt = 0;
+          racer.model.tiltGroup.rotation.set(0, 0, 0);
+          spawnBurstParticles(racer.model.root.position, 0xe8e1d3, 8);
+        }
+        return;
+      }
+
+      if (racer.airborne && racer.activeGap) {
+        const g = racer.activeGap;
+        racer.jumpElapsed += dt;
+        const flySpeed = Math.max(260, racer.jumpLaunchSpeed);
+        racer.distance += flySpeed * dt;
+
+        const wrapped = ((racer.distance % trackData.totalLength) + trackData.totalLength) % trackData.totalLength;
+        let prog = (wrapped - g.startDist) / g.gapLength;
+        if (prog < -0.5) prog += trackData.totalLength / g.gapLength;
+
+        if (racer.jumpWillClear && prog >= 1.0) {
+          racer.airborne = false;
+          racer.activeGap = null;
+          racer.speed = Math.min(stageDef.maxSpeed * 1.18, Math.max(racer.speed, g.minSpeed + 55));
+          spawnBurstParticles(racer.jumpVisualPos, 0xf59e0b, 10);
+          if (racer.isPlayer) {
+            SoundFX.playLand();
+            showBanner('CHASM CLEARED!', 'Awesome air!', 750);
+          }
+        } else if (!racer.jumpWillClear && prog >= 0.72) {
+          racer.airborne = false;
+          racer.activeGap = null;
+          racer.derailCount++;
+          racer.distance -= (g.gapLength * 0.72 + 260);
+          racer.speed = 360;
+          racer.stress = 0;
+          racer.overLimitTime = 0;
+          spawnBurstParticles(racer.jumpVisualPos, 0xef4444, 14);
+          if (racer.isPlayer) {
+            SoundFX.playDerail();
+            showBanner('TOO SLOW FOR CHASM!', 'Hold SPACE before the launch ramp!', 1100);
+          }
+        }
+        positionRacerOnTrack(racer, dt);
+        return;
+      }
+
+      let throttle = false;
+      if (racer.finished) throttle = racer.speed < 250;
+      else if (racer.isPlayer) throttle = isSpaceDown;
+      else throttle = computeAIThrottle(racer, playerProgress);
+      racer.throttleHeld = throttle;
+
+      const currentFrame = sampleTrackAt(racer.distance);
+
+      // Event Banners & Audio Triggers for Lift Hill, Mega Drop & Spiral
+      if (racer.isPlayer && !racer.finished) {
+        if (currentFrame.isLiftHill && !racer.wasInLiftHill) {
+          showBanner('LIFT HILL!', 'Hold SPACE for chain-lift climb!', 850);
+        }
+        if (currentFrame.isMegaDrop && !racer.wasInMegaDrop) {
+          SoundFX.playDropWhoosh();
+          showBanner('MEGA DROP!', 'Roller-coaster plunge!', 900);
+        }
+        if (currentFrame.isSpiral && !racer.wasInSpiral) {
+          showBanner('SPIRAL!', 'Carve the helix!', 850);
+        }
+      }
+      racer.wasInLiftHill = currentFrame.isLiftHill;
+      racer.wasInMegaDrop = currentFrame.isMegaDrop;
+      racer.wasInSpiral = currentFrame.isSpiral;
+
+      // Longitudinal Slot-Car Speed + Coaster Lift Assist + Mega Drop Overdrive
+      const topCap = currentFrame.isMegaDrop
+        ? stageDef.maxSpeed * 1.38
+        : (currentFrame.isLoop ? stageDef.maxSpeed * 1.15 : stageDef.maxSpeed);
+      const maxSpd = topCap * (racer.isPlayer ? 1.0 : racer.ai.skill);
+      const accel = (currentFrame.isLoop ? 850 : 750) * (1 - 0.28 * Math.min(1, racer.speed / maxSpd));
+      const coastBrake = 490;
+
+      if (throttle) {
+        racer.speed = Math.min(maxSpd, racer.speed + accel * dt);
+      } else {
+        racer.speed = Math.max(0, racer.speed - (coastBrake + racer.speed * 0.36) * dt);
+      }
+
+      if (!currentFrame.isLoop) {
+        if (currentFrame.isLiftHill) {
+          // Roller-coaster chain-lift assist when holding throttle
+          if (throttle) {
+            racer.speed = Math.max(racer.speed, 330);
+            if (racer.isPlayer && !racer.finished) SoundFX.playChainLift();
+          } else {
+            racer.speed = Math.max(90, racer.speed - 140 * dt);
+          }
+        } else if (currentFrame.isMegaDrop) {
+          // Exhilarating downhill gravity surge!
+          const dropBoost = -currentFrame.tangent.y * 540;
+          racer.speed = Math.min(maxSpd, racer.speed + dropBoost * dt);
+          if (racer.isPlayer && Math.random() < 0.45) {
+            spawnBurstParticles(racer.model.root.position, 0x38bdf8, 1);
+          }
+        } else {
+          const slopeAccel = currentFrame.tangent.y < 0
+            ? -currentFrame.tangent.y * 300
+            : -currentFrame.tangent.y * 58;
+          racer.speed = Math.max(0, Math.min(maxSpd, racer.speed + slopeAccel * dt));
+        }
+      } else {
+        if (throttle) {
+          racer.speed = Math.max(racer.speed, Math.min(maxSpd, 580));
+        } else if (currentFrame.up.y < -0.3 && racer.speed < 185) {
+          triggerDerail(racer, currentFrame, 'STALLED IN LOOP!', 'Hold SPACE through the loop!');
+          return;
+        }
+        if (racer.isPlayer && currentFrame.up.y < -0.75 && !racer.loopApexSoundPlayed) {
+          racer.loopApexSoundPlayed = true;
+          SoundFX.playLoopWhoosh();
+        }
+      }
+      if (!currentFrame.isLoop) racer.loopApexSoundPlayed = false;
+
+      // Advance along spline
+      const prevDist = racer.distance;
+      const prevWrapped = ((prevDist % trackData.totalLength) + trackData.totalLength) % trackData.totalLength;
+      racer.distance += racer.speed * dt;
+      const newWrapped = ((racer.distance % trackData.totalLength) + trackData.totalLength) % trackData.totalLength;
+
+      // Chasm Jump Launch Detection
+      racer.nearJumpWarning = false;
+      for (let gi = 0; gi < trackData.gaps.length; gi++) {
+        const g = trackData.gaps[gi];
+        const distToJump = g.startDist - newWrapped;
+        if (distToJump > 0 && distToJump < 420) racer.nearJumpWarning = true;
+
+        if (prevWrapped <= g.startDist && newWrapped > g.startDist && (newWrapped - prevWrapped) < 420) {
+          racer.airborne = true;
+          racer.activeGap = g;
+          racer.jumpLaunchSpeed = racer.speed;
+          racer.jumpWillClear = racer.speed >= g.minSpeed;
+          racer.jumpElapsed = 0;
+          if (racer.isPlayer) SoundFX.playJump(racer.jumpWillClear);
+          spawnBurstParticles(racer.model.root.position, racer.jumpWillClear ? 0x38bdf8 : 0xf97316, 8);
+          positionRacerOnTrack(racer, dt);
+          return;
+        }
+      }
+
+      // Lap Crossing (3 Laps)
+      const totalLen = trackData.totalLength;
+      if (!racer.finished && prevDist >= 0) {
+        const prevLapCount = Math.floor(prevDist / totalLen);
+        const newLapCount = Math.floor(racer.distance / totalLen);
+        if (newLapCount > prevLapCount) {
+          racer.lap = newLapCount + 1;
+          if (racer.lap > TOTAL_LAPS) {
+            racer.finished = true;
+            racer.lap = TOTAL_LAPS;
+            racer.finishTime = raceElapsedTime;
+            if (racer.isPlayer) handlePlayerFinish();
+          } else if (racer.isPlayer) {
+            SoundFX.playLap(racer.lap === TOTAL_LAPS);
+            showBanner(
+              racer.lap === TOTAL_LAPS ? 'FINAL LAP!' : `LAP ${racer.lap} / ${TOTAL_LAPS}`,
+              racer.lap === TOTAL_LAPS ? 'Full speed to the finish!' : 'Smooth flow!',
+              1250
+            );
+          }
+        }
+      }
+
+      // Forgiving Centrifugal Corner Physics (extra forgiving on banked Spirals!)
+      const frame = sampleTrackAt(racer.distance);
+      if (frame.isLoop) {
+        racer.stress = 0.25;
+        racer.overLimitTime = 0;
+      } else {
+        const absK = Math.abs(frame.curvature);
+        const laneRadiusAdjust = Math.max(0.86, Math.min(1.16, 1 - frame.curvature * racer.laneOffset * 0.30));
+        const effectiveK = absK / laneRadiusAdjust;
+        const spiralGripBonus = frame.isSpiral ? 1.55 : 1.0;
+        const centrifugal = (racer.speed * racer.speed) * effectiveK;
+        racer.stress = centrifugal / (stageDef.baseGrip * spiralGripBonus);
+
+        if (!racer.finished && racer.stress > 0.88) {
+          const scrub = (racer.stress - 0.88) * (throttle ? 130 : 340);
+          racer.speed = Math.max(150, racer.speed - scrub * dt);
+        }
+      }
+
+      if (racer.isPlayer && !racer.finished) {
+        if (!frame.isLiftHill) SoundFX.playScoot(Math.min(1.2, racer.speed / stageDef.maxSpeed));
+        if (throttle && racer.speed > 280 && Math.random() < 0.25) {
+          spawnBurstParticles(racer.model.root.position, frame.isLoop ? 0xf59e0b : 0xd4c9b4, 1);
+        }
+        if (!frame.isLoop && racer.stress > 0.78) {
+          SoundFX.playCurveRattle(Math.min(1.2, racer.stress));
+          if (Math.random() < 0.4) spawnBurstParticles(racer.model.root.position, 0xd6a84f, 1);
+        }
+      }
+
+      if (!racer.finished && !frame.isLoop && racer.stress > 1.14) {
+        const buildupRate = throttle ? (0.70 + (racer.stress - 1.14) * 1.75) : 0.22;
+        racer.overLimitTime += dt * buildupRate;
+        if (racer.overLimitTime > 0.50) {
+          triggerDerail(racer, frame);
+        }
+      } else {
+        racer.overLimitTime = Math.max(0, racer.overLimitTime - dt * 2.8);
+      }
+
+      positionRacerOnTrack(racer, dt);
+    }
+
+    function computeAIThrottle(racer, playerProgress) {
+      const stageDef = trackData.stageDef;
+      const wrapped = ((racer.distance % trackData.totalLength) + trackData.totalLength) % trackData.totalLength;
+
+      const currFrame = sampleTrackAt(racer.distance);
+      if (currFrame.isLoop || currFrame.isLiftHill || currFrame.isMegaDrop) return true;
+      for (let gi = 0; gi < trackData.gaps.length; gi++) {
+        const distToGap = trackData.gaps[gi].startDist - wrapped;
+        if (distToGap > -40 && distToGap < 500) return true;
+      }
+
+      let maxUpcomingK = 0;
+      let upcomingSpiral = false;
+      for (let ahead = 25; ahead <= 250; ahead += 32) {
+        const f = sampleTrackAt(racer.distance + ahead);
+        if (f.isSpiral) upcomingSpiral = true;
+        if (!f.isLoop) maxUpcomingK = Math.max(maxUpcomingK, Math.abs(f.curvature));
+      }
+
+      const gripBonus = upcomingSpiral ? 1.55 : 1.0;
+      const safeSpeed = maxUpcomingK > 0.0005
+        ? Math.sqrt((stageDef.baseGrip * gripBonus * racer.ai.caution) / maxUpcomingK)
+        : stageDef.maxSpeed;
+
+      const gap = racer.distance - playerProgress;
+      let paceMult = 1.0;
+      if (gap > 300) paceMult = 0.89;
+      else if (gap < -380) paceMult = 1.05;
+
+      return racer.speed < safeSpeed * paceMult;
+    }
+
+    function triggerDerail(racer, frame, mainMsg = 'TIPPED OVER!', subMsg = 'Brief lift on tight curves!') {
+      racer.derailed = true;
+      racer.derailTimer = 0.72;
+      racer.derailCount++;
+      racer.overLimitTime = 0;
+
+      const outSign = frame.curvature >= 0 ? -1 : 1;
+      racer.derailPos.copy(racer.model.root.position);
+      racer.derailVel.copy(frame.tangent).multiplyScalar(racer.speed * 0.36)
+        .addScaledVector(frame.right, outSign * 125);
+      racer.derailVel.y = 130;
+      racer.derailRot.set(0, 0, 0);
+      racer.derailSpin.set((Math.random() - 0.5) * 7, outSign * 8, outSign * 10);
+      racer.speed = 0;
+
+      spawnBurstParticles(racer.derailPos, racer.charDef.color, 12);
+      if (racer.isPlayer) {
+        SoundFX.playDerail();
+        showBanner(mainMsg, subMsg, 900);
+      }
+    }
+
+    // =========================================================================
+    // 11. DYNAMIC CAMERA CONTROLLER & HUD UPDATES
+    // =========================================================================
+    function updateCamera(dt) {
+      camYawOffset += (targetCamYawOffset - camYawOffset) * Math.min(1, dt * 8);
+      camPitchOffset += (targetCamPitchOffset - camPitchOffset) * Math.min(1, dt * 8);
+
+      const bCenter = trackData ? trackData.boundsCenter : new THREE.Vector3(0, 100, 0);
+      const bRadius = trackData ? trackData.boundingRadius : 2200;
+
+      if (gameState === 'menu') {
+        document.getElementById('speed-lines').style.opacity = '0';
+        const isDesktop = window.innerWidth >= 768;
+        const lookShiftX = isDesktop ? 28 : 0;
+        const lookShiftY = isDesktop ? 4 : -14;
+        const pitch = 0.22 + camPitchOffset * 0.55;
+        const dist = isDesktop ? 132 : 148;
+
+        if (showcaseCamera) {
+          showcaseCamera.position.set(lookShiftX, Math.sin(pitch) * dist + 14, Math.cos(pitch) * dist);
+          showcaseCamera.lookAt(lookShiftX, lookShiftY, 0);
+        }
+        if (menuBgCamera) {
+          const t = performance.now() * 0.00012;
+          const orbitDist = bRadius * 1.18;
+          menuBgCamera.position.set(
+            bCenter.x + Math.sin(t) * orbitDist,
+            bRadius * 0.44 + Math.sin(t * 1.7) * 180,
+            bCenter.z + Math.cos(t) * orbitDist
+          );
+          menuBgCamera.lookAt(bCenter.x, bCenter.y, bCenter.z);
+        }
+        return;
+      }
+
+      const player = racers.find(r => r.isPlayer) || racers[0];
+      if (!player) return;
+
+      if (cameraMode === 'overview') {
+        camera.fov += (48 - camera.fov) * Math.min(1, dt * 5);
+        camera.updateProjectionMatrix();
+        document.getElementById('speed-lines').style.opacity = '0';
+
+        const angle = 0.35 + camYawOffset;
+        const dist = bRadius * 1.38;
+        camPosDesired.set(
+          bCenter.x + Math.sin(angle) * dist,
+          bRadius * 0.85 + camPitchOffset * 520,
+          bCenter.z + Math.cos(angle) * dist
+        );
+        camera.position.lerp(camPosDesired, Math.min(1, dt * 4));
+        camLookCurrent.lerp(bCenter, Math.min(1, dt * 5));
+        camera.lookAt(camLookCurrent);
+        return;
+      }
+
+      const frame = sampleTrackAt(player.distance);
+      const aheadFrame = sampleTrackAt(player.distance + 165);
+      const speedNorm = Math.min(1.4, player.speed / trackData.stageDef.maxSpeed);
+
+      // Dramatic FOV surge on high speed & roller-coaster mega drops (up to 72°)
+      const dropFovBonus = frame.isMegaDrop ? 9 : 0;
+      const targetFov = Math.min(72, 46 + Math.pow(Math.min(1.3, speedNorm), 1.3) * 18 + (player.airborne ? 6 : 0) + dropFovBonus);
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+        camera.updateProjectionMatrix();
+      }
+
+      // Intensified radial wind-rush speed lines
+      const speedLinesEl = document.getElementById('speed-lines');
+      const lineAlpha = (gameState === 'racing' && !player.derailed && speedNorm > 0.58)
+        ? Math.min(0.95, (speedNorm - 0.58) * 1.9 + (frame.isMegaDrop ? 0.25 : 0))
+        : 0;
+      speedLinesEl.style.opacity = lineAlpha.toFixed(2);
+
+      const anchorPos = player.derailed
+        ? player.derailPos
+        : (player.airborne ? player.jumpVisualPos : player.model.root.position);
+
+      if (frame.isLoop) {
+        const loopCamPos = new THREE.Vector3()
+          .copy(anchorPos)
+          .addScaledVector(frame.right, 355)
+          .add(new THREE.Vector3(0, 78, 0));
+        camera.position.lerp(loopCamPos, Math.min(1, dt * 4.5));
+        camLookCurrent.lerp(anchorPos, Math.min(1, dt * 8.5));
+        camera.lookAt(camLookCurrent);
+        return;
+      }
+
+      const backDist = 205 + speedNorm * 42 + (player.airborne ? 45 : 0);
+      const height = 116 + camPitchOffset * 120 - speedNorm * 6 + (player.airborne ? 24 : 0) + (frame.isMegaDrop ? 28 : 0);
+      const cosY = Math.cos(camYawOffset);
+      const sinY = Math.sin(camYawOffset);
+      const dirX = frame.tangent.x * cosY - frame.tangent.z * sinY;
+      const dirZ = frame.tangent.x * sinY + frame.tangent.z * cosY;
+
+      const rumbleAmp = frame.isMegaDrop ? 2.8 : 1.5;
+      const vibe = (gameState === 'racing' && !player.derailed && !player.airborne && speedNorm > 0.55)
+        ? (Math.random() - 0.5) * speedNorm * rumbleAmp
+        : 0;
+
+      camPosDesired.set(
+        anchorPos.x - dirX * backDist + vibe,
+        Math.max(48, anchorPos.y + height + vibe * 0.5),
+        anchorPos.z - dirZ * backDist
+      );
+
+      camera.position.lerp(camPosDesired, Math.min(1, dt * 7.8));
+      const targetLook = new THREE.Vector3(
+        anchorPos.x * 0.44 + aheadFrame.pos.x * 0.56,
+        anchorPos.y * 0.55 + aheadFrame.pos.y * 0.45 + 22,
+        anchorPos.z * 0.44 + aheadFrame.pos.z * 0.56
+      );
+      camLookCurrent.lerp(targetLook, Math.min(1, dt * 9.5));
+      camera.lookAt(camLookCurrent);
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      const tenths = Math.floor((sec * 10) % 10);
+      return `${m}:${String(s).padStart(2, '0')}.${tenths}`;
+    }
+
+    function ordinal(n) {
+      return n === 1 ? '1st' : (n === 2 ? '2nd' : (n === 3 ? '3rd' : `${n}th`));
+    }
+
+    function showBanner(mainText, subText = '', durationMs = 1000) {
+      const mainEl = document.getElementById('center-banner');
+      const subEl = document.getElementById('sub-banner');
+      if (!mainEl || !subEl) return;
+
+      mainEl.textContent = mainText;
+      subEl.textContent = subText;
+      mainEl.classList.remove('opacity-0', 'scale-90');
+      mainEl.classList.add('opacity-100', 'scale-100');
+      if (subText) subEl.classList.remove('opacity-0');
+      else subEl.classList.add('opacity-0');
+
+      if (bannerTimeout) clearTimeout(bannerTimeout);
+      bannerTimeout = setTimeout(() => {
+        mainEl.classList.add('opacity-0', 'scale-90');
+        mainEl.classList.remove('opacity-100', 'scale-100');
+        subEl.classList.add('opacity-0');
+      }, durationMs);
+    }
+
+    function updateHUD() {
+      const player = racers.find(r => r.isPlayer);
+      if (!player) return;
+
+      const sorted = [...racers].sort((a, b) => {
+        if (a.finished && b.finished) return a.finishTime - b.finishTime;
+        if (a.finished) return -1;
+        if (b.finished) return 1;
+        return b.distance - a.distance;
+      });
+      const rank = sorted.findIndex(r => r.isPlayer) + 1;
+
+      document.getElementById('hud-lap').textContent = `${Math.min(TOTAL_LAPS, player.lap)} / ${TOTAL_LAPS}`;
+      document.getElementById('hud-pos').textContent = ordinal(rank);
+      document.getElementById('hud-time').textContent = formatTime(raceElapsedTime);
+
+      const kmh = Math.round(player.speed * 0.12);
+      document.getElementById('hud-speed').textContent = `${kmh} km/h`;
+      const speedPct = Math.min(100, (player.speed / (trackData.stageDef.maxSpeed * 1.35)) * 100);
+      document.getElementById('bar-speed').style.width = `${speedPct}%`;
+
+      const stressBar = document.getElementById('bar-stress');
+      const gripLabel = document.getElementById('hud-grip-status');
+      const stressPct = Math.min(100, (player.stress / 1.14) * 100);
+      stressBar.style.width = `${stressPct}%`;
+
+      gripLabel.classList.remove('text-emerald-600', 'text-amber-500', 'text-rose-600', 'text-sky-600', 'danger-pulse');
+      stressBar.classList.remove('bg-emerald-500', 'bg-amber-400', 'bg-rose-500', 'bg-sky-500');
+
+      if (player.derailed) {
+        gripLabel.textContent = 'Tipped!';
+        gripLabel.classList.add('text-rose-600', 'danger-pulse');
+        stressBar.classList.add('bg-rose-500');
+      } else if (player.airborne) {
+        gripLabel.textContent = player.jumpWillClear ? 'Airborne!' : 'Short!';
+        gripLabel.classList.add(player.jumpWillClear ? 'text-sky-600' : 'text-rose-600', 'danger-pulse');
+        stressBar.classList.add(player.jumpWillClear ? 'bg-sky-500' : 'bg-rose-500');
+      } else if (player.nearJumpWarning) {
+        gripLabel.textContent = 'JUMP! HOLD SPACE';
+        gripLabel.classList.add('text-sky-600', 'danger-pulse');
+        stressBar.classList.add('bg-sky-500');
+        stressBar.style.width = '100%';
+      } else if (player.stress > 0.90) {
+        gripLabel.textContent = 'Ease Off!';
+        gripLabel.classList.add('text-rose-600', 'danger-pulse');
+        stressBar.classList.add('bg-rose-500');
+      } else if (player.stress > 0.60) {
+        gripLabel.textContent = 'Leaning';
+        gripLabel.classList.add('text-amber-500');
+        stressBar.classList.add('bg-amber-400');
+      } else {
+        gripLabel.textContent = 'Steady';
+        gripLabel.classList.add('text-emerald-600');
+        stressBar.classList.add('bg-emerald-500');
+      }
+    }
+
+    function updateStudioLabels() {
+      document.getElementById('label-chair').textContent = CHAIR_DEFS[selectedChairIdx].name;
+      document.getElementById('label-hat').textContent = HAT_DEFS[selectedHatIdx].name;
+      document.getElementById('label-posture').textContent = CHARACTER_DEFS[selectedCharIdx].name;
+      document.getElementById('label-stage').textContent = `${currentStageIdx + 1} / ${STAGE_DEFS.length}`;
+    }
+
+    // =========================================================================
+    // 12. GAME FLOW (STAGE LOADING, START RACE, FINISH, RETURN TO STUDIO)
+    // =========================================================================
+    function loadStage(stageIdx) {
+      currentStageIdx = ((stageIdx % STAGE_DEFS.length) + STAGE_DEFS.length) % STAGE_DEFS.length;
+      const def = STAGE_DEFS[currentStageIdx];
+      document.getElementById('hud-stage-name').textContent = `${def.name} · ${def.jp}`;
+
+      buildTrack(def);
+      buildStageEnvironment(currentStageIdx);
+      spawnRacers();
+      updateStudioLabels();
+    }
+
+    function startRace() {
+      SoundFX.init();
+      loadStage(currentStageIdx);
+      setStudioModeVisible(false);
+
+      document.getElementById('menu-overlay').classList.add('hidden');
+      document.getElementById('finish-overlay').classList.add('hidden');
+      document.getElementById('hud').classList.remove('hidden');
+
+      gameState = 'countdown';
+      countdownTimer = 3.2;
+      lastCountdownInt = 4;
+      raceElapsedTime = 0;
+      isSpaceDown = false;
+      targetCamYawOffset = 0;
+      targetCamPitchOffset = 0;
+
+      const player = racers.find(r => r.isPlayer);
+      if (player) {
+        const f = sampleTrackAt(player.distance);
+        camera.position.set(
+          player.model.root.position.x - f.tangent.x * 230,
+          player.model.root.position.y + 130,
+          player.model.root.position.z - f.tangent.z * 230
+        );
+        camLookCurrent.copy(player.model.root.position);
+        camera.lookAt(camLookCurrent);
+      }
+
+      updateHUD();
+    }
+
+    function openStudioMenu() {
+      gameState = 'menu';
+      isSpaceDown = false;
+      document.getElementById('hud').classList.add('hidden');
+      document.getElementById('finish-overlay').classList.add('hidden');
+      document.getElementById('menu-overlay').classList.remove('hidden');
+      setStudioModeVisible(true);
+      rebuildShowcaseCharacter();
+    }
+
+    function handlePlayerFinish() {
+      gameState = 'finished';
+      isSpaceDown = false;
+
+      const sorted = [...racers].sort((a, b) => {
+        if (a.finished && b.finished) return a.finishTime - b.finishTime;
+        if (a.finished) return -1;
+        if (b.finished) return 1;
+        return b.distance - a.distance;
+      });
+      const player = racers.find(r => r.isPlayer);
+      const rank = sorted.findIndex(r => r.isPlayer) + 1;
+
+      SoundFX.playFinish(rank === 1);
+      document.getElementById('finish-rank').textContent = `${ordinal(rank)} Place!`;
+      document.getElementById('finish-subtitle').textContent =
+        rank === 1 ? 'Champion of the fidget chair circuit!'
+        : (rank === 2 ? 'So close! Hold SPACE on the straights!' : 'Great run — master the spirals, drops & loops!');
+      document.getElementById('finish-time').textContent = formatTime(player.finishTime);
+      document.getElementById('finish-derails').textContent = String(player.derailCount);
+
+      const list = document.getElementById('finish-standings');
+      list.innerHTML = '';
+      sorted.forEach((r, i) => {
+        const row = document.createElement('div');
+        row.className = `flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
+          r.isPlayer ? 'bg-amber-500/20 text-slate-900 border border-amber-500/40' : 'bg-slate-900/5 text-slate-700'
+        }`;
+        const label = r.isPlayer ? `${r.charDef.name} (You)` : r.charDef.name;
+        const timeStr = r.finished ? formatTime(r.finishTime) : `Lap ${r.lap}/${TOTAL_LAPS}`;
+        row.innerHTML = `<span>${ordinal(i + 1)} · ${label}</span><span class="tabular-nums opacity-75">${timeStr}</span>`;
+        list.appendChild(row);
+      });
+
+      const nextBtn = document.getElementById('btn-next-stage');
+      nextBtn.textContent = currentStageIdx < STAGE_DEFS.length - 1 ? 'Next Stage →' : 'Stage 1 →';
+
+      setTimeout(() => {
+        if (gameState === 'finished') {
+          document.getElementById('finish-overlay').classList.remove('hidden');
+        }
+      }, 650);
+    }
+
+    // =========================================================================
+    // 13. INPUTS, UI WIRING & THREE.JS INITIALIZATION
+    // =========================================================================
+    function bindControls() {
+      document.querySelectorAll('#chair-grid button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SoundFX.init();
+          selectedChairIdx = Number(btn.dataset.chair);
+          document.querySelectorAll('#chair-grid button').forEach(b => b.classList.toggle('active', b === btn));
+          rebuildShowcaseCharacter();
+        });
+      });
+
+      document.querySelectorAll('#hat-grid button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SoundFX.init();
+          selectedHatIdx = Number(btn.dataset.hat);
+          document.querySelectorAll('#hat-grid button').forEach(b => b.classList.toggle('active', b === btn));
+          rebuildShowcaseCharacter();
+        });
+      });
+
+      document.querySelectorAll('#posture-grid button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SoundFX.init();
+          selectedCharIdx = Number(btn.dataset.posture);
+          document.querySelectorAll('#posture-grid button').forEach(b => b.classList.toggle('active', b === btn));
+          rebuildShowcaseCharacter();
+        });
+      });
+
+      document.querySelectorAll('#stage-grid button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SoundFX.init();
+          const sIdx = Number(btn.dataset.stage);
+          document.querySelectorAll('#stage-grid button').forEach(b => b.classList.toggle('active', b === btn));
+          loadStage(sIdx);
+          setStudioModeVisible(true);
+        });
+      });
+
+      document.getElementById('btn-start-race').addEventListener('click', startRace);
+      document.getElementById('btn-restart').addEventListener('click', startRace);
+      document.getElementById('btn-retry').addEventListener('click', startRace);
+      document.getElementById('btn-menu').addEventListener('click', openStudioMenu);
+      document.getElementById('btn-finish-menu').addEventListener('click', openStudioMenu);
+
+      document.getElementById('btn-next-stage').addEventListener('click', () => {
+        const nextIdx = (currentStageIdx + 1) % STAGE_DEFS.length;
+        currentStageIdx = nextIdx;
+        document.querySelectorAll('#stage-grid button').forEach(b => {
+          b.classList.toggle('active', Number(b.dataset.stage) === nextIdx);
+        });
+        startRace();
+      });
+
+      document.getElementById('btn-cam').addEventListener('click', () => {
+        cameraMode = cameraMode === 'chase' ? 'overview' : 'chase';
+        document.getElementById('btn-cam').textContent = cameraMode === 'chase' ? 'Chase' : 'Stage';
+      });
+
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        SoundFX.init();
+        soundEnabled = !soundEnabled;
+        document.getElementById('btn-sound').textContent = soundEnabled ? 'SFX' : 'Muted';
+      });
+
+      const pedal = document.getElementById('space-pedal');
+      const pressPedal = (e) => {
+        e.preventDefault();
+        SoundFX.init();
+        isSpaceDown = true;
+        pedal.classList.add('pressed');
+      };
+      const releasePedal = (e) => {
+        if (e) e.preventDefault();
+        isSpaceDown = false;
+        pedal.classList.remove('pressed');
+      };
+      pedal.addEventListener('pointerdown', pressPedal);
+      window.addEventListener('pointerup', releasePedal);
+      window.addEventListener('pointercancel', releasePedal);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+            document.activeElement.blur();
+          }
+          SoundFX.init();
+          isSpaceDown = true;
+          pedal.classList.add('pressed');
+        } else if (e.code === 'KeyC' && gameState !== 'menu') {
+          cameraMode = cameraMode === 'chase' ? 'overview' : 'chase';
+          document.getElementById('btn-cam').textContent = cameraMode === 'chase' ? 'Chase' : 'Stage';
+        } else if (e.code === 'KeyR' && gameState !== 'menu') {
+          startRace();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          isSpaceDown = false;
+          pedal.classList.remove('pressed');
+        }
+      });
+
+      const dom = renderer.domElement;
+      dom.addEventListener('pointerdown', (e) => {
+        isPointerDragging = true;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!isPointerDragging) return;
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        if (gameState === 'menu') {
+          showcaseSpinAngle += dx * 0.012;
+          targetCamPitchOffset = Math.max(-0.4, Math.min(0.45, targetCamPitchOffset + dy * 0.003));
+        } else {
+          targetCamYawOffset = Math.max(-1.4, Math.min(1.4, targetCamYawOffset - dx * 0.005));
+          targetCamPitchOffset = Math.max(-0.35, Math.min(0.75, targetCamPitchOffset + dy * 0.004));
+        }
+      });
+      window.addEventListener('pointerup', () => { isPointerDragging = false; });
+
+      window.addEventListener('resize', () => {
+        if (!camera || !renderer) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        if (showcaseCamera) {
+          showcaseCamera.aspect = w / h;
+          showcaseCamera.updateProjectionMatrix();
+        }
+        if (menuBgCamera) {
+          menuBgCamera.aspect = w / h;
+          menuBgCamera.updateProjectionMatrix();
+        }
+        if (mosaicRenderTarget) mosaicRenderTarget.setSize(w, h);
+        if (mosaicMaterial) mosaicMaterial.uniforms.uResolution.value.set(w, h);
+        renderer.setSize(w, h);
+      });
+    }
+
+    function initEngine() {
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 6, 36000);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.96;
+      document.body.appendChild(renderer.domElement);
+
+      ambientLight = new THREE.AmbientLight(0x9a9186, 0.85);
+      hemiLight = new THREE.HemisphereLight(0xf3ebd9, 0x80796d, 0.55);
+      directionalLight = new THREE.DirectionalLight(0xffe6c4, 1.05);
+      directionalLight.position.set(-1700, 1950, 1350);
+      directionalLight.castShadow = true;
+      directionalLight.shadow.mapSize.width = 2048;
+      directionalLight.shadow.mapSize.height = 2048;
+      directionalLight.shadow.camera.near = 200;
+      directionalLight.shadow.camera.far = 9600;
+      directionalLight.shadow.camera.left = -3800;
+      directionalLight.shadow.camera.right = 3800;
+      directionalLight.shadow.camera.top = 3800;
+      directionalLight.shadow.camera.bottom = -3800;
+      scene.add(ambientLight, hemiLight, directionalLight);
+
+      createProceduralTextures();
+      initShowcaseSpace();
+      loadStage(0);
+      setStudioModeVisible(true);
+      bindControls();
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(0.05, (now - (lastFrameTime || now)) / 1000);
+      lastFrameTime = now;
+      const elapsedSec = now * 0.001;
+
+      updateAmbientStage(dt, elapsedSec);
+      if (gameState !== 'menu') updateParticles(dt);
+
+      if (gameState === 'countdown') {
+        countdownTimer -= dt;
+        const currentInt = Math.ceil(countdownTimer);
+        if (currentInt < lastCountdownInt && currentInt > 0) {
+          lastCountdownInt = currentInt;
+          SoundFX.playCountdown(currentInt);
+          showBanner(String(currentInt), 'Get ready to hold SPACE', 900);
+        }
+        racers.forEach(r => positionRacerOnTrack(r, dt * 0.35));
+        if (countdownTimer <= 0) {
+          gameState = 'racing';
+          SoundFX.playCountdown(0);
+          showBanner('GO!', 'Hold SPACE to scoot!', 750);
+        }
+      } else if (gameState === 'racing' || gameState === 'finished') {
+        if (gameState === 'racing') raceElapsedTime += dt;
+        const player = racers.find(r => r.isPlayer);
+        const playerProg = player ? player.distance : 0;
+        racers.forEach(r => updateRacerPhysics(r, dt, playerProg));
+        updateHUD();
+      } else if (gameState === 'menu') {
+        if (showcaseModelObj) {
+          if (!isPointerDragging) showcaseSpinAngle += dt * 0.65;
+          showcaseModelObj.root.rotation.y = showcaseSpinAngle;
+          showcaseModelObj.root.position.y = -18 + Math.sin(elapsedSec * 1.8) * 3.5;
+          applyPostureAnimation(showcaseModelObj, selectedCharIdx, elapsedSec * 5.2, 0.58, 0.85, 0, 0);
+        }
+        if (showcaseStars) {
+          showcaseStars.rotation.y += dt * 0.035;
+          showcaseStars.rotation.x += dt * 0.012;
+        }
+      }
+
+      updateCamera(dt);
+
+      if (gameState === 'menu' && mosaicRenderTarget && showcaseScene) {
+        renderer.autoClear = false;
+        renderer.setRenderTarget(mosaicRenderTarget);
+        renderer.clear();
+        renderer.render(scene, menuBgCamera);
+
+        renderer.setRenderTarget(null);
+        renderer.clear();
+        renderer.render(mosaicScene, mosaicCamera);
+
+        renderer.clearDepth();
+        renderer.render(showcaseScene, showcaseCamera);
+        renderer.autoClear = true;
+      } else {
+        renderer.setRenderTarget(null);
+        renderer.render(scene, camera);
+      }
+    }
+
+    window.onload = function () {
+      try {
+        initEngine();
+        requestAnimationFrame(animate);
+      } catch (err) {
+        console.error('Fidget Chair Racers init error:', err);
+      }
+    };
+  </script>
+</body>
+</html>
