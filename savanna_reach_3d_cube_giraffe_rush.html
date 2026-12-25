@@ -1,0 +1,3404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+	<title>Savanna Reach — 3D Cube Giraffe Rush</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+	<style>
+		:root {
+			--bg-glass: rgba(34, 24, 16, 0.44);
+			--bg-glass-hover: rgba(34, 24, 16, 0.64);
+			--border-glass: rgba(255, 242, 218, 0.22);
+			--text-primary: #fff8ec;
+			--text-muted: rgba(255, 244, 224, 0.72);
+			--accent: #f4b942;
+			--accent-leaf: #8ed957;
+			--accent-blossom: #ff7e5f;
+			--accent-warn: #ef5a42;
+		}
+
+		* {
+			box-sizing: border-box;
+			margin: 0;
+			padding: 0;
+			-webkit-tap-highlight-color: transparent;
+		}
+
+		html, body {
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+			background: #c59656;
+			color: var(--text-primary);
+			user-select: none;
+		}
+
+		#canvas-container {
+			position: fixed;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			cursor: grab;
+			touch-action: none;
+		}
+
+		#canvas-container:active {
+			cursor: grabbing;
+		}
+
+		#canvas-container canvas {
+			display: block;
+			width: 100%;
+			height: 100%;
+		}
+
+		/* Glass Pill Primitives */
+		.glass-pill {
+			background: var(--bg-glass);
+			border: 1px solid var(--border-glass);
+			backdrop-filter: blur(12px);
+			-webkit-backdrop-filter: blur(12px);
+			border-radius: 16px;
+			box-shadow: 0 8px 28px rgba(28, 16, 6, 0.22);
+		}
+
+		/* Minimalist Top HUD */
+		.hud-top {
+			position: fixed;
+			top: 18px;
+			left: 18px;
+			right: 18px;
+			display: flex;
+			align-items: flex-start;
+			justify-content: space-between;
+			gap: 12px;
+			pointer-events: none;
+			z-index: 10;
+		}
+
+		.hud-top > * {
+			pointer-events: auto;
+		}
+
+		/* Left info group: Level, Timer, Blossoms & Neck meter */
+		.status-card {
+			display: flex;
+			align-items: center;
+			gap: 14px;
+			padding: 10px 14px;
+			flex-wrap: wrap;
+		}
+
+		.level-label {
+			display: flex;
+			flex-direction: column;
+			min-width: 104px;
+			text-align: left;
+		}
+
+		.level-index {
+			font-size: 11px;
+			font-weight: 700;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
+			color: var(--accent);
+			line-height: 1.1;
+		}
+
+		.level-name {
+			font-size: 14px;
+			font-weight: 600;
+			color: var(--text-primary);
+			white-space: nowrap;
+		}
+
+		.divider-v {
+			width: 1px;
+			height: 26px;
+			background: var(--border-glass);
+		}
+
+		.timer-box {
+			display: flex;
+			flex-direction: column;
+			gap: 5px;
+			min-width: 82px;
+		}
+
+		.timer-row {
+			display: flex;
+			justify-content: space-between;
+			align-items: baseline;
+			gap: 8px;
+			font-size: 11px;
+			font-weight: 600;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
+			color: var(--text-muted);
+		}
+
+		.timer-val {
+			font-size: 15px;
+			font-weight: 700;
+			color: var(--text-primary);
+			font-variant-numeric: tabular-nums;
+			line-height: 1;
+			transition: color 0.18s ease;
+		}
+
+		.timer-val.low {
+			color: var(--accent-warn);
+			animation: pulseUrgent 0.65s ease-in-out infinite;
+		}
+
+		@keyframes pulseUrgent {
+			0%, 100% { transform: scale(1); }
+			50% { transform: scale(1.09); }
+		}
+
+		.blossom-box {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			font-size: 12px;
+			font-weight: 700;
+			font-variant-numeric: tabular-nums;
+			color: var(--text-primary);
+		}
+
+		.blossom-dots {
+			display: flex;
+			gap: 4px;
+			align-items: center;
+		}
+
+		.blossom-dot {
+			width: 9px;
+			height: 9px;
+			border-radius: 50%;
+			border: 1.5px solid var(--accent-blossom);
+			background: transparent;
+			transition: background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+		}
+
+		.blossom-dot.player {
+			border-color: var(--accent);
+			background: var(--accent);
+			box-shadow: 0 0 8px rgba(244, 185, 66, 0.8);
+			transform: scale(1.15);
+		}
+
+		.blossom-dot.rival {
+			border-color: #d95032;
+			background: #d95032;
+			box-shadow: 0 0 8px rgba(217, 80, 50, 0.8);
+			transform: scale(1.15);
+		}
+
+		.race-score {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			font-size: 12px;
+			font-weight: 700;
+			font-variant-numeric: tabular-nums;
+			letter-spacing: 0.04em;
+		}
+
+		.race-pill {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+		}
+
+		.race-dot {
+			width: 8px;
+			height: 8px;
+			border-radius: 3px;
+		}
+
+		.race-dot.you {
+			background: #f4ba43;
+			box-shadow: 0 0 6px rgba(244, 186, 67, 0.7);
+		}
+
+		.race-dot.rival {
+			background: #d95032;
+			box-shadow: 0 0 6px rgba(217, 80, 50, 0.7);
+		}
+
+		.race-sep {
+			color: var(--text-muted);
+			font-weight: 500;
+		}
+
+		.neck-meter {
+			display: flex;
+			flex-direction: column;
+			gap: 5px;
+			min-width: 84px;
+		}
+
+		.neck-meter-row {
+			display: flex;
+			justify-content: space-between;
+			align-items: baseline;
+			gap: 8px;
+			font-size: 11px;
+			font-weight: 600;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
+			color: var(--text-muted);
+		}
+
+		.neck-meter-val {
+			font-size: 12px;
+			font-weight: 700;
+			color: var(--text-primary);
+			font-variant-numeric: tabular-nums;
+		}
+
+		.meter-track {
+			width: 100%;
+			height: 5px;
+			border-radius: 99px;
+			background: rgba(255, 245, 225, 0.16);
+			overflow: hidden;
+		}
+
+		.meter-fill {
+			height: 100%;
+			width: 0%;
+			border-radius: 99px;
+			background: linear-gradient(90deg, var(--accent), var(--accent-leaf));
+			transition: width 0.16s ease, background 0.2s ease;
+		}
+
+		.meter-fill.warn {
+			background: linear-gradient(90deg, #ff9947, var(--accent-warn));
+		}
+
+		/* Right Action Toolbar */
+		.toolbar {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			padding: 6px;
+		}
+
+		.icon-btn {
+			width: 38px;
+			height: 38px;
+			border: none;
+			border-radius: 11px;
+			background: transparent;
+			color: var(--text-primary);
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			cursor: pointer;
+			transition: background 0.16s ease, transform 0.12s ease, opacity 0.16s ease;
+		}
+
+		.icon-btn:hover:not(:disabled) {
+			background: rgba(255, 244, 224, 0.16);
+		}
+
+		.icon-btn:active:not(:disabled) {
+			transform: scale(0.92);
+		}
+
+		.icon-btn:disabled {
+			opacity: 0.34;
+			cursor: default;
+		}
+
+		.icon-btn svg {
+			width: 18px;
+			height: 18px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		/* Subtle Ephemeral Toast */
+		.toast {
+			position: fixed;
+			top: 84px;
+			left: 50%;
+			transform: translateX(-50%) translateY(-8px);
+			padding: 8px 16px;
+			border-radius: 99px;
+			font-size: 13px;
+			font-weight: 600;
+			color: var(--text-primary);
+			opacity: 0;
+			pointer-events: none;
+			transition: opacity 0.22s ease, transform 0.22s ease;
+			z-index: 20;
+			white-space: nowrap;
+		}
+
+		.toast.visible {
+			opacity: 1;
+			transform: translateX(-50%) translateY(0);
+		}
+
+		/* Floating Time Bonus / Clear Banner */
+		.rush-pop {
+			position: fixed;
+			top: 120px;
+			left: 50%;
+			transform: translateX(-50%) translateY(10px) scale(0.92);
+			padding: 10px 20px;
+			border-radius: 99px;
+			font-size: 16px;
+			font-weight: 700;
+			letter-spacing: 0.02em;
+			color: #fff8ec;
+			opacity: 0;
+			pointer-events: none;
+			transition: opacity 0.24s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+			z-index: 25;
+			white-space: nowrap;
+		}
+
+		.rush-pop.visible {
+			opacity: 1;
+			transform: translateX(-50%) translateY(0) scale(1);
+		}
+
+		.rush-pop.bonus {
+			border-color: rgba(142, 217, 87, 0.55);
+			color: #d8ff9c;
+		}
+
+		.rush-pop.penalty {
+			border-color: rgba(239, 90, 66, 0.65);
+			color: #ff9c8a;
+		}
+
+		/* Bottom Controls (Minimalist Arrow Pad + Orbit Quick-Turn + Hint) */
+		.hud-bottom {
+			position: fixed;
+			bottom: 20px;
+			left: 50%;
+			transform: translateX(-50%);
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 10px;
+			pointer-events: none;
+			z-index: 10;
+		}
+
+		.hud-bottom > * {
+			pointer-events: auto;
+		}
+
+		.controls-row {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+		}
+
+		.dpad {
+			display: grid;
+			grid-template-columns: repeat(3, 52px);
+			grid-template-rows: repeat(2, 52px);
+			gap: 6px;
+			padding: 8px;
+			border-radius: 20px;
+		}
+
+		.dpad-btn {
+			border: 1px solid rgba(255, 242, 218, 0.16);
+			border-radius: 13px;
+			background: rgba(255, 244, 224, 0.08);
+			color: var(--text-primary);
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			cursor: pointer;
+			transition: background 0.12s ease, transform 0.1s ease, border-color 0.12s ease;
+			touch-action: manipulation;
+		}
+
+		.dpad-btn:hover {
+			background: rgba(255, 244, 224, 0.18);
+		}
+
+		.dpad-btn.active,
+		.dpad-btn:active {
+			background: rgba(244, 185, 66, 0.42);
+			border-color: rgba(244, 185, 66, 0.8);
+			transform: scale(0.93);
+		}
+
+		.dpad-btn svg {
+			width: 22px;
+			height: 22px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2.4;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.dpad-up    { grid-column: 2; grid-row: 1; }
+		.dpad-left  { grid-column: 1; grid-row: 2; }
+		.dpad-down  { grid-column: 2; grid-row: 2; }
+		.dpad-right { grid-column: 3; grid-row: 2; }
+
+		.orbit-btn {
+			width: 48px;
+			height: 48px;
+			border-radius: 15px;
+		}
+
+		.hint-line {
+			font-size: 12px;
+			font-weight: 500;
+			color: rgba(255, 248, 236, 0.88);
+			text-shadow: 0 1px 6px rgba(38, 22, 8, 0.55);
+			letter-spacing: 0.01em;
+			transition: opacity 0.6s ease;
+			pointer-events: none;
+			text-align: center;
+		}
+
+		.hint-line.faded {
+			opacity: 0.55;
+		}
+
+		/* Minimalist Run Over Modal */
+		.modal-backdrop {
+			position: fixed;
+			inset: 0;
+			background: rgba(26, 16, 8, 0.46);
+			backdrop-filter: blur(8px);
+			-webkit-backdrop-filter: blur(8px);
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			opacity: 0;
+			pointer-events: none;
+			transition: opacity 0.28s ease;
+			z-index: 40;
+			padding: 20px;
+		}
+
+		.modal-backdrop.open {
+			opacity: 1;
+			pointer-events: auto;
+		}
+
+		.modal-card {
+			width: 100%;
+			max-width: 340px;
+			background: rgba(38, 26, 16, 0.88);
+			border: 1px solid rgba(255, 242, 218, 0.25);
+			border-radius: 24px;
+			padding: 28px 24px 24px;
+			text-align: center;
+			box-shadow: 0 24px 60px rgba(18, 10, 4, 0.45);
+			transform: translateY(14px) scale(0.96);
+			transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+		}
+
+		.modal-backdrop.open .modal-card {
+			transform: translateY(0) scale(1);
+		}
+
+		.modal-leaf-badge {
+			width: 48px;
+			height: 48px;
+			margin: 0 auto 14px;
+			border-radius: 15px;
+			background: rgba(244, 185, 66, 0.16);
+			border: 1px solid rgba(244, 185, 66, 0.38);
+			color: var(--accent);
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+
+		.modal-title {
+			font-size: 21px;
+			font-weight: 700;
+			letter-spacing: -0.02em;
+			color: var(--text-primary);
+			margin-bottom: 6px;
+		}
+
+		.modal-sub {
+			font-size: 13px;
+			color: var(--text-muted);
+			margin-bottom: 20px;
+		}
+
+		.modal-stats {
+			display: grid;
+			grid-template-columns: repeat(3, 1fr);
+			gap: 8px;
+			margin-bottom: 22px;
+		}
+
+		.stat-box {
+			background: rgba(255, 244, 224, 0.07);
+			border: 1px solid rgba(255, 242, 218, 0.12);
+			border-radius: 14px;
+			padding: 10px 6px;
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+		}
+
+		.stat-k {
+			font-size: 10px;
+			font-weight: 600;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
+			color: var(--text-muted);
+		}
+
+		.stat-v {
+			font-size: 19px;
+			font-weight: 700;
+			color: var(--text-primary);
+			font-variant-numeric: tabular-nums;
+		}
+
+		.modal-actions {
+			display: flex;
+			gap: 10px;
+		}
+
+		.btn {
+			flex: 1;
+			height: 44px;
+			border-radius: 13px;
+			border: none;
+			font-family: inherit;
+			font-size: 14px;
+			font-weight: 600;
+			cursor: pointer;
+			transition: transform 0.12s ease, filter 0.16s ease;
+		}
+
+		.btn:active {
+			transform: scale(0.97);
+		}
+
+		.btn-primary {
+			background: linear-gradient(135deg, #f4b942, #e88e2e);
+			color: #241406;
+			box-shadow: 0 8px 20px rgba(232, 142, 46, 0.34);
+		}
+
+		.btn-primary:hover {
+			filter: brightness(1.06);
+		}
+
+		@media (max-width: 600px) {
+			.hud-top {
+				top: 12px;
+				left: 12px;
+				right: 12px;
+			}
+			.status-card {
+				gap: 8px;
+				padding: 8px 10px;
+			}
+			.level-label {
+				min-width: 78px;
+			}
+			.level-name {
+				font-size: 12px;
+			}
+			.timer-box {
+				min-width: 66px;
+			}
+			.timer-val {
+				font-size: 13px;
+			}
+			.neck-meter {
+				min-width: 66px;
+			}
+			.hud-bottom {
+				bottom: 14px;
+			}
+			.dpad {
+				grid-template-columns: repeat(3, 50px);
+				grid-template-rows: repeat(2, 50px);
+			}
+		}
+	</style>
+</head>
+<body>
+
+	<!-- 3D WebGL Viewport -->
+	<div id="canvas-container"></div>
+
+	<!-- Minimalist Top HUD -->
+	<header class="hud-top">
+		<div class="glass-pill status-card">
+			<div class="level-label">
+				<span id="level-index" class="level-index">CUBE 01</span>
+				<span id="level-name" class="level-name">Baobab Monolith</span>
+			</div>
+
+			<div class="divider-v"></div>
+
+			<div class="race-score" title="Race Score: You vs Rival Giraffe">
+				<span class="race-pill"><span class="race-dot you"></span><span id="score-you">0</span></span>
+				<span class="race-sep">:</span>
+				<span class="race-pill"><span id="score-rival">0</span><span class="race-dot rival"></span></span>
+			</div>
+
+			<div class="divider-v"></div>
+
+			<div class="timer-box">
+				<div class="timer-row">
+					<span>Time</span>
+					<span id="timer-val" class="timer-val">45.0s</span>
+				</div>
+				<div class="meter-track">
+					<div id="timer-bar" class="meter-fill" style="width:100%;"></div>
+				</div>
+			</div>
+
+			<div id="blossom-divider" class="divider-v" style="display:none;"></div>
+
+			<div id="blossom-box" class="blossom-box" style="display:none;" title="Eat all fruits across the cube faces to unlock the Crown Fruit">
+				<div id="blossom-dots" class="blossom-dots"></div>
+				<span id="blossom-count">0/0</span>
+			</div>
+
+			<div class="divider-v"></div>
+
+			<div class="neck-meter">
+				<div class="neck-meter-row">
+					<span>Neck</span>
+					<span id="neck-count" class="neck-meter-val">0 / 24</span>
+				</div>
+				<div class="meter-track">
+					<div id="neck-bar" class="meter-fill"></div>
+				</div>
+			</div>
+		</div>
+
+		<div class="glass-pill toolbar">
+			<button id="btn-undo" class="icon-btn" title="Retract (Z / Backspace)" aria-label="Retract neck">
+				<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"></path><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+			</button>
+			<button id="btn-reset" class="icon-btn" title="Reset cube (R)" aria-label="Reset cube">
+				<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg>
+			</button>
+			<button id="btn-new-run" class="icon-btn" title="New Rush (N)" aria-label="Start new rush">
+				<svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+			</button>
+			<button id="btn-camera" class="icon-btn" title="Reset camera (C)" aria-label="Reset camera">
+				<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path></svg>
+			</button>
+			<button id="btn-sound" class="icon-btn" title="Toggle sound (M)" aria-label="Toggle sound">
+				<svg id="icon-sound-on" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+				<svg id="icon-sound-off" viewBox="0 0 24 24" style="display:none;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+			</button>
+		</div>
+	</header>
+
+	<!-- Subtle Ephemeral Feedback Toast & Rush Pop -->
+	<div id="toast" class="glass-pill toast"></div>
+	<div id="rush-pop" class="glass-pill rush-pop"></div>
+
+	<!-- Minimalist Bottom Controls -->
+	<footer class="hud-bottom">
+		<div class="controls-row">
+			<button id="btn-orbit-left" class="glass-pill dpad-btn orbit-btn" title="Rotate cube view left (Q)" aria-label="Rotate view left">
+				<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg>
+			</button>
+
+			<div class="glass-pill dpad" aria-label="Directional neck controls">
+				<button id="dpad-up" class="dpad-btn dpad-up" aria-label="Stretch up">
+					<svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"></polyline></svg>
+				</button>
+				<button id="dpad-left" class="dpad-btn dpad-left" aria-label="Stretch left">
+					<svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+				</button>
+				<button id="dpad-down" class="dpad-btn dpad-down" aria-label="Stretch down">
+					<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+				</button>
+				<button id="dpad-right" class="dpad-btn dpad-right" aria-label="Stretch right">
+					<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
+				</button>
+			</div>
+
+			<button id="btn-orbit-right" class="glass-pill dpad-btn orbit-btn" title="Rotate cube view right (E)" aria-label="Rotate view right">
+				<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path><path d="M21 3v5h-5"></path></svg>
+			</button>
+		</div>
+		<div id="hint-line" class="hint-line">Wrap around all 5 cube faces &middot; Arrows move relative to view &middot; Q/E or drag to orbit</div>
+	</footer>
+
+	<!-- Minimalist Run Over Modal -->
+	<div id="gameover-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+		<div class="modal-card">
+			<div class="modal-leaf-badge">
+				<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+					<circle cx="12" cy="12" r="9"></circle>
+					<polyline points="12 7 12 12 15.5 14"></polyline>
+				</svg>
+			</div>
+			<h2 id="modal-title" class="modal-title">Sunset Reached</h2>
+			<p id="modal-sub" class="modal-sub">The savanna clock ran out.</p>
+			<div class="modal-stats">
+				<div class="stat-box">
+					<span class="stat-k">You</span>
+					<span id="stat-trees" class="stat-v">0</span>
+				</div>
+				<div class="stat-box">
+					<span class="stat-k">Rival</span>
+					<span id="stat-rival" class="stat-v">0</span>
+				</div>
+				<div class="stat-box">
+					<span class="stat-k">Best</span>
+					<span id="stat-best" class="stat-v">0</span>
+				</div>
+			</div>
+			<div class="modal-actions">
+				<button id="btn-restart-rush" class="btn btn-primary">New Rush</button>
+			</div>
+		</div>
+	</div>
+
+	<script>
+		(function () {
+			'use strict';
+
+			// =========================================================================
+			// 1. CONSTANTS & 3D CUBE ARCHETYPES
+			// =========================================================================
+			const VOXEL = 50; // Base 50-unit voxel grid
+			const INITIAL_TIME = 45.0;
+			const MAX_TIME_CAP = 75.0;
+			const THORN_TIME_PENALTY = 2.5;
+			const RIVAL_CROWN_PENALTY = 6.0;
+
+			const CUBE_ARCHETYPES = [
+				{ id: 'monolith', names: ['Baobab Cube', 'Sunlit Monolith', 'Acacia Citadel', 'Savanna Block'] },
+				{ id: 'bastion', names: ['Four-Face Keep', 'Canopy Bastion', 'Horizon Cube', 'Crown Fortress'] },
+				{ id: 'labyrinth', names: ['Voxel Vault', 'Elder Monolith', 'Wrapped Maze', 'Golden Tesseract'] },
+				{ id: 'citadel', names: ['Twin-Side Spire', 'Kalahari Cube', 'Bough Fortress', 'Serengeti Keep'] }
+			];
+
+			const DIRS_3D = [
+				[1, 0, 0], [-1, 0, 0],
+				[0, 1, 0], [0, -1, 0],
+				[0, 0, 1], [0, 0, -1]
+			];
+
+			// =========================================================================
+			// 2. AUDIO ENGINE — "A Town with an Ocean View" (E minor / G major Piano)
+			// =========================================================================
+			const OCEAN_VIEW_SCORE = [
+				{ n: 'B4',  c: ['E3', 'B3'] }, { n: 'G5' }, { n: 'B4' },
+				{ n: 'F#5', c: ['D3', 'A3'] }, { n: 'B4' }, { n: 'E5',  c: ['C3', 'G3'] },
+				{ n: 'D5' }, { n: 'C5' }, { n: 'D5',  c: ['G3', 'B3'] }, { n: 'G4' },
+				{ n: 'A4',  c: ['A2', 'E3'] }, { n: 'C5' }, { n: 'E5' }, { n: 'G5' },
+				{ n: 'F#5', c: ['B2', 'F#3'] }, { n: 'D5' }, { n: 'B4' }, { n: 'A4' },
+
+				{ n: 'B4',  c: ['E3', 'B3'] }, { n: 'G5' }, { n: 'B4' },
+				{ n: 'F#5', c: ['D3', 'A3'] }, { n: 'B4' }, { n: 'E5',  c: ['C3', 'G3'] },
+				{ n: 'D5' }, { n: 'C5' }, { n: 'D5',  c: ['B2', 'F#3'] }, { n: 'B4' },
+				{ n: 'A4',  c: ['A2', 'E3'] }, { n: 'C5' }, { n: 'E5' }, { n: 'G5' },
+				{ n: 'A5',  c: ['B2', 'F#3'] }, { n: 'B5' }, { n: 'F#5' }, { n: 'D5' },
+				{ n: 'E5',  c: ['E3', 'G3', 'B3'] },
+
+				{ n: 'E5',  c: ['C3', 'G3'] }, { n: 'F#5' }, { n: 'G5',  c: ['C3', 'E3', 'G3'] },
+				{ n: 'G5' }, { n: 'G5' }, { n: 'G5' }, { n: 'F#5', c: ['D3', 'A3'] },
+				{ n: 'E5' }, { n: 'F#5' }, { n: 'D5' }, { n: 'C5',  c: ['A2', 'E3'] },
+				{ n: 'D5' }, { n: 'E5',  c: ['E3', 'B3'] }, { n: 'E5' }, { n: 'E5' },
+				{ n: 'E5' }, { n: 'D5',  c: ['B2', 'F#3'] }, { n: 'C5' }, { n: 'D5' }, { n: 'B4' },
+
+				{ n: 'G4',  c: ['C3', 'G3'] }, { n: 'A4' }, { n: 'C5' }, { n: 'E5' },
+				{ n: 'D5',  c: ['G3', 'B3'] }, { n: 'C5' }, { n: 'A4' }, { n: 'B4' },
+				{ n: 'D5',  c: ['D3', 'A3'] }, { n: 'F#5' }, { n: 'A5' },
+				{ n: 'G5',  c: ['G3', 'D4'] }, { n: 'F#5' }, { n: 'G5' }, { n: 'A5' },
+				{ n: 'B5',  c: ['E3', 'B3'] }, { n: 'A5' }, { n: 'B5' }, { n: 'E5' },
+				{ n: 'D5',  c: ['B2', 'F#3'] }, { n: 'E5' }, { n: 'B4' }, { n: 'A4' },
+				{ n: 'B4',  c: ['B2', 'D#3', 'F#3'] }, { n: 'E5' }, { n: 'F#5' },
+
+				{ n: 'D5',  c: ['G3', 'D4'] }, { n: 'F#5' }, { n: 'A5' },
+				{ n: 'B5',  c: ['G3', 'B3'] }, { n: 'A5' }, { n: 'G5' },
+				{ n: 'A5',  c: ['D3', 'A3'] }, { n: 'G5' }, { n: 'F#5' },
+				{ n: 'G5',  c: ['E3', 'B3'] }, { n: 'F#5' }, { n: 'E5' },
+				{ n: 'D5',  c: ['C3', 'G3'] }, { n: 'G5' }, { n: 'B5' },
+				{ n: 'C6',  c: ['A2', 'E3'] }, { n: 'B5' }, { n: 'A5' },
+				{ n: 'B5',  c: ['D3', 'A3'] }, { n: 'A5' }, { n: 'G5' }, { n: 'A5' },
+				{ n: 'D5',  c: ['G3', 'D4'] }, { n: 'F#5' }, { n: 'A5' },
+				{ n: 'D6',  c: ['G3', 'B3', 'D4'] }, { n: 'C6' }, { n: 'B5' },
+				{ n: 'A5',  c: ['C3', 'G3'] }, { n: 'G5' }, { n: 'F#5' },
+				{ n: 'E5',  c: ['B2', 'F#3'] }, { n: 'D5' }, { n: 'E5' }, { n: 'F#5' },
+				{ n: 'G5',  c: ['E3', 'B3'] }, { n: 'A5' }, { n: 'G5' }, { n: 'F#5' }, { n: 'E5' }
+			];
+
+			const AudioFX = {
+				enabled: true,
+				initialized: false,
+				pianoMelody: null,
+				pianoBass: null,
+				bumpSynth: null,
+				melodyCursor: 0,
+
+				init() {
+					if (this.initialized || typeof Tone === 'undefined') return;
+					try {
+						Tone.start();
+						const softFilter = new Tone.Filter(1250, 'lowpass').toDestination();
+
+						this.pianoMelody = new Tone.PolySynth(Tone.Synth, {
+							oscillator: { type: 'sine' },
+							envelope: { attack: 0.024, decay: 0.48, sustain: 0.12, release: 0.95 }
+						}).connect(softFilter);
+						this.pianoMelody.volume.value = -17;
+
+						this.pianoBass = new Tone.PolySynth(Tone.Synth, {
+							oscillator: { type: 'sine' },
+							envelope: { attack: 0.038, decay: 0.62, sustain: 0.14, release: 1.05 }
+						}).connect(softFilter);
+						this.pianoBass.volume.value = -24;
+
+						this.bumpSynth = new Tone.MembraneSynth({
+							pitchDecay: 0.03,
+							octaves: 1.4,
+							envelope: { attack: 0.012, decay: 0.09, sustain: 0, release: 0.08 }
+						}).connect(softFilter);
+						this.bumpSynth.volume.value = -24;
+
+						this.initialized = true;
+					} catch (e) {}
+				},
+
+				resetScore() { this.melodyCursor = 0; },
+
+				playStretch() {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.pianoMelody) return;
+					try {
+						const entry = OCEAN_VIEW_SCORE[this.melodyCursor];
+						this.melodyCursor = (this.melodyCursor + 1) % OCEAN_VIEW_SCORE.length;
+						this.pianoMelody.triggerAttackRelease(entry.n, '8n', undefined, 0.58);
+						if (entry.c && this.pianoBass) {
+							this.pianoBass.triggerAttackRelease(entry.c, '4n', undefined, 0.45);
+						}
+					} catch (e) {}
+				},
+
+				playRetract() {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.pianoMelody) return;
+					try {
+						this.melodyCursor = (this.melodyCursor - 1 + OCEAN_VIEW_SCORE.length) % OCEAN_VIEW_SCORE.length;
+						const entry = OCEAN_VIEW_SCORE[this.melodyCursor];
+						this.pianoMelody.triggerAttackRelease(entry.n, '16n', undefined, 0.35);
+					} catch (e) {}
+				},
+
+				playRivalStep() {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.bumpSynth) return;
+					try { this.bumpSynth.triggerAttackRelease('E2', '64n', undefined, 0.18); } catch (e) {}
+				},
+
+				playRivalEat() {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.pianoBass || !this.bumpSynth) return;
+					try {
+						const now = Tone.now();
+						this.bumpSynth.triggerAttackRelease('A2', '16n', now, 0.32);
+						this.pianoBass.triggerAttackRelease(['F3', 'A3'], '8n', now + 0.05, 0.45);
+					} catch (e) {}
+				},
+
+				playRivalCrown() {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.pianoMelody) return;
+					try {
+						const now = Tone.now();
+						['E4', 'D4', 'C4', 'B3'].forEach((n, i) => {
+							this.pianoMelody.triggerAttackRelease(n, '8n', now + i * 0.09, 0.42);
+						});
+					} catch (e) {}
+				},
+
+				playBlossom(count) {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.pianoMelody) return;
+					try {
+						const now = Tone.now();
+						const chord = count % 2 === 0 ? ['G5', 'B5'] : ['E5', 'B5'];
+						this.pianoMelody.triggerAttackRelease(chord[0], '16n', now, 0.48);
+						this.pianoMelody.triggerAttackRelease(chord[1], '8n', now + 0.065, 0.52);
+					} catch (e) {}
+				},
+
+				playUnlockCrown() {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.pianoMelody) return;
+					try {
+						const now = Tone.now();
+						['E5', 'G5', 'B5', 'E6'].forEach((n, i) => {
+							this.pianoMelody.triggerAttackRelease(n, '8n', now + i * 0.055, 0.44);
+						});
+					} catch (e) {}
+				},
+
+				playBump() {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.bumpSynth) return;
+					try { this.bumpSynth.triggerAttackRelease('F2', '32n', undefined, 0.35); } catch (e) {}
+				},
+
+				playThorn() {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.bumpSynth || !this.pianoMelody) return;
+					try {
+						this.bumpSynth.triggerAttackRelease('D2', '16n', undefined, 0.42);
+						this.pianoMelody.triggerAttackRelease(['D3', 'F3'], '16n', undefined, 0.34);
+					} catch (e) {}
+				},
+
+				playTick() {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.bumpSynth) return;
+					try { this.bumpSynth.triggerAttackRelease('B3', '64n', undefined, 0.22); } catch (e) {}
+				},
+
+				playWin() {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.pianoMelody || !this.pianoBass) return;
+					try {
+						const now = Tone.now();
+						this.pianoBass.triggerAttackRelease(['E3', 'B3'], '2n', now, 0.42);
+						['E5', 'G5', 'B5', 'E6'].forEach((n, i) => {
+							this.pianoMelody.triggerAttackRelease(n, '8n', now + i * 0.075, 0.52);
+						});
+					} catch (e) {}
+				},
+
+				playGameOver() {
+					if (!this.enabled) return;
+					this.init();
+					if (!this.pianoMelody) return;
+					try {
+						const now = Tone.now();
+						['B4', 'G4', 'F#4', 'E4'].forEach((n, i) => {
+							this.pianoMelody.triggerAttackRelease(n, '4n', now + i * 0.14, 0.42);
+						});
+					} catch (e) {}
+				}
+			};
+
+			// =========================================================================
+			// 3. PROCEDURAL VOXEL TEXTURES & MATERIALS
+			// =========================================================================
+			function createVoxelTexture(baseColor, accentColor, borderColor, pattern) {
+				const canvas = document.createElement('canvas');
+				canvas.width = 64;
+				canvas.height = 64;
+				const ctx = canvas.getContext('2d');
+
+				ctx.fillStyle = baseColor;
+				ctx.fillRect(0, 0, 64, 64);
+
+				if (pattern === 'spots') {
+					ctx.fillStyle = accentColor;
+					ctx.fillRect(8, 8, 18, 16);
+					ctx.fillRect(36, 12, 16, 18);
+					ctx.fillRect(14, 36, 20, 16);
+					ctx.fillRect(42, 40, 14, 14);
+				} else if (pattern === 'bark') {
+					ctx.fillStyle = accentColor;
+					ctx.fillRect(8, 0, 6, 64);
+					ctx.fillRect(26, 0, 8, 64);
+					ctx.fillRect(48, 0, 6, 64);
+					ctx.fillStyle = 'rgba(255, 226, 180, 0.08)';
+					ctx.fillRect(16, 0, 4, 64);
+					ctx.fillRect(38, 0, 4, 64);
+				} else if (pattern === 'leaf') {
+					ctx.fillStyle = accentColor;
+					ctx.fillRect(6, 6, 16, 16);
+					ctx.fillRect(34, 14, 18, 14);
+					ctx.fillRect(12, 38, 18, 16);
+					ctx.fillRect(40, 42, 14, 14);
+				} else if (pattern === 'ground') {
+					ctx.fillStyle = accentColor;
+					for (let i = 0; i < 18; i++) {
+						const rx = (i * 23) % 56;
+						const ry = (i * 37) % 56;
+						ctx.fillRect(rx, ry, 8, 6);
+					}
+				}
+
+				if (borderColor) {
+					ctx.strokeStyle = borderColor;
+					ctx.lineWidth = 4;
+					ctx.strokeRect(2, 2, 60, 60);
+				}
+
+				const tex = new THREE.CanvasTexture(canvas);
+				tex.magFilter = THREE.NearestFilter;
+				tex.minFilter = THREE.LinearMipMapLinearFilter;
+				return tex;
+			}
+
+			function createSkyTexture() {
+				const canvas = document.createElement('canvas');
+				canvas.width = 64;
+				canvas.height = 256;
+				const ctx = canvas.getContext('2d');
+				const grad = ctx.createLinearGradient(0, 0, 0, 256);
+				grad.addColorStop(0.0, '#3f7399');
+				grad.addColorStop(0.42, '#9ba891');
+				grad.addColorStop(0.68, '#cfa05e');
+				grad.addColorStop(0.86, '#c47e41');
+				grad.addColorStop(1.0, '#b0743a');
+				ctx.fillStyle = grad;
+				ctx.fillRect(0, 0, 64, 256);
+				return new THREE.CanvasTexture(canvas);
+			}
+
+			function createMaterials() {
+				const spotTex = createVoxelTexture('#f4ba43', '#9d5321', 'rgba(122, 62, 18, 0.35)', 'spots');
+				const rivalSpotTex = createVoxelTexture('#d96638', '#541e12', 'rgba(56, 18, 10, 0.42)', 'spots');
+				const barkTex = createVoxelTexture('#7a4e32', '#5b3620', 'rgba(46, 24, 12, 0.42)', 'bark');
+				const barkDeepTex = createVoxelTexture('#563520', '#3f2414', 'rgba(30, 16, 8, 0.48)', 'bark');
+				const leafTex = createVoxelTexture('#5e8c3a', '#4a732b', 'rgba(44, 72, 24, 0.38)', 'leaf');
+				const leafSunTex = createVoxelTexture('#79a846', '#618f34', 'rgba(54, 84, 26, 0.32)', 'leaf');
+				const leafDeepTex = createVoxelTexture('#3f6424', '#2e4a1a', 'rgba(24, 42, 14, 0.45)', 'leaf');
+
+				const groundTex = createVoxelTexture('#d7a359', '#c79046', null, 'ground');
+				groundTex.wrapS = THREE.RepeatWrapping;
+				groundTex.wrapT = THREE.RepeatWrapping;
+				groundTex.repeat.set(36, 36);
+
+				return {
+					giraffe: new THREE.MeshLambertMaterial({ color: 0xf4ba43 }),
+					giraffeSpot: new THREE.MeshLambertMaterial({ map: spotTex }),
+					giraffeDark: new THREE.MeshLambertMaterial({ color: 0x5c3016 }),
+					giraffeCream: new THREE.MeshLambertMaterial({ color: 0xfae1a8 }),
+					giraffeEye: new THREE.MeshLambertMaterial({ color: 0x1d140e }),
+					giraffeWhite: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+					rival: new THREE.MeshLambertMaterial({ color: 0xd96638 }),
+					rivalSpot: new THREE.MeshLambertMaterial({ map: rivalSpotTex }),
+					rivalDark: new THREE.MeshLambertMaterial({ color: 0x3b150c }),
+					rivalCream: new THREE.MeshLambertMaterial({ color: 0xf2b99b }),
+					bark: new THREE.MeshLambertMaterial({ map: barkTex }),
+					barkDeep: new THREE.MeshLambertMaterial({ map: barkDeepTex }),
+					leaf: new THREE.MeshLambertMaterial({ map: leafTex }),
+					leafSun: new THREE.MeshLambertMaterial({ map: leafSunTex }),
+					leafDeep: new THREE.MeshLambertMaterial({ map: leafDeepTex }),
+					targetLeaf: new THREE.MeshLambertMaterial({
+						color: 0x9ef048,
+						emissive: 0x457d14,
+						emissiveIntensity: 0.45
+					}),
+					targetLeafGold: new THREE.MeshLambertMaterial({
+						color: 0xf7e35b,
+						emissive: 0xb88614,
+						emissiveIntensity: 0.35
+					}),
+					targetLeafLocked: new THREE.MeshLambertMaterial({
+						color: 0x7c8a62,
+						emissive: 0x2c301e,
+						emissiveIntensity: 0.25,
+						transparent: true,
+						opacity: 0.72
+					}),
+					blossomPetal: new THREE.MeshLambertMaterial({
+						color: 0xff6e54,
+						emissive: 0xb82e18,
+						emissiveIntensity: 0.42
+					}),
+					blossomCore: new THREE.MeshLambertMaterial({
+						color: 0xffe46b,
+						emissive: 0xd49615,
+						emissiveIntensity: 0.55
+					}),
+					thornWood: new THREE.MeshLambertMaterial({ color: 0x3b1f1a }),
+					thornSpike: new THREE.MeshLambertMaterial({
+						color: 0xf0d6b8,
+						emissive: 0x5c2418,
+						emissiveIntensity: 0.25
+					}),
+					ground: new THREE.MeshLambertMaterial({ map: groundTex }),
+					grass: new THREE.MeshLambertMaterial({ color: 0xc29c3e }),
+					grassDry: new THREE.MeshLambertMaterial({ color: 0xb08434 }),
+					rock: new THREE.MeshLambertMaterial({ color: 0x9e7d5a }),
+					mesa: new THREE.MeshLambertMaterial({ color: 0xb87449 }),
+					mesaTop: new THREE.MeshLambertMaterial({ color: 0xc98a55 }),
+					distantTrunk: new THREE.MeshLambertMaterial({ color: 0x6b4b38 }),
+					distantLeaf: new THREE.MeshLambertMaterial({ color: 0x688242 }),
+					cloud: new THREE.MeshLambertMaterial({
+						color: 0xebdac2,
+						transparent: true,
+						opacity: 0.78
+					})
+				};
+			}
+
+			// =========================================================================
+			// 4. GLOBAL GAME & THREE.JS STATE
+			// =========================================================================
+			let scene, camera, renderer, materials;
+			let levelGroup, giraffeGroup, neckGroup, headGroup, targetLeafGroup;
+			let rivalGroup, rivalNeckGroup, rivalHeadGroup;
+			let particleGroup, cloudsGroup, dustPoints, plinthMesh;
+			const blossomMeshes = new Map();
+
+			let currentLevelNum = 1;
+			let levelData = null;
+			let neckPath = [];
+			let rivalPath = [];
+			const blossomOwners = new Map(); // key "x,y,z" -> 'player' | 'rival'
+			let crownUnlocked = true;
+
+			const rushState = {
+				timeLeft: INITIAL_TIME,
+				timerStarted: false,
+				isGameOver: false,
+				isTransitioning: false,
+				treesCleared: 0,
+				rivalWins: 0,
+				totalBlossoms: 0,
+				bestTrees: 0,
+				lastTickSecond: 10
+			};
+
+			let hasMovedOnce = false;
+			let transitionTimer = null;
+			let rushPopTimer = null;
+
+			const animatedNeckMeshes = [];
+			const particles = [];
+
+			// 3D Quaternion-driven head animations for smooth cube-face wrapping
+			const headAnim = {
+				pos: new THREE.Vector3(),
+				targetPos: new THREE.Vector3(),
+				quat: new THREE.Quaternion(),
+				targetQuat: new THREE.Quaternion(),
+				bumpOffset: new THREE.Vector3(),
+				chompTime: 0,
+				hurtTime: 0
+			};
+			const rivalAnim = {
+				pos: new THREE.Vector3(),
+				targetPos: new THREE.Vector3(),
+				quat: new THREE.Quaternion(),
+				targetQuat: new THREE.Quaternion(),
+				chompTime: 0
+			};
+
+			let rivalStepAccumulator = 0;
+			let crownUnlockPulse = 0;
+			let giraffeTailMesh = null;
+			let rivalTailMesh = null;
+			const clock = new THREE.Clock();
+
+			const camState = {
+				theta: 0.62,
+				phi: 1.12,
+				radius: 1050,
+				targetTheta: 0.62,
+				targetPhi: 1.12,
+				targetRadius: 1050,
+				lookAt: new THREE.Vector3(0, 220, 0),
+				targetLookAt: new THREE.Vector3(0, 220, 0),
+				isDragging: false,
+				manualOrbit: false,
+				lastFace: 'front',
+				lastX: 0,
+				lastY: 0
+			};
+
+			let cubeGeo50, neckBlockGeo, neckBridgeGeo;
+			const ui = {};
+			let toastTimer = null;
+
+			// =========================================================================
+			// 5. 3D CUBE GEOMETRY HELPERS & PROCEDURAL CUBE LABYRINTH GENERATOR
+			// =========================================================================
+			function key3(x, y, z) {
+				return `${x},${y},${z}`;
+			}
+
+			function gridToWorld(gx, gy, gz, size = null) {
+				const s = size !== null ? size : (levelData ? levelData.size : 9);
+				const half = (s - 1) / 2;
+				return new THREE.Vector3(
+					(gx - half) * VOXEL,
+					gy * VOXEL + VOXEL / 2,
+					(gz - half) * VOXEL
+				);
+			}
+
+			/**
+			 * Returns true if (x, y, z) lies on the 5 exposed outer faces of the S×S×S cube
+			 * (Front +Z, Back -Z, Right +X, Left -X, Top +Y), with y >= 0.
+			 */
+			function isOuterShell(x, y, z, s) {
+				if (x < 0 || x >= s || y < 0 || y >= s || z < 0 || z >= s) return false;
+				return x === 0 || x === s - 1 || z === 0 || z === s - 1 || y === s - 1;
+			}
+
+			/**
+			 * Returns the primary face name for a cell on the cube shell.
+			 */
+			function getFaceName(x, y, z, s) {
+				if (y === s - 1 && x > 0 && x < s - 1 && z > 0 && z < s - 1) return 'top';
+				if (z === s - 1 && x > 0 && x < s - 1 && y < s - 1) return 'front';
+				if (x === s - 1 && z > 0 && z < s - 1 && y < s - 1) return 'right';
+				if (z === 0 && x > 0 && x < s - 1 && y < s - 1) return 'back';
+				if (x === 0 && z > 0 && z < s - 1 && y < s - 1) return 'left';
+				// Edge cell: pick dominant face for camera/grouping
+				if (y === s - 1) return 'top';
+				if (z === s - 1) return 'front';
+				if (x === s - 1) return 'right';
+				if (z === 0) return 'back';
+				return 'left';
+			}
+
+			/**
+			 * Computes the outward normal vector of the cube surface at (x, y, z).
+			 */
+			function getSurfaceNormal(x, y, z, s) {
+				const n = new THREE.Vector3(0, 0, 0);
+				if (x === 0) n.x -= 1;
+				if (x === s - 1) n.x += 1;
+				if (y === s - 1) n.y += 1;
+				if (z === 0) n.z -= 1;
+				if (z === s - 1) n.z += 1;
+				if (n.lengthSq() === 0) n.set(0, 1, 0);
+				return n.normalize();
+			}
+
+			/**
+			 * Returns true if (x, y, z) is an odd-parity interior node on one of the 5 cube faces.
+			 */
+			function isFaceNode(x, y, z, s) {
+				if (!isOuterShell(x, y, z, s)) return false;
+				const oddX = (x % 2 === 1) && x > 0 && x < s - 1;
+				const oddY = (y % 2 === 1) && y > 0 && y < s - 1;
+				const oddZ = (z % 2 === 1) && z > 0 && z < s - 1;
+
+				if ((z === 0 || z === s - 1) && oddX && oddY) return true;
+				if ((x === 0 || x === s - 1) && oddZ && oddY) return true;
+				if (y === s - 1 && oddX && oddZ) return true;
+				return false;
+			}
+
+			/**
+			 * Returns the 4 orthogonal 3D neighbors on the outer shell of the cube (y >= 1).
+			 */
+			function getShellNeighbors(x, y, z, s) {
+				const out = [];
+				for (const [dx, dy, dz] of DIRS_3D) {
+					const nx = x + dx;
+					const ny = y + dy;
+					const nz = z + dz;
+					if (ny < 1) continue;
+					if (isOuterShell(nx, ny, nz, s)) {
+						out.push({ x: nx, y: ny, z: nz, dx, dy, dz });
+					}
+				}
+				return out;
+			}
+
+			/**
+			 * Checks if a coordinate is occupied by either giraffe's front-leg base column.
+			 */
+			function isAnyGiraffeBody3D(x, y, z, data) {
+				if (y < data.start.y && x === data.start.x && z === data.start.z) return true;
+				if (data.rivalStart && y < data.rivalStart.y && x === data.rivalStart.x && z === data.rivalStart.z) return true;
+				return false;
+			}
+
+			/**
+			 * Builds a clean 3D head orientation quaternion from movement direction & cube normal.
+			 */
+			function computeHeadQuaternion(forwardVec, surfaceNormal) {
+				const xAxis = forwardVec.clone().normalize();
+				// Use world UP for horizontal moves on all faces; use outward surface normal when climbing vertically
+				const upRef = Math.abs(xAxis.y) < 0.5
+					? new THREE.Vector3(0, 1, 0)
+					: surfaceNormal.clone().normalize();
+
+				const zAxis = new THREE.Vector3().crossVectors(xAxis, upRef);
+				if (zAxis.lengthSq() < 0.0001) {
+					zAxis.set(0, 0, 1);
+				} else {
+					zAxis.normalize();
+				}
+				const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
+				const mat = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+				return new THREE.Quaternion().setFromRotationMatrix(mat);
+			}
+
+			/**
+			 * Procedural 3D Cube Maze Generator:
+			 * - Solid S×S×S Baobab Cube with recessed inner core and carved 5-face surface chambers.
+			 * - Player starts on the Front (+Z) face; Rival starts symmetrically on the Right (+X) face.
+			 * - Crown Fruit sits at the very center of the Top (+Y) face.
+			 * - Savanna Fruits are distributed across multiple cube faces to force 3D edge-wrapping races!
+			 */
+			function generateCubeLevel(levelNum) {
+				// Odd cube sizes: 9 -> 9 -> 11 -> 11 -> 13 ...
+				const size = Math.min(13, 9 + Math.floor((levelNum - 1) / 2) * 2);
+				const center = (size - 1) / 2;
+
+				// Symmetrical starting positions on Front (+Z) and Right (+X) faces
+				const start = { x: 1, y: 2, z: size - 1 };
+				const rivalStart = { x: size - 1, y: 2, z: 1 };
+				const target = { x: center, y: size - 1, z: center };
+
+				const arch = CUBE_ARCHETYPES[(levelNum - 1) % CUBE_ARCHETYPES.length];
+				const name = arch.names[(Math.floor((levelNum - 1) / CUBE_ARCHETYPES.length) + levelNum) % arch.names.length];
+
+				// 1. Initialize solid S×S×S cube grid: grid[y][z][x]
+				const canopyStartY = Math.max(4, Math.floor(size * 0.45));
+				const grid = [];
+				for (let y = 0; y < size; y++) {
+					const plane = [];
+					for (let z = 0; z < size; z++) {
+						const row = [];
+						for (let x = 0; x < size; x++) {
+							if (!isOuterShell(x, y, z, size)) {
+								row.push('C'); // Solid inner core
+							} else if (y >= canopyStartY) {
+								row.push('L'); // Outer canopy leaf wall
+							} else {
+								row.push('T'); // Outer bark wall
+							}
+						}
+						plane.push(row);
+					}
+					grid.push(plane);
+				}
+
+				const isBlockedBody = (x, y, z) =>
+					(y < start.y && x === start.x && z === start.z) ||
+					(y < rivalStart.y && x === rivalStart.x && z === rivalStart.z);
+
+				// Clear the two giraffe root portals and front-leg footprints
+				[start, rivalStart].forEach(pt => {
+					for (let y = 0; y <= pt.y; y++) {
+						grid[y][pt.z][pt.x] = '.';
+					}
+				});
+
+				// 2. Helper to find adjacent odd-parity face nodes across 1-voxel walls (including cube edges!)
+				function getNodeNeighbors(nx, ny, nz) {
+					const results = [];
+					const wallNbrs = getShellNeighbors(nx, ny, nz, size);
+					for (const w of wallNbrs) {
+						if (isBlockedBody(w.x, w.y, w.z)) continue;
+						// Find the unique node on the far side of wall voxel w
+						const farNbrs = getShellNeighbors(w.x, w.y, w.z, size);
+						for (const b of farNbrs) {
+							if (b.x === nx && b.y === ny && b.z === nz) continue;
+							if (isBlockedBody(b.x, b.y, b.z)) continue;
+							if (isFaceNode(b.x, b.y, b.z, size)) {
+								results.push({ wall: w, node: b });
+								break;
+							}
+						}
+					}
+					return results;
+				}
+
+				// 3. Face-clustered randomized DFS carves boxed chambers on all 5 faces & wraps across edges
+				const visitedNodes = new Set();
+				const carveNode = (pt) => {
+					grid[pt.y][pt.z][pt.x] = '.';
+					visitedNodes.add(key3(pt.x, pt.y, pt.z));
+				};
+
+				const entryNode = { x: start.x, y: 3, z: start.z };
+				carveNode(entryNode);
+				const stack = [entryNode];
+
+				while (stack.length > 0) {
+					const cur = stack[stack.length - 1];
+					const curFace = getFaceName(cur.x, cur.y, cur.z, size);
+					const nbrs = getNodeNeighbors(cur.x, cur.y, cur.z);
+
+					const sameFace = [];
+					const crossFace = [];
+					for (const item of nbrs) {
+						const k = key3(item.node.x, item.node.y, item.node.z);
+						if (visitedNodes.has(k)) continue;
+						if (getFaceName(item.node.x, item.node.y, item.node.z, size) === curFace) {
+							sameFace.push(item);
+						} else {
+							crossFace.push(item);
+						}
+					}
+
+					const pool = (sameFace.length > 0 && Math.random() < 0.80)
+						? sameFace
+						: (sameFace.length > 0 ? sameFace : crossFace);
+
+					if (pool.length === 0) {
+						stack.pop();
+						continue;
+					}
+
+					const pick = pool[Math.floor(Math.random() * pool.length)];
+					grid[pick.wall.y][pick.wall.z][pick.wall.x] = '.';
+					carveNode(pick.node);
+					stack.push(pick.node);
+				}
+
+				// Ensure both giraffe neck roots connect cleanly upward into their face corridors
+				grid[2][start.z][start.x] = '.';
+				grid[3][start.z][start.x] = '.';
+				grid[2][rivalStart.z][rivalStart.x] = '.';
+				grid[3][rivalStart.z][rivalStart.x] = '.';
+				grid[target.y][target.z][target.x] = '.';
+
+				// When cube center is even (e.g. 9x9x9 or 13x13x13), open a symmetrical 4-way Crown Plaza
+				// so the top-center Crown Fruit always connects to the surrounding odd-parity top corridors
+				if (center % 2 === 0) {
+					grid[target.y][target.z][target.x - 1] = '.';
+					grid[target.y][target.z][target.x + 1] = '.';
+					grid[target.y][target.z - 1][target.x] = '.';
+					grid[target.y][target.z + 1][target.x] = '.';
+				}
+
+				// 4. Punch strategic extra flanking doorways (prioritizing cross-edge wraps so you can outflank the rival!)
+				const wallCandidates = [];
+				const seenWalls = new Set();
+				visitedNodes.forEach(nk => {
+					const [nx, ny, nz] = nk.split(',').map(Number);
+					const curFace = getFaceName(nx, ny, nz, size);
+					const nbrs = getNodeNeighbors(nx, ny, nz);
+					for (const item of nbrs) {
+						const wk = key3(item.wall.x, item.wall.y, item.wall.z);
+						if (seenWalls.has(wk) || grid[item.wall.y][item.wall.z][item.wall.x] === '.') continue;
+						seenWalls.add(wk);
+						const cross = curFace !== getFaceName(item.node.x, item.node.y, item.node.z, size);
+						wallCandidates.push({ wall: item.wall, cross });
+					}
+				});
+
+				wallCandidates.sort((a, b) => (b.cross - a.cross) + (Math.random() - 0.5) * 0.8);
+				const extraDoors = Math.min(wallCandidates.length, Math.min(18, 7 + levelNum * 2));
+				for (let i = 0; i < extraDoors; i++) {
+					const w = wallCandidates[i].wall;
+					grid[w.y][w.z][w.x] = '.';
+				}
+
+				// 5. BFS on the 3D cube shell from both giraffes to place contested Savanna Fruits across faces
+				const bfsCube = (origin) => {
+					const dist = new Map();
+					dist.set(key3(origin.x, origin.y, origin.z), 0);
+					const q = [origin];
+					while (q.length > 0) {
+						const c = q.shift();
+						const d = dist.get(key3(c.x, c.y, c.z));
+						for (const n of getShellNeighbors(c.x, c.y, c.z, size)) {
+							const nk = key3(n.x, n.y, n.z);
+							if (dist.has(nk) || grid[n.y][n.z][n.x] !== '.' || isBlockedBody(n.x, n.y, n.z)) continue;
+							dist.set(nk, d + 1);
+							q.push({ x: n.x, y: n.y, z: n.z });
+						}
+					}
+					return dist;
+				};
+
+				const distPlayer = bfsCube(start);
+				const distRival = bfsCube(rivalStart);
+
+				const fruitCandidates = [];
+				visitedNodes.forEach(nk => {
+					const [gx, gy, gz] = nk.split(',').map(Number);
+					if (gx === target.x && gy === target.y && gz === target.z) return;
+					const dp = distPlayer.get(nk);
+					const dr = distRival.get(nk);
+					if (dp === undefined || dr === undefined || dp < 4 || dr < 4) return;
+
+					let openDeg = 0;
+					for (const n of getShellNeighbors(gx, gy, gz, size)) {
+						if (grid[n.y][n.z][n.x] === '.') openDeg++;
+					}
+					const face = getFaceName(gx, gy, gz, size);
+					const vaultBonus = openDeg === 1 ? 12 : (openDeg === 2 ? 4 : 0);
+					const contestBonus = 10 - Math.min(10, Math.abs(dp - dr));
+					fruitCandidates.push({
+						x: gx, y: gy, z: gz, face, openDeg,
+						score: vaultBonus + contestBonus + Math.min(dp, dr) * 0.55 + Math.random() * 4
+					});
+				});
+
+				fruitCandidates.sort((a, b) => b.score - a.score);
+				const numBlossoms = Math.min(6, 3 + Math.floor((levelNum - 1) / 2));
+				const blossoms = [];
+				const blossomSet = new Set();
+				const usedFaces = new Set();
+
+				// First pass: spread fruits across distinct faces of the cube!
+				for (const fc of fruitCandidates) {
+					if (blossoms.length >= numBlossoms) break;
+					if (usedFaces.has(fc.face) && usedFaces.size < 4) continue;
+					const tooClose = blossoms.some(b =>
+						Math.abs(b.x - fc.x) + Math.abs(b.y - fc.y) + Math.abs(b.z - fc.z) < 4
+					);
+					if (tooClose) continue;
+					blossoms.push({ x: fc.x, y: fc.y, z: fc.z });
+					blossomSet.add(key3(fc.x, fc.y, fc.z));
+					usedFaces.add(fc.face);
+				}
+
+				// Second pass: fill remaining fruit slots
+				for (const fc of fruitCandidates) {
+					if (blossoms.length >= numBlossoms) break;
+					const k = key3(fc.x, fc.y, fc.z);
+					if (blossomSet.has(k)) continue;
+					const tooClose = blossoms.some(b =>
+						Math.abs(b.x - fc.x) + Math.abs(b.y - fc.y) + Math.abs(b.z - fc.z) < 3
+					);
+					if (tooClose) continue;
+					blossoms.push({ x: fc.x, y: fc.y, z: fc.z });
+					blossomSet.add(k);
+				}
+
+				// 6. Place Acacia Thorns ('X') on dead-end vaults & corridor walls across the cube
+				const targetThorns = Math.min(26, 6 + levelNum * 2);
+				let placedThorns = 0;
+
+				for (const fc of fruitCandidates) {
+					if (placedThorns >= Math.floor(targetThorns * 0.45)) break;
+					if (fc.openDeg !== 1) continue;
+					if (blossomSet.has(key3(fc.x, fc.y, fc.z))) continue;
+					if (Math.random() < 0.65) {
+						grid[fc.y][fc.z][fc.x] = 'X';
+						placedThorns++;
+					}
+				}
+
+				for (let tries = 0; tries < 260 && placedThorns < targetThorns; tries++) {
+					const rx = Math.floor(Math.random() * size);
+					const ry = 1 + Math.floor(Math.random() * (size - 1));
+					const rz = Math.floor(Math.random() * size);
+					if (!isOuterShell(rx, ry, rz, size)) continue;
+					const cell = grid[ry][rz][rx];
+					if (cell !== 'T' && cell !== 'L') continue;
+					if (isBlockedBody(rx, ry, rz)) continue;
+					let adjOpen = 0;
+					for (const n of getShellNeighbors(rx, ry, rz, size)) {
+						if (grid[n.y][n.z][n.x] === '.') adjOpen++;
+					}
+					if (adjOpen >= 2) {
+						grid[ry][rz][rx] = 'X';
+						placedThorns++;
+					}
+				}
+
+				// 7. Estimate 3D tour length through fruits to the Top Crown for balanced neck reach
+				let tourLen = 0;
+				let curPt = start;
+				const remaining = blossoms.slice();
+				while (remaining.length > 0) {
+					const dMap = bfsCube(curPt);
+					let bestIdx = 0;
+					let bestD = Infinity;
+					remaining.forEach((b, i) => {
+						const d = dMap.get(key3(b.x, b.y, b.z));
+						if (d !== undefined && d < bestD) {
+							bestD = d;
+							bestIdx = i;
+						}
+					});
+					tourLen += isFinite(bestD) ? bestD : 8;
+					curPt = remaining.splice(bestIdx, 1)[0];
+				}
+				const finalMap = bfsCube(curPt);
+				const toCrown = finalMap.get(key3(target.x, target.y, target.z));
+				tourLen += isFinite(toCrown) ? toCrown : 10;
+
+				const par = Math.max(16, tourLen);
+				const maxStretch = Math.max(par + 10, Math.round(par * 1.32));
+				const rivalStepInterval = Math.max(0.16, 0.40 - (levelNum - 1) * 0.032);
+
+				return {
+					levelNum,
+					name,
+					size,
+					canopyStartY,
+					grid,
+					start,
+					rivalStart,
+					target,
+					blossoms,
+					par,
+					maxStretch,
+					rivalMaxStretch: Math.round(maxStretch * 1.2),
+					rivalStepInterval
+				};
+			}
+
+			// =========================================================================
+			// 6. SCENE & AFRICAN SAVANNA ENVIRONMENT SETUP
+			// =========================================================================
+			function initScene() {
+				const container = document.getElementById('canvas-container');
+
+				scene = new THREE.Scene();
+				scene.fog = new THREE.FogExp2(0xc99a5b, 0.00022);
+
+				camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 10, 11000);
+
+				renderer = new THREE.WebGLRenderer({ antialias: true });
+				renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+				renderer.setSize(window.innerWidth, window.innerHeight);
+				renderer.toneMapping = THREE.LinearToneMapping;
+				renderer.toneMappingExposure = 0.84;
+				renderer.shadowMap.enabled = true;
+				renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+				container.appendChild(renderer.domElement);
+
+				materials = createMaterials();
+
+				cubeGeo50 = new THREE.BoxGeometry(VOXEL, VOXEL, VOXEL);
+				neckBlockGeo = new THREE.BoxGeometry(40, 40, 40);
+				neckBridgeGeo = new THREE.BoxGeometry(34, 34, 34);
+
+				// Warm golden-hour lighting tuned for 360-degree cube inspection (softened exposure)
+				const hemiLight = new THREE.HemisphereLight(0xfff1cc, 0xb8763c, 0.62);
+				scene.add(hemiLight);
+
+				const ambientLight = new THREE.AmbientLight(0xffe1b5, 0.24);
+				scene.add(ambientLight);
+
+				const sunLight = new THREE.DirectionalLight(0xfff0cc, 0.80);
+				sunLight.position.set(780, 1350, 860);
+				sunLight.castShadow = true;
+				sunLight.shadow.mapSize.width = 2048;
+				sunLight.shadow.mapSize.height = 2048;
+				sunLight.shadow.camera.near = 100;
+				sunLight.shadow.camera.far = 3600;
+				const shadowBound = 1050;
+				sunLight.shadow.camera.left = -shadowBound;
+				sunLight.shadow.camera.right = shadowBound;
+				sunLight.shadow.camera.top = shadowBound;
+				sunLight.shadow.camera.bottom = -shadowBound;
+				sunLight.shadow.bias = -0.0008;
+				scene.add(sunLight);
+
+				// Soft warm rim light so the back/left faces of the cube remain crisp & readable
+				const rimLight = new THREE.DirectionalLight(0xffd299, 0.32);
+				rimLight.position.set(-850, 720, -850);
+				scene.add(rimLight);
+
+				levelGroup = new THREE.Group();
+				giraffeGroup = new THREE.Group();
+				neckGroup = new THREE.Group();
+				rivalGroup = new THREE.Group();
+				rivalNeckGroup = new THREE.Group();
+				particleGroup = new THREE.Group();
+				scene.add(levelGroup, giraffeGroup, neckGroup, rivalGroup, rivalNeckGroup, particleGroup);
+
+				buildSavannaEnvironment();
+			}
+
+			function buildSavannaEnvironment() {
+				const skyDome = new THREE.Mesh(
+					new THREE.SphereGeometry(5200, 24, 16),
+					new THREE.MeshBasicMaterial({ map: createSkyTexture(), side: THREE.BackSide, fog: false })
+				);
+				scene.add(skyDome);
+
+				const sunDisc = new THREE.Mesh(
+					new THREE.BoxGeometry(260, 260, 40),
+					new THREE.MeshBasicMaterial({ color: 0xedd9a6, fog: false })
+				);
+				sunDisc.position.set(1450, 920, -2400);
+				sunDisc.lookAt(0, 300, 0);
+				scene.add(sunDisc);
+
+				const groundPlane = new THREE.Mesh(
+					new THREE.PlaneGeometry(9000, 9000),
+					materials.ground
+				);
+				groundPlane.rotation.x = -Math.PI / 2;
+				groundPlane.receiveShadow = true;
+				scene.add(groundPlane);
+
+				// Square earth plinth centered under the 3D Baobab Cube
+				const plinthGeo = new THREE.BoxGeometry(1, 14, 1);
+				const plinthMat = new THREE.MeshLambertMaterial({ color: 0xc58f47 });
+				plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
+				plinthMesh.position.set(0, -6, 0);
+				plinthMesh.receiveShadow = true;
+				scene.add(plinthMesh);
+
+				// Savanna grass tufts outside the cube clearing
+				const bladeGeo = new THREE.BoxGeometry(8, 22, 8);
+				for (let i = 0; i < 68; i++) {
+					const angle = (i / 68) * Math.PI * 2 + (i % 3) * 0.2;
+					const dist = 580 + (i * 97) % 1400;
+					const gx = Math.cos(angle) * dist;
+					const gz = Math.sin(angle) * dist;
+
+					const tuft = new THREE.Group();
+					tuft.position.set(gx, 0, gz);
+					for (let b = 0; b < 3; b++) {
+						const blade = new THREE.Mesh(bladeGeo, b % 2 === 0 ? materials.grass : materials.grassDry);
+						blade.position.set((b - 1) * 7, 10 + (b === 1 ? 5 : 0), (b % 2) * 5);
+						blade.rotation.z = (b - 1) * 0.2;
+						tuft.add(blade);
+					}
+					scene.add(tuft);
+				}
+
+				const rockGeo = new THREE.BoxGeometry(46, 26, 38);
+				const rockCoords = [
+					[-860, -320], [920, -380], [-680, 620], [740, 650],
+					[-1120, -620], [1050, -580], [-420, -780], [460, -820]
+				];
+				rockCoords.forEach(([rx, rz], idx) => {
+					const r = new THREE.Mesh(rockGeo, materials.rock);
+					r.position.set(rx, 12, rz);
+					r.scale.set(0.8 + (idx % 3) * 0.35, 0.7 + (idx % 2) * 0.4, 0.9);
+					r.rotation.y = idx * 0.7;
+					r.receiveShadow = true;
+					r.castShadow = true;
+					scene.add(r);
+				});
+
+				// Distant stepped mesas
+				const mesas = [
+					{ x: -1650, z: -1850, w: 680, h: 240, d: 340 },
+					{ x: 1480, z: -2050, w: 820, h: 300, d: 400 },
+					{ x: -240, z: -2350, w: 940, h: 190, d: 320 }
+				];
+				mesas.forEach(m => {
+					const base = new THREE.Mesh(new THREE.BoxGeometry(m.w, m.h * 0.55, m.d), materials.mesa);
+					base.position.set(m.x, m.h * 0.275, m.z);
+					const cap = new THREE.Mesh(new THREE.BoxGeometry(m.w * 0.72, m.h * 0.45, m.d * 0.76), materials.mesaTop);
+					cap.position.set(m.x, m.h * 0.775, m.z);
+					scene.add(base, cap);
+				});
+
+				// Distant savanna acacias around the horizon
+				const bgTrees = [
+					[-1150, -860, 1.0], [-620, -1240, 1.2], [680, -1080, 1.1],
+					[1240, -820, 0.95], [-1460, 480, 0.9], [1420, 520, 1.05],
+					[-980, 1180, 1.0], [920, 1260, 1.1]
+				];
+				bgTrees.forEach(([tx, tz, s]) => {
+					const g = new THREE.Group();
+					g.position.set(tx, 0, tz);
+					g.scale.setScalar(s);
+					const trunk = new THREE.Mesh(new THREE.BoxGeometry(36, 190, 36), materials.distantTrunk);
+					trunk.position.y = 95;
+					const branchL = new THREE.Mesh(new THREE.BoxGeometry(90, 24, 24), materials.distantTrunk);
+					branchL.position.set(-45, 165, 0);
+					branchL.rotation.z = -0.35;
+					const branchR = new THREE.Mesh(new THREE.BoxGeometry(90, 24, 24), materials.distantTrunk);
+					branchR.position.set(45, 165, 0);
+					branchR.rotation.z = 0.35;
+					const crown1 = new THREE.Mesh(new THREE.BoxGeometry(270, 44, 150), materials.distantLeaf);
+					crown1.position.y = 205;
+					const crown2 = new THREE.Mesh(new THREE.BoxGeometry(190, 32, 110), materials.distantLeaf);
+					crown2.position.y = 238;
+					g.add(trunk, branchL, branchR, crown1, crown2);
+					scene.add(g);
+				});
+
+				// Drifting blocky clouds
+				cloudsGroup = new THREE.Group();
+				for (let i = 0; i < 8; i++) {
+					const cg = new THREE.Group();
+					const c1 = new THREE.Mesh(new THREE.BoxGeometry(180, 36, 80), materials.cloud);
+					const c2 = new THREE.Mesh(new THREE.BoxGeometry(110, 30, 70), materials.cloud);
+					c2.position.set(35, 24, 0);
+					cg.add(c1, c2);
+					cg.position.set(-1600 + i * 480, 820 + (i % 3) * 140, -900 - (i % 4) * 320);
+					cg.userData.speed = 10 + (i % 3) * 6;
+					cloudsGroup.add(cg);
+				}
+				scene.add(cloudsGroup);
+
+				// Sunlit dust motes
+				const dustCount = 120;
+				const dustPositions = new Float32Array(dustCount * 3);
+				for (let i = 0; i < dustCount; i++) {
+					dustPositions[i * 3] = (Math.random() - 0.5) * 1800;
+					dustPositions[i * 3 + 1] = 40 + Math.random() * 900;
+					dustPositions[i * 3 + 2] = (Math.random() - 0.5) * 1800;
+				}
+				const dustGeo = new THREE.BufferGeometry();
+				dustGeo.setAttribute('position', new THREE.Float32BufferAttribute(dustPositions, 3));
+				const dustMat = new THREE.PointsMaterial({
+					color: 0xfff2c6,
+					size: 6,
+					transparent: true,
+					opacity: 0.48
+				});
+				dustPoints = new THREE.Points(dustGeo, dustMat);
+				scene.add(dustPoints);
+			}
+
+			function clearGroup(group) {
+				while (group.children.length > 0) {
+					const child = group.children[0];
+					group.remove(child);
+					if (child.isInstancedMesh && child.dispose) {
+						child.dispose();
+					}
+				}
+			}
+
+			// =========================================================================
+			// 7. 3D CUBE TREE, BLOCKY GIRAFFE & 3D RIGHT-ANGLE NECK BUILDERS
+			// =========================================================================
+			function buildCubeForLevel(data) {
+				clearGroup(levelGroup);
+				blossomMeshes.clear();
+
+				const s = data.size;
+				if (plinthMesh) {
+					const span = s * VOXEL + 240;
+					plinthMesh.scale.set(span, 1, span);
+				}
+
+				// Batch all static cube voxels into InstancedMeshes for silky 60 FPS rendering
+				const buckets = {
+					bark: [],
+					barkDeep: [],
+					leaf: [],
+					leafSun: [],
+					leafDeep: []
+				};
+
+				const addThornVoxel = (gx, gy, gz) => {
+					const tg = new THREE.Group();
+					tg.position.copy(gridToWorld(gx, gy, gz, s));
+
+					const core = new THREE.Mesh(new THREE.BoxGeometry(44, 44, 44), materials.thornWood);
+					core.castShadow = true;
+					core.receiveShadow = true;
+					tg.add(core);
+
+					const spikeH = new THREE.BoxGeometry(58, 10, 10);
+					const spikeV = new THREE.BoxGeometry(10, 58, 10);
+					const spikeZ = new THREE.BoxGeometry(10, 10, 58);
+
+					const s1 = new THREE.Mesh(spikeH, materials.thornSpike); s1.position.y = 10;
+					const s2 = new THREE.Mesh(spikeH, materials.thornSpike); s2.position.y = -10;
+					const s3 = new THREE.Mesh(spikeV, materials.thornSpike); s3.position.x = 10;
+					const s4 = new THREE.Mesh(spikeV, materials.thornSpike); s4.position.x = -10;
+					const s5 = new THREE.Mesh(spikeZ, materials.thornSpike);
+
+					tg.add(s1, s2, s3, s4, s5);
+					levelGroup.add(tg);
+				};
+
+				for (let y = 0; y < s; y++) {
+					for (let z = 0; z < s; z++) {
+						for (let x = 0; x < s; x++) {
+							const cell = data.grid[y][z][x];
+							if (cell === '.') continue;
+
+							if (cell === 'X') {
+								addThornVoxel(x, y, z);
+							} else if (cell === 'T') {
+								buckets.bark.push(gridToWorld(x, y, z, s));
+							} else if (cell === 'L') {
+								const isTopSun = (y === s - 1) || (y === s - 2 && (x + z) % 2 === 0);
+								(isTopSun ? buckets.leafSun : buckets.leaf).push(gridToWorld(x, y, z, s));
+							} else if (cell === 'C') {
+								// Only render the exposed skin of the inner solid core (immediately behind the outer shell)
+								const isInnerSkin = (x === 1 || x === s - 2 || z === 1 || z === s - 2 || y === s - 2);
+								if (isInnerSkin) {
+									const targetBucket = y >= data.canopyStartY ? buckets.leafDeep : buckets.barkDeep;
+									targetBucket.push(gridToWorld(x, y, z, s));
+								}
+							}
+						}
+					}
+				}
+
+				const dummy = new THREE.Object3D();
+				Object.entries(buckets).forEach(([matKey, positions]) => {
+					if (positions.length === 0) return;
+					const im = new THREE.InstancedMesh(cubeGeo50, materials[matKey], positions.length);
+					im.castShadow = true;
+					im.receiveShadow = true;
+					for (let i = 0; i < positions.length; i++) {
+						dummy.position.copy(positions[i]);
+						dummy.scale.setScalar(1);
+						dummy.updateMatrix();
+						im.setMatrixAt(i, dummy.matrix);
+					}
+					im.instanceMatrix.needsUpdate = true;
+					levelGroup.add(im);
+				});
+
+				// Build Savanna Blossoms embedded across the 5 cube faces
+				data.blossoms.forEach((b) => {
+					const bg = new THREE.Group();
+					const basePos = gridToWorld(b.x, b.y, b.z, s);
+					const normal = getSurfaceNormal(b.x, b.y, b.z, s);
+					bg.position.copy(basePos);
+
+					const core = new THREE.Mesh(new THREE.BoxGeometry(14, 14, 14), materials.blossomCore);
+					const p1 = new THREE.Mesh(new THREE.BoxGeometry(28, 10, 10), materials.blossomPetal);
+					const p2 = new THREE.Mesh(new THREE.BoxGeometry(10, 28, 10), materials.blossomPetal);
+					const p3 = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 28), materials.blossomPetal);
+					const halo = new THREE.Mesh(
+						new THREE.BoxGeometry(38, 38, 38),
+						new THREE.MeshBasicMaterial({
+							color: 0xff9a6c,
+							transparent: true,
+							opacity: 0.18,
+							depthWrite: false
+						})
+					);
+
+					bg.add(core, p1, p2, p3, halo);
+					bg.userData.basePos = basePos.clone();
+					bg.userData.normal = normal;
+					bg.userData.phase = Math.random() * Math.PI * 2;
+					levelGroup.add(bg);
+					blossomMeshes.set(key3(b.x, b.y, b.z), bg);
+				});
+
+				// Build Crown Fruit perched at the center of the Top (+Y) face of the cube
+				targetLeafGroup = new THREE.Group();
+				const targetPos = gridToWorld(data.target.x, data.target.y, data.target.z, s);
+				targetLeafGroup.position.copy(targetPos);
+
+				const stem = new THREE.Mesh(new THREE.BoxGeometry(6, 22, 6), materials.bark);
+				stem.position.y = -10;
+				const mainBlade = new THREE.Mesh(new THREE.BoxGeometry(30, 24, 14), materials.targetLeaf);
+				mainBlade.position.y = 6;
+				const topTip = new THREE.Mesh(new THREE.BoxGeometry(18, 16, 12), materials.targetLeafGold);
+				topTip.position.set(0, 19, 0);
+				const sideL = new THREE.Mesh(new THREE.BoxGeometry(16, 14, 12), materials.targetLeaf);
+				sideL.position.set(-15, 2, 0);
+				const sideR = new THREE.Mesh(new THREE.BoxGeometry(16, 14, 12), materials.targetLeaf);
+				sideR.position.set(15, 2, 0);
+
+				targetLeafGroup.userData.blades = [mainBlade, sideL, sideR];
+				targetLeafGroup.userData.tip = topTip;
+
+				[stem, mainBlade, topTip, sideL, sideR].forEach(m => {
+					m.castShadow = true;
+					targetLeafGroup.add(m);
+				});
+
+				const halo = new THREE.Mesh(
+					new THREE.BoxGeometry(48, 48, 48),
+					new THREE.MeshBasicMaterial({
+						color: 0xd8ff78,
+						transparent: true,
+						opacity: 0.22,
+						depthWrite: false
+					})
+				);
+				halo.position.y = 8;
+				targetLeafGroup.userData.halo = halo;
+				targetLeafGroup.add(halo);
+				levelGroup.add(targetLeafGroup);
+
+				updateCrownLeafVisual();
+			}
+
+			function updateCrownLeafVisual() {
+				if (!targetLeafGroup) return;
+				const unlocked = blossomOwners.size >= levelData.blossoms.length;
+				const wasUnlocked = crownUnlocked;
+				crownUnlocked = unlocked;
+
+				targetLeafGroup.userData.blades.forEach(m => {
+					m.material = unlocked ? materials.targetLeaf : materials.targetLeafLocked;
+				});
+				targetLeafGroup.userData.tip.material = unlocked ? materials.targetLeafGold : materials.targetLeafLocked;
+				targetLeafGroup.userData.halo.material.color.setHex(unlocked ? 0xd8ff78 : 0xff8a65);
+				targetLeafGroup.userData.halo.material.opacity = unlocked ? 0.24 : 0.14;
+
+				if (unlocked && !wasUnlocked && levelData.blossoms.length > 0) {
+					crownUnlockPulse = 0.55;
+					AudioFX.playUnlockCrown();
+					spawnBurstParticles(targetLeafGroup.position, materials.targetLeafGold, 16);
+					showToast('Crown Fruit unlocked on top of the cube!');
+				}
+			}
+
+			/**
+			 * Builds a blocky giraffe standing flush against the cube face, facing inward,
+			 * with its front legs tucked under its neck root and hind legs on the savanna ground.
+			 */
+			function buildGiraffeBody(data, isRival = false) {
+				const group = isRival ? rivalGroup : giraffeGroup;
+				clearGroup(group);
+
+				const startPt = isRival ? data.rivalStart : data.start;
+				const s = data.size;
+				const matMain = isRival ? materials.rival : materials.giraffe;
+				const matSpot = isRival ? materials.rivalSpot : materials.giraffeSpot;
+				const matDark = isRival ? materials.rivalDark : materials.giraffeDark;
+
+				// Outward normal from the cube face (hind body extends along this outward axis)
+				const outward = getSurfaceNormal(startPt.x, 1, startPt.z, s);
+				const frontPos = gridToWorld(startPt.x, 0, startPt.z, s);
+				const bodyGroup = new THREE.Group();
+				bodyGroup.position.set(frontPos.x, 0, frontPos.z);
+
+				// Rotate local body so local +X points INTO the cube (-outward) and local -X points outward
+				const inwardAngle = Math.atan2(-outward.z, -outward.x);
+				bodyGroup.rotation.y = -inwardAngle;
+
+				const legGeo = new THREE.BoxGeometry(14, 58, 14);
+				const hoofGeo = new THREE.BoxGeometry(15, 10, 15);
+				const legXs = [0, -VOXEL];
+				const legZs = [-13, 13];
+
+				legXs.forEach(lx => {
+					legZs.forEach(lz => {
+						const leg = new THREE.Mesh(legGeo, matSpot);
+						leg.position.set(lx, 32, lz);
+						leg.castShadow = true;
+						leg.receiveShadow = true;
+						bodyGroup.add(leg);
+
+						const hoof = new THREE.Mesh(hoofGeo, matDark);
+						hoof.position.set(lx, 5, lz);
+						hoof.castShadow = true;
+						bodyGroup.add(hoof);
+					});
+				});
+
+				// Spotted torso spanning front shoulder (0) to hind quarters (-VOXEL)
+				const torso = new THREE.Mesh(new THREE.BoxGeometry(84, 40, 40), matSpot);
+				torso.position.set(-VOXEL / 2, 74, 0);
+				torso.castShadow = true;
+				torso.receiveShadow = true;
+				bodyGroup.add(torso);
+
+				// Shoulder rise smoothly entering the neck root at (0, 96, 0)
+				const shoulder = new THREE.Mesh(new THREE.BoxGeometry(36, 32, 36), matSpot);
+				shoulder.position.set(0, 96, 0);
+				shoulder.castShadow = true;
+				bodyGroup.add(shoulder);
+
+				// Animated blocky tail at the rear (-VOXEL - 20)
+				const tailPivot = new THREE.Group();
+				tailPivot.position.set(-VOXEL - 20, 82, 0);
+				const tailStem = new THREE.Mesh(new THREE.BoxGeometry(6, 26, 6), matMain);
+				tailStem.position.set(-4, -12, 0);
+				tailStem.rotation.z = 0.25;
+				const tailTuft = new THREE.Mesh(new THREE.BoxGeometry(10, 12, 10), matDark);
+				tailTuft.position.set(-7, -26, 0);
+				tailPivot.add(tailStem, tailTuft);
+				bodyGroup.add(tailPivot);
+
+				if (isRival) {
+					rivalTailMesh = tailPivot;
+				} else {
+					giraffeTailMesh = tailPivot;
+				}
+
+				group.add(bodyGroup);
+
+				const head = buildGiraffeHead(isRival);
+				group.add(head);
+				if (isRival) {
+					rivalHeadGroup = head;
+				} else {
+					headGroup = head;
+				}
+			}
+
+			function buildGiraffeHead(isRival = false) {
+				const hg = new THREE.Group();
+				const matMain = isRival ? materials.rival : materials.giraffe;
+				const matSpot = isRival ? materials.rivalSpot : materials.giraffeSpot;
+				const matDark = isRival ? materials.rivalDark : materials.giraffeDark;
+				const matCream = isRival ? materials.rivalCream : materials.giraffeCream;
+
+				const skull = new THREE.Mesh(new THREE.BoxGeometry(36, 30, 32), matSpot);
+				skull.castShadow = true;
+				hg.add(skull);
+
+				const snout = new THREE.Mesh(new THREE.BoxGeometry(24, 18, 24), matMain);
+				snout.position.set(22, -3, 0);
+				snout.castShadow = true;
+				hg.add(snout);
+
+				const muzzle = new THREE.Mesh(new THREE.BoxGeometry(8, 16, 22), matCream);
+				muzzle.position.set(34, -4, 0);
+				hg.add(muzzle);
+
+				[-5, 5].forEach(nz => {
+					const n = new THREE.Mesh(new THREE.BoxGeometry(3, 4, 4), matDark);
+					n.position.set(38, -2, nz);
+					hg.add(n);
+				});
+
+				[-16.5, 16.5].forEach(ez => {
+					const eye = new THREE.Mesh(new THREE.BoxGeometry(7, 7, 2), materials.giraffeEye);
+					eye.position.set(8, 5, ez);
+					hg.add(eye);
+
+					const glint = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.5, 2.6), materials.giraffeWhite);
+					glint.position.set(10, 7, ez);
+					hg.add(glint);
+
+					if (isRival) {
+						const brow = new THREE.Mesh(new THREE.BoxGeometry(10, 3, 2.8), matDark);
+						brow.position.set(9, 10, ez);
+						brow.rotation.z = -0.22;
+						hg.add(brow);
+					}
+				});
+
+				[-11, 11].forEach(sz => {
+					const ear = new THREE.Mesh(new THREE.BoxGeometry(10, 8, 11), matMain);
+					ear.position.set(-14, 12, sz * 1.45);
+					hg.add(ear);
+
+					const horn = new THREE.Mesh(new THREE.BoxGeometry(6, 16, 6), matMain);
+					horn.position.set(-4, 21, sz * 0.65);
+					horn.castShadow = true;
+					hg.add(horn);
+
+					const tuft = new THREE.Mesh(new THREE.BoxGeometry(8, 6, 8), matDark);
+					tuft.position.set(-4, 30, sz * 0.65);
+					hg.add(tuft);
+				});
+
+				return hg;
+			}
+
+			function rebuildNeckGeometry(animateTip, isRival = false) {
+				const targetGroup = isRival ? rivalNeckGroup : neckGroup;
+				const path = isRival ? rivalPath : neckPath;
+				const matSpot = isRival ? materials.rivalSpot : materials.giraffeSpot;
+				const animObj = isRival ? rivalAnim : headAnim;
+				const s = levelData.size;
+
+				clearGroup(targetGroup);
+				for (let i = animatedNeckMeshes.length - 1; i >= 0; i--) {
+					if (animatedNeckMeshes[i].isRival === isRival) {
+						animatedNeckMeshes.splice(i, 1);
+					}
+				}
+
+				for (let i = 0; i < path.length; i++) {
+					const pt = path[i];
+					const worldPos = gridToWorld(pt.x, pt.y, pt.z, s);
+					const isTip = i === path.length - 1;
+
+					if (!isTip) {
+						const seg = new THREE.Mesh(neckBlockGeo, matSpot);
+						seg.position.copy(worldPos);
+						seg.castShadow = true;
+						seg.receiveShadow = true;
+						targetGroup.add(seg);
+
+						const nextPt = path[i + 1];
+						const nextWorld = gridToWorld(nextPt.x, nextPt.y, nextPt.z, s);
+						const midPos = worldPos.clone().lerp(nextWorld, 0.5);
+
+						const bridge = new THREE.Mesh(neckBridgeGeo, matSpot);
+						bridge.position.copy(midPos);
+						bridge.castShadow = true;
+						bridge.receiveShadow = true;
+						targetGroup.add(bridge);
+
+						if (animateTip && i === path.length - 2) {
+							bridge.scale.setScalar(0.2);
+							animatedNeckMeshes.push({ mesh: bridge, progress: 0, isRival });
+						}
+					}
+				}
+
+				// Update target 3D head position & quaternion orientation
+				const tip = path[path.length - 1];
+				const tipWorld = gridToWorld(tip.x, tip.y, tip.z, s);
+				animObj.targetPos.copy(tipWorld);
+
+				const normal = getSurfaceNormal(tip.x, tip.y, tip.z, s);
+				let forward;
+				if (path.length >= 2) {
+					const prev = path[path.length - 2];
+					forward = new THREE.Vector3(tip.x - prev.x, tip.y - prev.y, tip.z - prev.z);
+				} else {
+					forward = new THREE.Vector3(0, 1, 0);
+				}
+				animObj.targetQuat.copy(computeHeadQuaternion(forward, normal));
+			}
+
+			// =========================================================================
+			// 8. PARTICLE BURSTS & SMART 3D CUBE CAMERA TRACKING
+			// =========================================================================
+			const burstGeo = new THREE.BoxGeometry(11, 11, 11);
+
+			function spawnBurstParticles(origin, mat, count = 20) {
+				if (!particleGroup || !origin) return;
+				for (let i = 0; i < count; i++) {
+					const mesh = new THREE.Mesh(burstGeo, mat);
+					mesh.position.copy(origin);
+					mesh.position.x += (Math.random() - 0.5) * 20;
+					mesh.position.y += (Math.random() - 0.5) * 20;
+					mesh.position.z += (Math.random() - 0.5) * 20;
+
+					const angle = Math.random() * Math.PI * 2;
+					const speed = 90 + Math.random() * 190;
+					const vel = new THREE.Vector3(
+						Math.cos(angle) * speed,
+						140 + Math.random() * 210,
+						Math.sin(angle) * speed
+					);
+					const rotSpeed = new THREE.Vector3(
+						(Math.random() - 0.5) * 10,
+						(Math.random() - 0.5) * 10,
+						(Math.random() - 0.5) * 10
+					);
+
+					particleGroup.add(mesh);
+					particles.push({ mesh, vel, rotSpeed, life: 0.9 + Math.random() * 0.4 });
+				}
+			}
+
+			function steerCameraThetaShortest(desiredTheta) {
+				let diff = desiredTheta - camState.targetTheta;
+				while (diff > Math.PI) diff -= Math.PI * 2;
+				while (diff < -Math.PI) diff += Math.PI * 2;
+				camState.targetTheta += diff;
+			}
+
+			/**
+			 * Gently auto-orbits the camera when the player wraps onto a new face of the 3D cube.
+			 */
+			function autoFollowCubeFace(pt) {
+				if (!levelData) return;
+				const face = getFaceName(pt.x, pt.y, pt.z, levelData.size);
+				if (face === camState.lastFace) return;
+				camState.lastFace = face;
+				camState.manualOrbit = false;
+
+				if (face === 'top') {
+					camState.targetPhi = 0.72;
+				} else {
+					camState.targetPhi = 1.16;
+					const faceTheta = {
+						front: 0.22,
+						right: Math.PI * 0.5 + 0.22,
+						back: Math.PI + 0.22,
+						left: -Math.PI * 0.5 + 0.22
+					};
+					if (faceTheta[face] !== undefined) {
+						steerCameraThetaShortest(faceTheta[face]);
+					}
+				}
+			}
+
+			function resetCameraView(instant = false) {
+				if (!levelData || !camera) return;
+				const cubeSpan = (levelData.size + 3) * VOXEL;
+				const fovRad = THREE.MathUtils.degToRad(camera.fov);
+				const aspect = Math.max(0.45, camera.aspect || (window.innerWidth / window.innerHeight));
+				const distForH = (cubeSpan * 0.8) / Math.tan(fovRad / 2);
+				const distForW = (cubeSpan * 0.8) / (Math.tan(fovRad / 2) * aspect);
+				const desiredRadius = Math.max(820, Math.min(2600, Math.max(distForH, distForW) * 1.25));
+
+				// Classic 3/4 isometric cube showcase angle showing Front, Right, and Top faces
+				camState.manualOrbit = false;
+				camState.lastFace = 'front';
+				steerCameraThetaShortest(0.62);
+				camState.targetPhi = 1.12;
+				camState.targetRadius = desiredRadius;
+				camState.targetLookAt.set(0, (levelData.size * VOXEL) * 0.5, 0);
+
+				if (instant) {
+					camState.theta = camState.targetTheta;
+					camState.phi = camState.targetPhi;
+					camState.radius = camState.targetRadius;
+					camState.lookAt.copy(camState.targetLookAt);
+				}
+			}
+
+			// =========================================================================
+			// 9. CORE GAMEPLAY LOGIC (3D CUBE RUSH, RIVAL AI & FRUIT COMPETITION)
+			// =========================================================================
+			function startNewRush() {
+				if (transitionTimer) clearTimeout(transitionTimer);
+				rushState.timeLeft = INITIAL_TIME;
+				rushState.timerStarted = false;
+				rushState.isGameOver = false;
+				rushState.isTransitioning = false;
+				rushState.treesCleared = 0;
+				rushState.rivalWins = 0;
+				rushState.totalBlossoms = 0;
+				rushState.lastTickSecond = 10;
+				AudioFX.resetScore();
+
+				hideGameOverModal();
+				loadLevel(1);
+			}
+
+			function loadLevel(levelNum, reuseCurrentData = false) {
+				if (transitionTimer) clearTimeout(transitionTimer);
+				currentLevelNum = Math.max(1, levelNum);
+				if (!reuseCurrentData) {
+					levelData = generateCubeLevel(currentLevelNum);
+				}
+				rushState.isTransitioning = false;
+				rivalStepAccumulator = 0;
+
+				neckPath = [{ x: levelData.start.x, y: levelData.start.y, z: levelData.start.z }];
+				rivalPath = [{ x: levelData.rivalStart.x, y: levelData.rivalStart.y, z: levelData.rivalStart.z }];
+				blossomOwners.clear();
+				crownUnlocked = levelData.blossoms.length === 0;
+
+				buildCubeForLevel(levelData);
+				buildGiraffeBody(levelData, false);
+				buildGiraffeBody(levelData, true);
+				rebuildNeckGeometry(false, false);
+				rebuildNeckGeometry(false, true);
+
+				const startWorld = gridToWorld(levelData.start.x, levelData.start.y, levelData.start.z);
+				headAnim.pos.copy(startWorld);
+				headAnim.targetPos.copy(startWorld);
+				headAnim.quat.copy(headAnim.targetQuat);
+				headAnim.bumpOffset.set(0, 0, 0);
+				headAnim.chompTime = 0;
+				headAnim.hurtTime = 0;
+				headGroup.position.copy(startWorld);
+				headGroup.quaternion.copy(headAnim.quat);
+
+				const rivalWorld = gridToWorld(levelData.rivalStart.x, levelData.rivalStart.y, levelData.rivalStart.z);
+				rivalAnim.pos.copy(rivalWorld);
+				rivalAnim.targetPos.copy(rivalWorld);
+				rivalAnim.quat.copy(rivalAnim.targetQuat);
+				rivalAnim.chompTime = 0;
+				rivalHeadGroup.position.copy(rivalWorld);
+				rivalHeadGroup.quaternion.copy(rivalAnim.quat);
+
+				resetCameraView(true);
+				updateHUD();
+			}
+
+			function claimFruitAt(gx, gy, gz, owner) {
+				const k = key3(gx, gy, gz);
+				if (blossomOwners.has(k)) return false;
+				const mesh = blossomMeshes.get(k);
+				if (!mesh) return false;
+
+				blossomOwners.set(k, owner);
+				mesh.visible = false;
+
+				if (owner === 'player') {
+					headAnim.chompTime = 0.35;
+					rushState.timeLeft = Math.min(MAX_TIME_CAP, rushState.timeLeft + 2.0);
+					AudioFX.playBlossom(blossomOwners.size);
+					spawnBurstParticles(mesh.position, materials.targetLeafGold, 14);
+					showRushPop('+2.0s · Fruit Snatched!', 'bonus');
+				} else {
+					rivalAnim.chompTime = 0.4;
+					AudioFX.playRivalEat();
+					spawnBurstParticles(mesh.position, materials.rival, 14);
+					showToast('Rival giraffe snatched a fruit!');
+				}
+
+				updateCrownLeafVisual();
+				updateHUD();
+				return true;
+			}
+
+			/**
+			 * 3D Cube-Shell BFS Distance Map respecting walls, thorns, bodies, and both solid necks.
+			 */
+			function computeDistanceMap3D(origin, blockedSet) {
+				const s = levelData.size;
+				const dist = new Map();
+				const startKey = key3(origin.x, origin.y, origin.z);
+				dist.set(startKey, 0);
+				const queue = [origin];
+
+				while (queue.length > 0) {
+					const cur = queue.shift();
+					const curD = dist.get(key3(cur.x, cur.y, cur.z));
+					for (const n of getShellNeighbors(cur.x, cur.y, cur.z, s)) {
+						const nk = key3(n.x, n.y, n.z);
+						if (dist.has(nk) || blockedSet.has(nk)) continue;
+						if (levelData.grid[n.y][n.z][n.x] !== '.') continue;
+						if (isAnyGiraffeBody3D(n.x, n.y, n.z, levelData)) continue;
+						if (n.x === levelData.target.x && n.y === levelData.target.y && n.z === levelData.target.z && !crownUnlocked) continue;
+
+						dist.set(nk, curD + 1);
+						queue.push({ x: n.x, y: n.y, z: n.z });
+					}
+				}
+				return dist;
+			}
+
+			function getActiveTargetKeys() {
+				const keys = [];
+				if (crownUnlocked) {
+					keys.push(key3(levelData.target.x, levelData.target.y, levelData.target.z));
+				} else {
+					levelData.blossoms.forEach(b => {
+						const k = key3(b.x, b.y, b.z);
+						if (!blossomOwners.has(k)) keys.push(k);
+					});
+				}
+				return keys;
+			}
+
+			/**
+			 * Smart 3D Cube Rival Giraffe AI
+			 * - Respects both necks as solid physical walls across all 5 cube faces.
+			 * - Tracks remaining neck stretch budget so it never chases unreachable fruits.
+			 * - Uses smart junction retraction to snap back and take faster branches after grabbing a fruit.
+			 * - Plans ahead for the Top Crown when the final fruit is about to unlock it, and actively
+			 *   seals off cube-edge chokepoints to trap or delay the player.
+			 */
+			function findRivalBestMove() {
+				if (!levelData || rivalPath.length === 0) return { action: 'wait' };
+				const targetKeys = getActiveTargetKeys();
+				if (targetKeys.length === 0) return { action: 'wait' };
+
+				const s = levelData.size;
+				const rHead = rivalPath[rivalPath.length - 1];
+				const pHead = neckPath[neckPath.length - 1];
+				const crownKey = key3(levelData.target.x, levelData.target.y, levelData.target.z);
+				const remainingStretch = levelData.rivalMaxStretch - (rivalPath.length - 1);
+
+				const allNeckWalls = new Set();
+				rivalPath.forEach(p => allNeckWalls.add(key3(p.x, p.y, p.z)));
+				neckPath.forEach(p => allNeckWalls.add(key3(p.x, p.y, p.z)));
+
+				const playerBaseDist = computeDistanceMap3D(pHead, allNeckWalls);
+				let playerBestBefore = Infinity;
+				for (const tk of targetKeys) {
+					const d = playerBaseDist.get(tk);
+					if (d !== undefined && d < playerBestBefore) playerBestBefore = d;
+				}
+
+				const isLastFruit = !crownUnlocked && targetKeys.length === 1;
+				let bestStep = null;
+				let bestScore = -Infinity;
+				let bestForwardDist = Infinity;
+
+				if (remainingStretch > 0) {
+					for (const n of getShellNeighbors(rHead.x, rHead.y, rHead.z, s)) {
+						const nk = key3(n.x, n.y, n.z);
+						if (allNeckWalls.has(nk)) continue;
+						if (levelData.grid[n.y][n.z][n.x] !== '.') continue;
+						if (isAnyGiraffeBody3D(n.x, n.y, n.z, levelData)) continue;
+						if (nk === crownKey && !crownUnlocked) continue;
+
+						// Immediate capture of an active fruit or unlocked Crown always wins top priority
+						if (targetKeys.includes(nk)) {
+							return { action: 'step', step: { x: n.x, y: n.y, z: n.z } };
+						}
+
+						const simWalls = new Set(allNeckWalls);
+						simWalls.add(nk);
+
+						const rivalDistAfter = computeDistanceMap3D(n, simWalls);
+						const playerDistAfter = computeDistanceMap3D(pHead, simWalls);
+
+						let bestTargetScore = -Infinity;
+						let minRivalTargetDist = Infinity;
+						let playerBestAfter = Infinity;
+
+						for (const tk of targetKeys) {
+							const dP = playerDistAfter.get(tk);
+							if (dP !== undefined && dP < playerBestAfter) playerBestAfter = dP;
+
+							const dR = rivalDistAfter.get(tk);
+							// Skip targets that exceed the rival's remaining neck stretch budget
+							if (dR === undefined || (dR + 1) > remainingStretch) continue;
+
+							if (dR + 1 < minRivalTargetDist) minRivalTargetDist = dR + 1;
+
+							const pDistVal = dP !== undefined ? dP : 99;
+							let tScore = 240 - dR * 10;
+
+							if (dR < pDistVal) {
+								// Rival can beat the player to this target; extra urgency if it's a close race
+								tScore += 70 + Math.max(0, 26 - pDistVal * 2);
+							} else if (dR === pDistVal) {
+								tScore += 36;
+							} else {
+								// Player is likely to grab this fruit first—deprioritize if other targets exist
+								tScore -= (dR - pDistVal) * 6;
+							}
+
+							if (tScore > bestTargetScore) bestTargetScore = tScore;
+						}
+
+						if (!isFinite(minRivalTargetDist)) continue;
+
+						let totalScore = bestTargetScore;
+
+						// Aggressive chokepoint & trap blocking: reward walling off the player
+						if (isFinite(playerBestBefore)) {
+							if (!isFinite(playerBestAfter)) {
+								totalScore += 220;
+							} else if (playerBestAfter > playerBestBefore) {
+								totalScore += (playerBestAfter - playerBestBefore) * 24;
+							}
+						}
+
+						// Endgame Crown positioning: when only 1 fruit remains, stay high & close to the Top Crown
+						if (isLastFruit) {
+							const manhattanToCrown =
+								Math.abs(n.x - levelData.target.x) +
+								Math.abs(n.y - levelData.target.y) +
+								Math.abs(n.z - levelData.target.z);
+							totalScore += Math.max(0, 20 - manhattanToCrown) * 2.5;
+						}
+
+						// Keep maneuverability at junctions & avoid self-trapping in 1-exit dead ends
+						let openExits = 0;
+						for (const ex of getShellNeighbors(n.x, n.y, n.z, s)) {
+							if (levelData.grid[ex.y][ex.z][ex.x] === '.' && !simWalls.has(key3(ex.x, ex.y, ex.z))) {
+								openExits++;
+							}
+						}
+						totalScore += (openExits === 0 ? -45 : Math.min(3, openExits) * 5);
+
+						if (totalScore > bestScore) {
+							bestScore = totalScore;
+							bestStep = { x: n.x, y: n.y, z: n.z };
+							bestForwardDist = minRivalTargetDist;
+						}
+					}
+				}
+
+				// Smart Junction Retraction: check if snapping back to an earlier neck segment is much faster
+				if (rivalPath.length > 1) {
+					const playerWallsOnly = new Set(neckPath.map(p => key3(p.x, p.y, p.z)));
+					const maxCheckTrim = Math.min(rivalPath.length - 1, bestStep ? 8 : rivalPath.length - 1);
+
+					for (let trim = 1; trim <= maxCheckTrim; trim++) {
+						const subLen = rivalPath.length - trim;
+						const testHead = rivalPath[subLen - 1];
+						const testBudget = levelData.rivalMaxStretch - (subLen - 1);
+						const testWalls = new Set(playerWallsOnly);
+						for (let i = 0; i < subLen; i++) {
+							testWalls.add(key3(rivalPath[i].x, rivalPath[i].y, rivalPath[i].z));
+						}
+
+						const testDist = computeDistanceMap3D(testHead, testWalls);
+						let bestTrimDist = Infinity;
+						for (const tk of targetKeys) {
+							const d = testDist.get(tk);
+							if (d !== undefined && d <= testBudget && d < bestTrimDist) {
+								bestTrimDist = d;
+							}
+						}
+
+						if (isFinite(bestTrimDist)) {
+							// If stuck/over-budget, retract immediately; otherwise retract if shortcut saves >= 2.5 steps
+							if (!bestStep || (bestForwardDist > 4 && (trim * 0.55 + bestTrimDist) < (bestForwardDist - 2.5))) {
+								return { action: 'retract' };
+							}
+						}
+					}
+				}
+
+				if (bestStep) return { action: 'step', step: bestStep };
+
+				if (rivalPath.length > 1) {
+					return { action: 'retract' };
+				}
+
+				return { action: 'wait' };
+			}
+
+			function stepRivalGiraffe() {
+				if (rushState.isGameOver || rushState.isTransitioning || !levelData) return;
+
+				const decision = findRivalBestMove();
+
+				if (decision.action === 'step' && decision.step) {
+					const nextStep = decision.step;
+					rivalPath.push(nextStep);
+					rebuildNeckGeometry(true, true);
+					AudioFX.playRivalStep();
+
+					claimFruitAt(nextStep.x, nextStep.y, nextStep.z, 'rival');
+
+					if (nextStep.x === levelData.target.x &&
+						nextStep.y === levelData.target.y &&
+						nextStep.z === levelData.target.z &&
+						crownUnlocked) {
+						handleRivalWin();
+					}
+				} else if (decision.action === 'retract' && rivalPath.length > 1) {
+					rivalPath.pop();
+					rebuildNeckGeometry(false, true);
+					rivalStepAccumulator += levelData.rivalStepInterval * 0.48;
+				}
+			}
+
+			/**
+			 * Maps a 2D screen-space directional input (inX, inY) onto the best matching
+			 * 3D orthogonal shell neighbor on the cube, relative to the current camera view!
+			 */
+			function moveNeckScreenRelative(inX, inY) {
+				if (rushState.isGameOver || rushState.isTransitioning || !levelData || !camera) return;
+
+				const s = levelData.size;
+				const head = neckPath[neckPath.length - 1];
+				let candidates = getShellNeighbors(head.x, head.y, head.z, s);
+				if (candidates.length === 0) return;
+
+				// On vertical faces & vertical edges, lock Left/Right to horizontal perimeter wrapping
+				// and Up/Down to vertical climbing so corner wraps never accidentally jump upward
+				if (head.y < s - 1) {
+					if (inY === 0) {
+						const horiz = candidates.filter(c => c.dy === 0);
+						if (horiz.length > 0) candidates = horiz;
+					} else if (inX === 0) {
+						const vert = candidates.filter(c => c.dy !== 0);
+						if (vert.length > 0) candidates = vert;
+					}
+				}
+
+				// Ensure camera world matrix is up to date before extracting basis vectors
+				camera.updateMatrixWorld();
+				const camRight = new THREE.Vector3();
+				const camUp = new THREE.Vector3();
+				const camForward = new THREE.Vector3();
+				camera.matrixWorld.extractBasis(camRight, camUp, camForward);
+
+				const desired = new THREE.Vector3()
+					.addScaledVector(camRight, inX)
+					.addScaledVector(camUp, inY)
+					.normalize();
+
+				let best = candidates[0];
+				let bestDot = -Infinity;
+
+				for (const c of candidates) {
+					const dirVec = new THREE.Vector3(c.dx, c.dy, c.dz);
+					const dot = dirVec.dot(desired);
+					if (dot > bestDot) {
+						bestDot = dot;
+						best = c;
+					}
+				}
+
+				moveNeck3D(best.dx, best.dy, best.dz);
+			}
+
+			function moveNeck3D(dx, dy, dz) {
+				if (rushState.isGameOver || rushState.isTransitioning || !levelData) return;
+
+				if (!rushState.timerStarted) {
+					rushState.timerStarted = true;
+				}
+				if (!hasMovedOnce) {
+					hasMovedOnce = true;
+					ui.hintLine.classList.add('faded');
+				}
+
+				const s = levelData.size;
+				const head = neckPath[neckPath.length - 1];
+				const nx = head.x + dx;
+				const ny = head.y + dy;
+				const nz = head.z + dz;
+
+				// 1. Stepping back onto previous segment auto-retracts the neck
+				if (neckPath.length >= 2) {
+					const prev = neckPath[neckPath.length - 2];
+					if (prev.x === nx && prev.y === ny && prev.z === nz) {
+						neckPath.pop();
+						rebuildNeckGeometry(false, false);
+						autoFollowCubeFace(neckPath[neckPath.length - 1]);
+						AudioFX.playRetract();
+						updateHUD();
+						return;
+					}
+				}
+
+				// 2. Shell boundary check
+				if (ny < 1 || !isOuterShell(nx, ny, nz, s)) {
+					triggerBump(dx, dy, dz);
+					return;
+				}
+
+				// 3. Acacia Thorn hazard check
+				const cell = levelData.grid[ny][nz][nx];
+				if (cell === 'X') {
+					headAnim.bumpOffset.set(dx * 15, dy * 15, dz * 15);
+					headAnim.hurtTime = 0.35;
+					AudioFX.playThorn();
+					rushState.timeLeft = Math.max(0.1, rushState.timeLeft - THORN_TIME_PENALTY);
+					showRushPop(`-${THORN_TIME_PENALTY.toFixed(1)}s · Thorns!`, 'penalty');
+					updateTimerUI();
+					return;
+				}
+
+				// 4. Solid cube wall or giraffe body collision
+				if (cell !== '.' || isAnyGiraffeBody3D(nx, ny, nz, levelData)) {
+					triggerBump(dx, dy, dz);
+					return;
+				}
+
+				// 5. Self-neck wall collision
+				if (neckPath.some(seg => seg.x === nx && seg.y === ny && seg.z === nz)) {
+					triggerBump(dx, dy, dz, 'Blocked by your own neck');
+					return;
+				}
+
+				// 5b. Rival-neck wall collision
+				if (rivalPath.some(seg => seg.x === nx && seg.y === ny && seg.z === nz)) {
+					triggerBump(dx, dy, dz, 'Blocked by rival giraffe neck!');
+					return;
+				}
+
+				// 6. Locked Crown Fruit check
+				if (nx === levelData.target.x && ny === levelData.target.y && nz === levelData.target.z && !crownUnlocked) {
+					triggerBump(dx, dy, dz, 'Eat all fruits across the cube first!');
+					return;
+				}
+
+				// 7. Max neck reach check
+				const currentStretch = neckPath.length - 1;
+				if (currentStretch >= levelData.maxStretch) {
+					triggerBump(dx, dy, dz, 'Max reach — retract out of pockets!');
+					return;
+				}
+
+				// 8. Valid 3D cube-surface stretch
+				const nextPt = { x: nx, y: ny, z: nz };
+				neckPath.push(nextPt);
+				rebuildNeckGeometry(true, false);
+				autoFollowCubeFace(nextPt);
+				AudioFX.playStretch();
+				claimFruitAt(nx, ny, nz, 'player');
+				updateHUD();
+
+				// 9. Crown Fruit reached first
+				if (nx === levelData.target.x && ny === levelData.target.y && nz === levelData.target.z && crownUnlocked) {
+					handleTreeClear();
+				}
+			}
+
+			function retractStep() {
+				if (rushState.isGameOver || rushState.isTransitioning || neckPath.length <= 1) return;
+				neckPath.pop();
+				rebuildNeckGeometry(false, false);
+				autoFollowCubeFace(neckPath[neckPath.length - 1]);
+				AudioFX.playRetract();
+				updateHUD();
+			}
+
+			function triggerBump(dx, dy, dz, message = null) {
+				headAnim.bumpOffset.set(dx * 11, dy * 11, dz * 11);
+				AudioFX.playBump();
+				if (message) showToast(message);
+			}
+
+			function handleTreeClear() {
+				rushState.isTransitioning = true;
+				rushState.treesCleared++;
+				let playerFruits = 0;
+				blossomOwners.forEach(o => { if (o === 'player') playerFruits++; });
+				rushState.totalBlossoms += playerFruits;
+
+				if (rushState.treesCleared > rushState.bestTrees) {
+					rushState.bestTrees = rushState.treesCleared;
+					try {
+						localStorage.setItem('savanna_reach_cube_best', String(rushState.bestTrees));
+					} catch (e) {}
+				}
+
+				headAnim.chompTime = 0.65;
+				AudioFX.playWin();
+
+				if (targetLeafGroup) {
+					spawnBurstParticles(targetLeafGroup.position, materials.targetLeaf, 28);
+					targetLeafGroup.visible = false;
+				}
+
+				const baseBonus = Math.min(26, 10 + Math.floor(levelData.par * 0.35) + playerFruits * 2);
+				rushState.timeLeft = Math.min(MAX_TIME_CAP, rushState.timeLeft + baseBonus);
+				rushState.lastTickSecond = Math.ceil(rushState.timeLeft);
+				updateHUD();
+
+				showRushPop(`CUBE CONQUERED! +${baseBonus}s`, 'bonus');
+
+				transitionTimer = setTimeout(() => {
+					if (!rushState.isGameOver) {
+						loadLevel(currentLevelNum + 1);
+					}
+				}, 820);
+			}
+
+			function handleRivalWin() {
+				rushState.isTransitioning = true;
+				rushState.rivalWins++;
+				rivalAnim.chompTime = 0.75;
+				AudioFX.playRivalCrown();
+
+				if (targetLeafGroup) {
+					spawnBurstParticles(targetLeafGroup.position, materials.rival, 28);
+					targetLeafGroup.visible = false;
+				}
+
+				rushState.timeLeft = Math.max(0, rushState.timeLeft - RIVAL_CROWN_PENALTY);
+				updateHUD();
+
+				if (rushState.timeLeft <= 0) {
+					handleTimeUp();
+					return;
+				}
+
+				showRushPop(`Rival ate the Crown! -${RIVAL_CROWN_PENALTY.toFixed(0)}s`, 'penalty');
+
+				transitionTimer = setTimeout(() => {
+					if (!rushState.isGameOver) {
+						loadLevel(currentLevelNum + 1);
+					}
+				}, 920);
+			}
+
+			function handleTimeUp() {
+				if (rushState.isGameOver) return;
+				rushState.isGameOver = true;
+				rushState.timeLeft = 0;
+				updateTimerUI();
+				AudioFX.playGameOver();
+
+				ui.statTrees.textContent = rushState.treesCleared;
+				ui.statRival.textContent = rushState.rivalWins;
+				ui.statBest.textContent = rushState.bestTrees;
+				ui.modalSub.textContent = rushState.treesCleared > rushState.rivalWins
+					? `Outraced the rival across a ${levelData.size}×${levelData.size}×${levelData.size} cube!`
+					: 'The rival giraffe ruled the cube today.';
+
+				ui.gameoverModal.classList.add('open');
+			}
+
+			function hideGameOverModal() {
+				ui.gameoverModal.classList.remove('open');
+			}
+
+			// =========================================================================
+			// 10. MINIMALIST HUD, TIMER & TOAST UPDATES
+			// =========================================================================
+			function updateHUD() {
+				const num = String(currentLevelNum).padStart(2, '0');
+				const s = levelData.size;
+				ui.levelIndex.textContent = `CUBE ${num} · ${s}×${s}×${s}`;
+				ui.levelName.textContent = levelData.name;
+				ui.scoreYou.textContent = rushState.treesCleared;
+				ui.scoreRival.textContent = rushState.rivalWins;
+
+				const stretch = neckPath.length - 1;
+				const max = levelData.maxStretch;
+				ui.neckCount.textContent = `${stretch} / ${max}`;
+
+				const pct = Math.min(100, (stretch / max) * 100);
+				ui.neckBar.style.width = `${pct}%`;
+				ui.neckBar.classList.toggle('warn', stretch >= max - 3);
+
+				const totalB = levelData.blossoms.length;
+				if (totalB > 0) {
+					ui.blossomDivider.style.display = 'block';
+					ui.blossomBox.style.display = 'flex';
+					ui.blossomCount.textContent = `${blossomOwners.size}/${totalB}`;
+					ui.blossomDots.innerHTML = '';
+					levelData.blossoms.forEach((b) => {
+						const dot = document.createElement('span');
+						const owner = blossomOwners.get(key3(b.x, b.y, b.z));
+						dot.className = 'blossom-dot' + (owner ? ` ${owner}` : '');
+						ui.blossomDots.appendChild(dot);
+					});
+				} else {
+					ui.blossomDivider.style.display = 'none';
+					ui.blossomBox.style.display = 'none';
+				}
+
+				ui.btnUndo.disabled = stretch === 0 || rushState.isGameOver || rushState.isTransitioning;
+				updateTimerUI();
+			}
+
+			function updateTimerUI() {
+				const t = Math.max(0, rushState.timeLeft);
+				ui.timerVal.textContent = `${t.toFixed(1)}s`;
+				const isLow = t <= 10.0 && rushState.timerStarted;
+				ui.timerVal.classList.toggle('low', isLow);
+
+				const pct = Math.min(100, (t / INITIAL_TIME) * 100);
+				ui.timerBar.style.width = `${pct}%`;
+				ui.timerBar.classList.toggle('warn', isLow);
+			}
+
+			function showToast(text) {
+				ui.toast.textContent = text;
+				ui.toast.classList.add('visible');
+				if (toastTimer) clearTimeout(toastTimer);
+				toastTimer = setTimeout(() => {
+					ui.toast.classList.remove('visible');
+				}, 1800);
+			}
+
+			function showRushPop(text, type = 'bonus') {
+				ui.rushPop.textContent = text;
+				ui.rushPop.className = `glass-pill rush-pop visible ${type}`;
+				if (rushPopTimer) clearTimeout(rushPopTimer);
+				rushPopTimer = setTimeout(() => {
+					ui.rushPop.classList.remove('visible');
+				}, 1050);
+			}
+
+			// =========================================================================
+			// 11. INPUT HANDLING (Camera-Relative Arrows, Q/E Orbit & Drag Orbit)
+			// =========================================================================
+			function orbitCamera(dx, dy) {
+				camState.manualOrbit = true;
+				camState.targetTheta -= dx * 0.0065;
+				camState.targetPhi = Math.max(0.32, Math.min(1.48, camState.targetPhi - dy * 0.0055));
+			}
+
+			function snapOrbit(dir) {
+				camState.manualOrbit = true;
+				camState.targetTheta += dir * (Math.PI / 2);
+			}
+
+			function flashDpad(id) {
+				const el = document.getElementById(id);
+				if (!el) return;
+				el.classList.add('active');
+				setTimeout(() => el.classList.remove('active'), 110);
+			}
+
+			function toggleSound() {
+				AudioFX.enabled = !AudioFX.enabled;
+				ui.iconSoundOn.style.display = AudioFX.enabled ? 'block' : 'none';
+				ui.iconSoundOff.style.display = AudioFX.enabled ? 'none' : 'block';
+				showToast(AudioFX.enabled ? 'Sound on' : 'Sound muted');
+			}
+
+			function bindInputs() {
+				window.addEventListener('keydown', (e) => {
+					if (rushState.isGameOver) {
+						if (e.key === 'Enter' || e.key === ' ') {
+							e.preventDefault();
+							startNewRush();
+						}
+						return;
+					}
+
+					switch (e.key) {
+						case 'ArrowUp':
+						case 'w':
+						case 'W':
+							e.preventDefault();
+							flashDpad('dpad-up');
+							moveNeckScreenRelative(0, 1);
+							break;
+						case 'ArrowDown':
+						case 's':
+						case 'S':
+							e.preventDefault();
+							flashDpad('dpad-down');
+							moveNeckScreenRelative(0, -1);
+							break;
+						case 'ArrowLeft':
+						case 'a':
+						case 'A':
+							e.preventDefault();
+							flashDpad('dpad-left');
+							moveNeckScreenRelative(-1, 0);
+							break;
+						case 'ArrowRight':
+						case 'd':
+						case 'D':
+							e.preventDefault();
+							flashDpad('dpad-right');
+							moveNeckScreenRelative(1, 0);
+							break;
+						case 'q':
+						case 'Q':
+							e.preventDefault();
+							flashDpad('btn-orbit-left');
+							snapOrbit(-1);
+							break;
+						case 'e':
+						case 'E':
+							e.preventDefault();
+							flashDpad('btn-orbit-right');
+							snapOrbit(1);
+							break;
+						case 'z':
+						case 'Z':
+						case 'Backspace':
+							e.preventDefault();
+							retractStep();
+							break;
+						case 'r':
+						case 'R':
+							loadLevel(currentLevelNum, true);
+							break;
+						case 'n':
+						case 'N':
+							startNewRush();
+							break;
+						case 'c':
+						case 'C':
+							resetCameraView(false);
+							break;
+						case 'm':
+						case 'M':
+							toggleSound();
+							break;
+					}
+				});
+
+				// Hold-to-rush D-pad buttons
+				const bindDirBtn = (id, ix, iy) => {
+					const el = document.getElementById(id);
+					let repeatTimeout = null;
+					let repeatInterval = null;
+
+					const stopRepeat = () => {
+						if (repeatTimeout) clearTimeout(repeatTimeout);
+						if (repeatInterval) clearInterval(repeatInterval);
+						repeatTimeout = null;
+						repeatInterval = null;
+						el.classList.remove('active');
+					};
+
+					const startRepeat = (e) => {
+						e.preventDefault();
+						e.stopPropagation();
+						stopRepeat();
+						el.classList.add('active');
+						moveNeckScreenRelative(ix, iy);
+						repeatTimeout = setTimeout(() => {
+							repeatInterval = setInterval(() => moveNeckScreenRelative(ix, iy), 100);
+						}, 210);
+					};
+
+					el.addEventListener('pointerdown', startRepeat);
+					el.addEventListener('pointerup', stopRepeat);
+					el.addEventListener('pointerleave', stopRepeat);
+					el.addEventListener('pointercancel', stopRepeat);
+				};
+				bindDirBtn('dpad-up', 0, 1);
+				bindDirBtn('dpad-down', 0, -1);
+				bindDirBtn('dpad-left', -1, 0);
+				bindDirBtn('dpad-right', 1, 0);
+
+				document.getElementById('btn-orbit-left').addEventListener('click', () => snapOrbit(-1));
+				document.getElementById('btn-orbit-right').addEventListener('click', () => snapOrbit(1));
+
+				ui.btnUndo.addEventListener('click', () => retractStep());
+				ui.btnReset.addEventListener('click', () => loadLevel(currentLevelNum, true));
+				ui.btnNewRun.addEventListener('click', () => startNewRush());
+				ui.btnCamera.addEventListener('click', () => resetCameraView(false));
+				ui.btnSound.addEventListener('click', toggleSound);
+				ui.btnRestartRush.addEventListener('click', () => startNewRush());
+
+				const container = document.getElementById('canvas-container');
+
+				container.addEventListener('mousedown', (e) => {
+					camState.isDragging = true;
+					camState.lastX = e.clientX;
+					camState.lastY = e.clientY;
+				});
+
+				window.addEventListener('mousemove', (e) => {
+					if (!camState.isDragging) return;
+					const dx = e.clientX - camState.lastX;
+					const dy = e.clientY - camState.lastY;
+					camState.lastX = e.clientX;
+					camState.lastY = e.clientY;
+					orbitCamera(dx, dy);
+				});
+
+				window.addEventListener('mouseup', () => {
+					camState.isDragging = false;
+				});
+
+				container.addEventListener('wheel', (e) => {
+					e.preventDefault();
+					camState.targetRadius = Math.max(520, Math.min(3000, camState.targetRadius + e.deltaY * 0.9));
+				}, { passive: false });
+
+				container.addEventListener('touchstart', (e) => {
+					if (e.touches.length === 1) {
+						camState.isDragging = true;
+						camState.lastX = e.touches[0].clientX;
+						camState.lastY = e.touches[0].clientY;
+					}
+				}, { passive: true });
+
+				container.addEventListener('touchmove', (e) => {
+					if (!camState.isDragging || e.touches.length !== 1) return;
+					const dx = e.touches[0].clientX - camState.lastX;
+					const dy = e.touches[0].clientY - camState.lastY;
+					camState.lastX = e.touches[0].clientX;
+					camState.lastY = e.touches[0].clientY;
+					orbitCamera(dx, dy);
+				}, { passive: true });
+
+				container.addEventListener('touchend', () => {
+					camState.isDragging = false;
+				});
+
+				window.addEventListener('resize', () => {
+					camera.aspect = window.innerWidth / window.innerHeight;
+					camera.updateProjectionMatrix();
+					renderer.setSize(window.innerWidth, window.innerHeight);
+					resetCameraView(false);
+				});
+			}
+
+			// =========================================================================
+			// 12. MAIN ANIMATION LOOP
+			// =========================================================================
+			function animate() {
+				requestAnimationFrame(animate);
+				const dt = Math.min(clock.getDelta(), 0.05);
+				const t = clock.elapsedTime;
+
+				// 0. Live Timed Rush Countdown & Rival Giraffe Racing AI
+				if (rushState.timerStarted && !rushState.isGameOver && !rushState.isTransitioning) {
+					rushState.timeLeft -= dt;
+					const ceilSec = Math.ceil(rushState.timeLeft);
+					if (ceilSec <= 8 && ceilSec > 0 && ceilSec < rushState.lastTickSecond) {
+						rushState.lastTickSecond = ceilSec;
+						AudioFX.playTick();
+					}
+					if (rushState.timeLeft <= 0) {
+						handleTimeUp();
+					} else {
+						updateTimerUI();
+						if (levelData) {
+							rivalStepAccumulator += dt;
+							if (rivalStepAccumulator >= levelData.rivalStepInterval) {
+								rivalStepAccumulator -= levelData.rivalStepInterval;
+								stepRivalGiraffe();
+							}
+						}
+					}
+				}
+
+				// 1. Animate newly stretched neck bridges
+				for (let i = animatedNeckMeshes.length - 1; i >= 0; i--) {
+					const item = animatedNeckMeshes[i];
+					item.progress = Math.min(1, item.progress + dt * 11);
+					const s = 1 - Math.pow(1 - item.progress, 3);
+					item.mesh.scale.setScalar(0.2 + 0.8 * s);
+					if (item.progress >= 1) {
+						item.mesh.scale.setScalar(1);
+						animatedNeckMeshes.splice(i, 1);
+					}
+				}
+
+				// 2. Smooth 3D Player Giraffe Head motion & quaternion orientation
+				if (headGroup) {
+					headAnim.pos.lerp(headAnim.targetPos, Math.min(1, dt * 20));
+					headAnim.bumpOffset.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, dt * 16));
+					headAnim.quat.slerp(headAnim.targetQuat, Math.min(1, dt * 18));
+
+					headGroup.position.copy(headAnim.pos).add(headAnim.bumpOffset);
+					headGroup.position.y += Math.sin(t * 2.8) * 2.0;
+					headGroup.quaternion.copy(headAnim.quat);
+
+					if (headAnim.hurtTime > 0) {
+						headAnim.hurtTime = Math.max(0, headAnim.hurtTime - dt);
+						headGroup.position.x += Math.sin(headAnim.hurtTime * 55) * 5;
+					}
+
+					if (headAnim.chompTime > 0) {
+						headAnim.chompTime = Math.max(0, headAnim.chompTime - dt);
+						const cs = 1 + Math.sin(headAnim.chompTime * 28) * 0.14;
+						headGroup.scale.setScalar(cs);
+					} else {
+						headGroup.scale.setScalar(1);
+					}
+				}
+
+				// 2b. Smooth 3D Rival Giraffe Head motion & quaternion orientation
+				if (rivalHeadGroup) {
+					rivalAnim.pos.lerp(rivalAnim.targetPos, Math.min(1, dt * 16));
+					rivalAnim.quat.slerp(rivalAnim.targetQuat, Math.min(1, dt * 16));
+
+					rivalHeadGroup.position.copy(rivalAnim.pos);
+					rivalHeadGroup.position.y += Math.sin(t * 3.1 + 1.4) * 2.0;
+					rivalHeadGroup.quaternion.copy(rivalAnim.quat);
+
+					if (rivalAnim.chompTime > 0) {
+						rivalAnim.chompTime = Math.max(0, rivalAnim.chompTime - dt);
+						const cs = 1 + Math.sin(rivalAnim.chompTime * 28) * 0.16;
+						rivalHeadGroup.scale.setScalar(cs);
+					} else {
+						rivalHeadGroup.scale.setScalar(1);
+					}
+				}
+
+				// 3. Giraffe tail wags
+				if (giraffeTailMesh) giraffeTailMesh.rotation.x = Math.sin(t * 3.4) * 0.14;
+				if (rivalTailMesh) rivalTailMesh.rotation.x = Math.sin(t * 3.8 + 1.0) * 0.16;
+
+				// 4. Shimmering Blossoms & Top-Face Crown Fruit hover
+				blossomMeshes.forEach(bg => {
+					if (!bg.visible) return;
+					bg.rotation.y = t * 1.8 + bg.userData.phase;
+					bg.rotation.x = Math.sin(t * 2.1 + bg.userData.phase) * 0.25;
+					const bob = Math.sin(t * 3.2 + bg.userData.phase) * 4;
+					bg.position.copy(bg.userData.basePos).addScaledVector(bg.userData.normal, bob);
+				});
+
+				if (targetLeafGroup && targetLeafGroup.visible && levelData) {
+					targetLeafGroup.rotation.y = t * (crownUnlocked ? 1.6 : 0.5);
+					const basePos = gridToWorld(levelData.target.x, levelData.target.y, levelData.target.z);
+					targetLeafGroup.position.y = basePos.y + Math.sin(t * 3.1) * (crownUnlocked ? 5.5 : 2.0);
+					if (crownUnlockPulse > 0) {
+						crownUnlockPulse = Math.max(0, crownUnlockPulse - dt);
+						const ps = 1 + Math.sin((crownUnlockPulse / 0.55) * Math.PI) * 0.45;
+						targetLeafGroup.scale.setScalar(ps);
+					} else {
+						targetLeafGroup.scale.setScalar(crownUnlocked ? 1.08 : 0.88);
+					}
+				}
+
+				// 5. Confetti burst particles
+				for (let i = particles.length - 1; i >= 0; i--) {
+					const p = particles[i];
+					p.vel.y -= 480 * dt;
+					p.mesh.position.addScaledVector(p.vel, dt);
+					p.mesh.rotation.x += p.rotSpeed.x * dt;
+					p.mesh.rotation.y += p.rotSpeed.y * dt;
+					p.life -= dt * 1.15;
+					p.mesh.scale.setScalar(Math.max(0.01, p.life));
+					if (p.life <= 0) {
+						particleGroup.remove(p.mesh);
+						particles.splice(i, 1);
+					}
+				}
+
+				// 6. Drift clouds & sunlit dust motes
+				if (cloudsGroup) {
+					cloudsGroup.children.forEach(c => {
+						c.position.x += c.userData.speed * dt;
+						if (c.position.x > 1800) c.position.x = -1800;
+					});
+				}
+				if (dustPoints) dustPoints.rotation.y = t * 0.025;
+
+				// 7. Smooth damped spherical camera orbiting the 3D Cube center
+				const smooth = Math.min(1, dt * 7.5);
+				camState.theta += (camState.targetTheta - camState.theta) * smooth;
+				camState.phi += (camState.targetPhi - camState.phi) * smooth;
+				camState.radius += (camState.targetRadius - camState.radius) * smooth;
+
+				if (levelData) {
+					const cubeCenterY = (levelData.size * VOXEL) * 0.5;
+					camState.targetLookAt.set(
+						headAnim.pos.x * 0.14,
+						cubeCenterY * 0.8 + headAnim.pos.y * 0.2,
+						headAnim.pos.z * 0.14
+					);
+					camState.lookAt.lerp(camState.targetLookAt, Math.min(1, dt * 4.5));
+				}
+
+				const sinPhi = Math.sin(camState.phi);
+				camera.position.set(
+					camState.lookAt.x + camState.radius * sinPhi * Math.sin(camState.theta),
+					camState.lookAt.y + camState.radius * Math.cos(camState.phi),
+					camState.lookAt.z + camState.radius * sinPhi * Math.cos(camState.theta)
+				);
+				camera.lookAt(camState.lookAt);
+
+				renderer.render(scene, camera);
+			}
+
+			// =========================================================================
+			// 13. BOOTSTRAP ON WINDOW LOAD
+			// =========================================================================
+			window.onload = function () {
+				ui.levelIndex = document.getElementById('level-index');
+				ui.levelName = document.getElementById('level-name');
+				ui.scoreYou = document.getElementById('score-you');
+				ui.scoreRival = document.getElementById('score-rival');
+				ui.timerVal = document.getElementById('timer-val');
+				ui.timerBar = document.getElementById('timer-bar');
+				ui.blossomDivider = document.getElementById('blossom-divider');
+				ui.blossomBox = document.getElementById('blossom-box');
+				ui.blossomDots = document.getElementById('blossom-dots');
+				ui.blossomCount = document.getElementById('blossom-count');
+				ui.neckCount = document.getElementById('neck-count');
+				ui.neckBar = document.getElementById('neck-bar');
+				ui.btnUndo = document.getElementById('btn-undo');
+				ui.btnReset = document.getElementById('btn-reset');
+				ui.btnNewRun = document.getElementById('btn-new-run');
+				ui.btnCamera = document.getElementById('btn-camera');
+				ui.btnSound = document.getElementById('btn-sound');
+				ui.iconSoundOn = document.getElementById('icon-sound-on');
+				ui.iconSoundOff = document.getElementById('icon-sound-off');
+				ui.toast = document.getElementById('toast');
+				ui.rushPop = document.getElementById('rush-pop');
+				ui.hintLine = document.getElementById('hint-line');
+				ui.gameoverModal = document.getElementById('gameover-modal');
+				ui.modalTitle = document.getElementById('modal-title');
+				ui.modalSub = document.getElementById('modal-sub');
+				ui.statTrees = document.getElementById('stat-trees');
+				ui.statRival = document.getElementById('stat-rival');
+				ui.statBest = document.getElementById('stat-best');
+				ui.btnRestartRush = document.getElementById('btn-restart-rush');
+
+				try {
+					rushState.bestTrees = parseInt(localStorage.getItem('savanna_reach_cube_best') || '0', 10) || 0;
+				} catch (e) {}
+
+				try {
+					initScene();
+					bindInputs();
+					startNewRush();
+					animate();
+				} catch (err) {
+					showToast('Unable to initialize WebGL 3D view.');
+					console.error(err);
+				}
+			};
+		})();
+	</script>
+</body>
+</html>
